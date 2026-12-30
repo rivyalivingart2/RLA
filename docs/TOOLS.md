@@ -38,8 +38,8 @@ This site shares nothing with the RivyaLivingArt2.0 project.
 
 | | Previous website | This website |
 |---|---|---|
-| Database | Neon project `rivya-netlify-recovery` | Its own new Neon project |
+| Database | Neon project `rivya-netlify-recovery` | Neon project `rla-website` |
 | Customers' photos | Vercel Blob | Netlify Blobs, in this site's Netlify project |
 | Product images | In that repo | Copied into `public/media/` here |
 
-To start the database: create a Neon project, put its connection string in `DATABASE_URL`, then run `npm run db:migrate` and `npm run db:seed`.
+The tables already exist in `rla-website`. Put its connection string in `DATABASE_URL` (Netlify environment variables). `npm run db:setup` then runs before every build: it applies new migrations and loads the 120 starting products the first time, when the products table is empty.

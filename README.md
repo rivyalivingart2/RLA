@@ -19,8 +19,8 @@ npm run dev                  # http://localhost:3000
 | `npm run lint` | Find code mistakes |
 | `npm run typecheck` | Check types |
 | `npm test` | Run the unit tests |
-| `npm run db:generate` / `db:migrate` | Create and apply database changes |
-| `npm run db:seed` | Copy the starting catalogue into the database |
+| `npm run db:generate` | Create a migration after changing `src/db/schema.ts` |
+| `npm run db:setup` | Apply migrations and load the starting catalogue if the database is empty (Netlify runs this before each build) |
 
 ## Folder map
 
@@ -71,7 +71,7 @@ npm run dev                  # http://localhost:3000
 │   └── videos/                     Site videos
 ├── db/
 │   ├── migrations/                 Database change history
-│   ├── seed/                       Starting catalogue, loaded with `npm run db:seed`
+│   ├── seed/                       Starting catalogue, loaded by `npm run db:setup`
 │   └── legacy/                     Old-site exports (never committed)
 ├── tests/{unit,e2e}/
 ├── docs/                           ORDER-FLOW.md, TOOLS.md

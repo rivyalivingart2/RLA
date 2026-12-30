@@ -3,7 +3,7 @@
  *
  * This project has its own Neon database. It shares nothing with the
  * RivyaLivingArt2.0 project: no tables, no connection, no file storage.
- * After changing this file run `npm run db:generate`, then `npm run db:migrate`.
+ * After changing this file run `npm run db:generate`. `npm run db:setup` applies it.
  */
 import { boolean, date, integer, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
