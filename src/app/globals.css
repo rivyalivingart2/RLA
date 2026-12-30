@@ -1,22 +1,96 @@
 /* Only scan src/ for class names. The repo also holds .claude/skills, which must stay out of the CSS build. */
 @import "tailwindcss" source("..");
 
-/*
- * Design tokens (colours, fonts, spacing) go here once the design is chosen.
- * These two are neutral placeholders.
- */
+/* Rivya brand colours, carried over from the previous website. */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #101713;
+  --surface: #19221c;
+  --elevated: #232e26;
+  --foreground: #f3efe7;
+  --muted: #b7bfb5;
+  --bronze: #b79270;
+  --bronze-hover: #ceac89;
+  --line: #2f3b33;
+  --control: #78867c;
+  color-scheme: dark;
 }
 
 @theme inline {
   --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-elevated: var(--elevated);
   --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-bronze: var(--bronze);
+  --color-bronze-hover: var(--bronze-hover);
+  --color-line: var(--line);
+  --color-control: var(--control);
+  --font-sans: var(--font-body), system-ui, sans-serif;
+  --font-serif: var(--font-display), Georgia, serif;
+  --font-mono: var(--font-mono), ui-monospace, monospace;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: system-ui, sans-serif;
+  font-family: var(--font-sans);
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-serif);
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  text-wrap: balance;
+}
+
+p {
+  text-wrap: pretty;
+}
+
+::selection {
+  background: var(--bronze);
+  color: var(--background);
+}
+
+:focus-visible {
+  outline: 2px solid var(--bronze-hover);
+  outline-offset: 4px;
+}
+
+/* Small label above a heading. */
+.eyebrow {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.1em;
+  color: var(--bronze);
+}
+
+.button {
+  display: inline-flex;
+  min-height: 48px;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1.4rem;
+  font-size: 0.875rem;
+  border: 1px solid transparent;
+  transition: background-color 0.2s, border-color 0.2s, color 0.2s;
+}
+.button-primary {
+  background: var(--bronze);
+  color: var(--background);
+}
+.button-primary:hover {
+  background: var(--bronze-hover);
+}
+.button-outline {
+  border-color: var(--control);
+}
+.button-outline:hover {
+  background: var(--surface);
 }

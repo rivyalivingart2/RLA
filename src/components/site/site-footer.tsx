@@ -1,9 +1,22 @@
-import { siteConfig } from "@/lib/site-config";
+import Link from "next/link";
+import { siteConfig, siteNav } from "@/lib/site-config";
 
 export function SiteFooter() {
   return (
-    <footer className="mt-auto border-t border-neutral-200">
-      <div className="mx-auto w-full max-w-6xl px-6 py-6 text-sm text-neutral-600">{siteConfig.name}</div>
+    <footer className="mt-auto border-t border-line">
+      <div className="mx-auto flex w-full max-w-7xl flex-wrap items-end justify-between gap-6 px-5 py-10 sm:px-8">
+        <div>
+          <p className="font-serif text-2xl">{siteConfig.name}</p>
+          <p className="mt-1 text-sm text-muted">{siteConfig.tagline}</p>
+        </div>
+        <nav aria-label="Footer" className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted">
+          {siteNav.map((item) => (
+            <Link key={item.href} href={item.href} className="hover:text-bronze-hover">
+              {item.label}
+            </Link>
+          ))}
+        </nav>
+      </div>
     </footer>
   );
 }

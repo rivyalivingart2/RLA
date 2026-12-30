@@ -1,16 +1,15 @@
-/**
- * One place for facts about the business that many pages need.
- * TODO: replace the placeholders with the real brand name and description.
- */
+/** Facts about the business that many pages need. */
 export const siteConfig = {
-  name: "RLA",
-  description: "Handmade resin art, made to order.",
+  name: "Rivya Living Art",
+  tagline: "Interiors that reflect you",
+  description:
+    "Resin tables, wall art and keepsakes by Rivya Living Art, each one made to order to your room, colours and story.",
   url: process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000",
 } as const;
 
 /** Links shown in the public site header. */
 export const siteNav = [
-  { href: "/products", label: "Products" },
+  { href: "/products", label: "Creations" },
   { href: "/gallery", label: "Gallery" },
   { href: "/about", label: "About" },
   { href: "/contact", label: "Contact" },

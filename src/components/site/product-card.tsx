@@ -1,0 +1,22 @@
+import Image from "next/image";
+import Link from "next/link";
+import type { Product } from "@/features/products/types";
+
+export function ProductCard({ product, priority = false }: { product: Product; priority?: boolean }) {
+  return (
+    <Link href={`/products/${product.slug}`} className="group block">
+      <div className="relative aspect-[4/5] overflow-hidden bg-surface">
+        <Image
+          src={product.image}
+          alt={product.gallery[0]?.alt ?? product.name}
+          fill
+          sizes="(min-width: 1024px) 30vw, (min-width: 640px) 45vw, 92vw"
+          priority={priority}
+          className="object-cover transition-transform duration-500 group-hover:scale-[1.03] motion-reduce:transition-none"
+        />
+      </div>
+      <h3 className="mt-4 text-2xl group-hover:text-bronze-hover">{product.name}</h3>
+      <p className="mt-1 text-sm text-muted">{product.subtitle}</p>
+    </Link>
+  );
+}

@@ -1,8 +1,8 @@
-# RLA resin website
+# Rivya Living Art website
 
 The public website and the private admin area ("Studio") in one Next.js project. They share the same code, database and hosting; Studio is everything under `/studio`.
 
-This is the folder structure only. Pages show placeholder text until the old database, images and videos are added.
+Built so far: the home page, the Creations list and all 120 product pages, from the existing Rivya catalogue. Still placeholders: the order form, Gallery, About and every Studio page.
 
 ## Run it
 
@@ -65,10 +65,13 @@ npm run dev                  # http://localhost:3000
 │   ├── i18n/                       English, Hindi, Gujarati text
 │   └── proxy.ts                    Sends logged-out visitors away from /studio
 ├── public/
-│   ├── images/{brand,products,gallery}/   Site photos
+│   ├── brand/                      Logo and icons
+│   ├── fonts/                      Brand typefaces and their licences
+│   ├── media/                      Product images (same paths the database uses)
 │   └── videos/                     Site videos
 ├── db/
 │   ├── migrations/                 Database change history
+│   ├── seed/                       Catalogue snapshot, used when no database is connected
 │   └── legacy/                     Old-site exports (never committed)
 ├── tests/{unit,e2e}/
 ├── docs/                           ORDER-FLOW.md, TOOLS.md
