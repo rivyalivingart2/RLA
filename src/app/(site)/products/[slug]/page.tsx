@@ -76,7 +76,9 @@ export default async function ProductPage({ params }: Props) {
             ))}
           </dl>
           <p className="mt-6 text-sm text-muted">
-            Made to order. The price is confirmed with you once the size and details are agreed.
+            {product.priceInr
+              ? `From ${new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(product.priceInr)}. Made to order.`
+              : "Made to order. The price is confirmed with you once the size and details are agreed."}
           </p>
           <Link href={`/order?product=${product.slug}`} className="button button-primary mt-6 w-full sm:w-auto">
             Order this piece

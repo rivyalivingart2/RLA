@@ -27,6 +27,8 @@ export const productSchema = z.object({
   scene: z.string().optional(),
   gallery: z.array(z.object({ src: z.string(), alt: z.string() })).default([]),
   fields: z.array(productFieldSchema).default([]),
+  /** Whole rupees. Missing means the price is agreed with the customer. */
+  priceInr: z.number().int().positive().nullish(),
 });
 
 export type Product = z.infer<typeof productSchema>;

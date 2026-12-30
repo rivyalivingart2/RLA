@@ -2,7 +2,7 @@
 
 The public website and the private admin area ("Studio") in one Next.js project. They share the same code, database and hosting; Studio is everything under `/studio`.
 
-Built so far: the home page, the Creations list and all 120 product pages, from the existing Rivya catalogue. Still placeholders: the order form, Gallery, About and every Studio page.
+Built so far: the home page, the Creations list and all 120 product pages, from the starting catalogue in `db/seed`. This site has its own database and file storage, separate from the previous website. Still placeholders: the order form, Gallery, About and every Studio page.
 
 ## Run it
 
@@ -19,8 +19,8 @@ npm run dev                  # http://localhost:3000
 | `npm run lint` | Find code mistakes |
 | `npm run typecheck` | Check types |
 | `npm test` | Run the unit tests |
-| `npm run db:pull` | Read the tables of the Neon database into `src/db/schema.ts` |
 | `npm run db:generate` / `db:migrate` | Create and apply database changes |
+| `npm run db:seed` | Copy the starting catalogue into the database |
 
 ## Folder map
 
@@ -71,7 +71,7 @@ npm run dev                  # http://localhost:3000
 │   └── videos/                     Site videos
 ├── db/
 │   ├── migrations/                 Database change history
-│   ├── seed/                       Catalogue snapshot, used when no database is connected
+│   ├── seed/                       Starting catalogue, loaded with `npm run db:seed`
 │   └── legacy/                     Old-site exports (never committed)
 ├── tests/{unit,e2e}/
 ├── docs/                           ORDER-FLOW.md, TOOLS.md

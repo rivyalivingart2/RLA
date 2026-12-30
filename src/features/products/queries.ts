@@ -1,17 +1,17 @@
 import "server-only";
-import { and, asc, eq, isNotNull } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { cacheLife, cacheTag } from "next/cache";
 import { getDb } from "@/db/client";
-import { catalogue } from "@/db/schema";
+import { products } from "@/db/schema";
 import snapshot from "../../../db/seed/catalogue.json";
 import { parseProducts, type Product } from "./types";
 
 /**
- * All published, visible products.
+ * All visible products, in catalogue order.
  *
- * Reads the database when DATABASE_URL is set. Without it (for example on a
- * computer with no .env.local) it falls back to the snapshot in
- * db/seed/catalogue.json, taken from the old database on 27 October 2026.
+ * Reads this site's own database when DATABASE_URL is set. Without it (for
+ * example on a computer with no .env.local) it shows the starting catalogue
+ * in db/seed/catalogue.json.
  */
 export async function getProducts(): Promise<Product[]> {
   "use cache";
@@ -19,16 +19,16 @@ export async function getProducts(): Promise<Product[]> {
   cacheTag("catalogue");
 
   if (!process.env.DATABASE_URL) {
-    console.warn("DATABASE_URL is not set: showing the catalogue snapshot from db/seed.");
+    console.warn("DATABASE_URL is not set: showing the starting catalogue from db/seed.");
     return parseProducts(snapshot);
   }
 
   const rows = await getDb()
-    .select({ published: catalogue.published })
-    .from(catalogue)
-    .where(and(eq(catalogue.visible, true), isNotNull(catalogue.published)))
-    .orderBy(asc(catalogue.productId));
-  return parseProducts(rows.map((row) => row.published));
+    .select()
+    .from(products)
+    .where(eq(products.visible, true))
+    .orderBy(asc(products.sortOrder), asc(products.id));
+  return parseProducts(rows.map((row) => ({ ...row, scene: row.scene ?? undefined })));
 }
 
 export async function getProductBySlug(slug: string): Promise<Product | undefined> {

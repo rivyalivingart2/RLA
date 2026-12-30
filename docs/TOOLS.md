@@ -32,6 +32,14 @@ Each is installed at its newest version at that time: Radix UI (shadcn/ui style)
 | Neon | Database | Free plan |
 | WhatsApp | Order alerts | Normal chat link, no paid API |
 
-## Open decision: where customers' photos are stored
+## Kept separate from the previous website
 
-The old site keeps private photos in Vercel Blob. Netlify's Free plan includes Blob storage, so the simplest setup is to store new photos there and copy the old ones across. Then hosting and photos sit in one account. Until that copy is done, the Vercel account must not be deleted.
+This site shares nothing with the RivyaLivingArt2.0 project.
+
+| | Previous website | This website |
+|---|---|---|
+| Database | Neon project `rivya-netlify-recovery` | Its own new Neon project |
+| Customers' photos | Vercel Blob | Netlify Blobs, in this site's Netlify project |
+| Product images | In that repo | Copied into `public/media/` here |
+
+To start the database: create a Neon project, put its connection string in `DATABASE_URL`, then run `npm run db:migrate` and `npm run db:seed`.

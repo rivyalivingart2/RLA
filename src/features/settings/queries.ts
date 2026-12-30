@@ -1,21 +1,13 @@
 import "server-only";
 import { eq } from "drizzle-orm";
 import { cacheLife, cacheTag } from "next/cache";
-import { z } from "zod";
 import { getDb } from "@/db/client";
-import { businessSettings } from "@/db/schema";
+import { siteSettings } from "@/db/schema";
 
-const detailsSchema = z.object({
-  whatsapp: z.string().optional(),
-  phone: z.string().optional(),
-  email: z.string().optional(),
-  map: z.string().optional(),
-});
-
-export type ContactDetails = z.infer<typeof detailsSchema>;
+export type ContactDetails = { whatsapp?: string; phone?: string; email?: string; mapUrl?: string };
 
 /**
- * The shop's contact details. Studio's settings (in the database) win;
+ * The shop's contact details. Settings saved in Studio (in the database) win;
  * WHATSAPP_NUMBER from the environment is the fallback.
  */
 export async function getContactDetails(): Promise<ContactDetails> {
@@ -26,9 +18,13 @@ export async function getContactDetails(): Promise<ContactDetails> {
   const fallback: ContactDetails = { whatsapp: process.env.WHATSAPP_NUMBER || undefined };
   if (!process.env.DATABASE_URL) return fallback;
 
-  const [row] = await getDb().select().from(businessSettings).where(eq(businessSettings.id, 1)).limit(1);
-  const parsed = detailsSchema.safeParse(row?.details);
-  return parsed.success ? { ...fallback, ...parsed.data } : fallback;
+  const [row] = await getDb().select().from(siteSettings).where(eq(siteSettings.id, 1)).limit(1);
+  return {
+    whatsapp: row?.whatsapp || fallback.whatsapp,
+    phone: row?.phone || undefined,
+    email: row?.email || undefined,
+    mapUrl: row?.mapUrl || undefined,
+  };
 }
 
 /** wa.me link for a plain chat, or undefined when no number is configured. */

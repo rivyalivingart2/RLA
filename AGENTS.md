@@ -8,7 +8,8 @@ One Next.js project: the public website under `src/app/(site)` and the private a
 - This repository is public. Never commit `.env*` files, database exports, or customers' photos.
 - Every Studio page, server action and data function calls `requireStaff()` from `src/lib/auth/session.ts` first. The layout and `src/proxy.ts` are not enough on their own.
 - Customers' reference photos go to private storage and are shown only in Studio, never from `public/`.
-- The database is the existing Rivya Neon database (`rivya_*` tables). Never change or drop an existing table; add new tables beside them.
+- This project is separate from RivyaLivingArt2.0. It has its own Neon database (tables in `src/db/schema.ts`) and its own file storage. Never connect to, read from or write to the RivyaLivingArt2.0 database (`rivya_*` tables, the `rivya-netlify-recovery` Neon project) or its Vercel Blob store.
+- Customers' photos are stored in Netlify Blobs, which belongs to this site's own Netlify project.
 - Product images are design visualizations. Keep that caption wherever they appear, and never present them as photographs of finished customer work.
 - `Resin_Products_Database.xlsx` and the resin guide PDF list other companies' products and prices. They are market reference only and are never imported as Rivya products.
 - Business logic goes in `src/features/<topic>/`; pages in `src/app` stay thin.
