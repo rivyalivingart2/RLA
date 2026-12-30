@@ -1,0 +1,32 @@
+# RLA resin website
+
+One Next.js project: the public website under `src/app/(site)` and the private admin area, Studio, under `src/app/studio`. `README.md` has the folder map, `docs/ORDER-FLOW.md` the order flow, `docs/TOOLS.md` the tools and services, `SKILLS.md` the installed design skills.
+
+## Project rules
+
+- Free tools only: Netlify hosting, Neon Postgres, a normal WhatsApp chat link. Do not add a paid service.
+- This repository is public. Never commit `.env*` files, database exports, or customers' photos.
+- Every Studio page, server action and data function calls `requireStaff()` from `src/lib/auth/session.ts` first. The layout and `src/proxy.ts` are not enough on their own.
+- Customers' reference photos go to private storage and are shown only in Studio, never from `public/`.
+- Business logic goes in `src/features/<topic>/`; pages in `src/app` stay thin.
+- Install new packages at their latest version, and check that Next.js supports that version.
+- Before finishing a change, run `npm run lint`, `npm run typecheck`, `npm test` and `npm run build`.
+- Use one design-direction skill per page (see `SKILLS.md`).
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->
+
+<!-- BEGIN:nextjs-agent-upgrade -->
+
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->

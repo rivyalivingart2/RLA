@@ -1,0 +1,22 @@
+/* Only scan src/ for class names. The repo also holds .claude/skills, which must stay out of the CSS build. */
+@import "tailwindcss" source("..");
+
+/*
+ * Design tokens (colours, fonts, spacing) go here once the design is chosen.
+ * These two are neutral placeholders.
+ */
+:root {
+  --background: #ffffff;
+  --foreground: #171717;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: system-ui, sans-serif;
+}
