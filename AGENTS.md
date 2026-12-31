@@ -29,7 +29,8 @@ One Next.js project: the public website under `src/app/[locale]/(site)` (address
 - Secrets (passwords, connection strings, keys) never go in code, chat or GitHub.
 - Out of scope: online payments, customer accounts, PDF quotations, newsletter, copying products or prices from other websites.
 - Order form, photo, privacy, Studio role and login rules are in sections 6, 7 and 11 of the plan. Validate every form and server action with Zod on the server.
-- Reviews, testimonials, creations, blog posts and Instagram posts are managed in Studio and start empty. Never write fake ones; a section with no content stays hidden. A customer's review is shown only after staff approve it.
+- Written content (journal, FAQs, policy and information pages) lives in the database and is edited in Studio. A draft is shown, marked as a draft, only while the site is private (`SITE_INDEXABLE` not `true`); once the site is open only published content is shown. The starting drafts are in `db/seed/content` and are loaded only where the database has nothing.
+- Reviews, testimonials, creations and Instagram posts are managed in Studio and start empty. Never write fake ones; a section with no content stays hidden. A customer's review is shown only after staff approve it.
 - Text: fixed site text (menus, buttons, labels) goes in `src/i18n/dictionaries/en.json`, never in a component; read it with `getText()` from `src/i18n/server.ts`. Text the owner edits lives in the database as `{ en, hi, gu }`. Links inside the public site are built with `href("/shop")` so they keep the language.
 - Database: change `src/db/schema.ts`, run `npm run db:generate`, then read the SQL and add data-moving statements by hand. A migration must keep existing rows, and gets a test in `tests/unit/database.test.ts` that runs it on the old shape of the data. Each migration runs as one transaction (`src/db/migrate.ts`).
 - Business logic goes in `src/features/<topic>/`; pages in `src/app` stay thin.

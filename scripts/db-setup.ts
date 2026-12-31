@@ -9,7 +9,7 @@
 import { readFileSync } from "node:fs";
 import { applyMigrations } from "../src/db/migrate";
 import { neonExecutor } from "../src/db/neon-executor";
-import { seedProductsIfEmpty } from "../src/db/seed";
+import { seedContentIfMissing, seedProductsIfEmpty } from "../src/db/seed";
 
 try {
   process.loadEnvFile(".env.local");
@@ -26,6 +26,16 @@ async function main() {
   const executor = neonExecutor(url);
   const applied = await applyMigrations(executor, { migrationsFolder: "db/migrations" });
   const added = await seedProductsIfEmpty(executor, JSON.parse(readFileSync("db/seed/catalogue.json", "utf8")));
+  const read = (name: string) => JSON.parse(readFileSync(`db/seed/content/${name}.json`, "utf8"));
+  const content = await seedContentIfMissing(executor, {
+    faqs: read("faqs"),
+    journal: read("journal"),
+    pages: read("pages"),
+    settings: read("settings"),
+  });
+  if (content.faqs + content.posts + content.pages > 0) {
+    console.log(`db:setup: draft content loaded (${content.faqs} FAQs, ${content.posts} journal articles, ${content.pages} pages).`);
+  }
   console.log(
     `db:setup: database is up to date (${applied} new migration${applied === 1 ? "" : "s"} applied` +
       (added > 0 ? `, ${added} starting products loaded).` : ")."),

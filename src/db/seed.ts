@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { drizzle } from "drizzle-orm/pg-proxy";
+import { faqsFromSeed, pagesFromSeed, postsFromSeed } from "../features/content/types";
 import { catalogueFromSeed } from "../features/products/types";
 import type { SqlExecutor, Statement } from "./migrate";
-import { categories, media, productFields, productImages, products, siteSettings } from "./schema";
+import { blogPosts, categories, faqs, media, pages, productFields, productImages, products, siteSettings } from "./schema";
 
 /** Builds SQL only; it is never asked to run a query. */
 const build = drizzle(async () => {
@@ -128,4 +129,69 @@ function contentTypeOf(path: string): string {
   if (extension === "png") return "image/png";
   if (extension === "avif") return "image/avif";
   return "image/jpeg";
+}
+
+export type ContentSeed = {
+  faqs: Parameters<typeof faqsFromSeed>[0];
+  journal: Parameters<typeof postsFromSeed>[0];
+  pages: Parameters<typeof pagesFromSeed>[0];
+  settings: { email: string; phone: string; whatsapp: string; mapUrl: string; mapPlace: string };
+};
+
+/**
+ * Loads the starting written content, all of it as drafts, in one transaction:
+ * the FAQs and the journal only into an empty table, each page only if no page
+ * has its address yet, and each contact detail only where none is saved.
+ * Nothing that already exists is changed, so edits made in Studio are safe.
+ * Returns how many rows were added.
+ */
+export async function seedContentIfMissing(executor: SqlExecutor, seed: ContentSeed): Promise<{ faqs: number; posts: number; pages: number }> {
+  const [counts] = await executor.query(
+    `SELECT (SELECT count(*)::int FROM "faqs") AS faqs, (SELECT count(*)::int FROM "blog_posts") AS posts`,
+  );
+  const existingPages = new Set((await executor.query(`SELECT "slug" FROM "pages"`)).map((row) => String(row.slug)));
+
+  const faqRows = Number(counts.faqs) > 0 ? [] : faqsFromSeed(seed.faqs).map((faq, index) => ({
+    slug: faq.slug,
+    question: faq.question,
+    answer: faq.answer,
+    topic: faq.topic ?? null,
+    policySlug: faq.policySlug ?? null,
+    source: "Brought over from the previous website as a draft",
+    status: faq.status,
+    sortOrder: index,
+  }));
+  const start = Date.now();
+  const postRows = Number(counts.posts) > 0 ? [] : postsFromSeed(seed.journal).map((post, index) => ({
+    slug: post.slug,
+    title: post.title,
+    excerpt: post.excerpt,
+    body: { en: post.body },
+    topics: post.topics,
+    status: post.status,
+    // One millisecond apart, so the articles keep the order of the file.
+    createdAt: new Date(start + index),
+  }));
+  const pageRows = pagesFromSeed(seed.pages)
+    .filter((page) => !existingPages.has(page.slug))
+    .map((page) => ({ slug: page.slug, kind: page.kind, title: page.title, body: { en: page.body }, status: page.status }));
+
+  const inserts = [
+    ...chunks(faqRows, 60).map((rows) => build.insert(faqs).values(rows)),
+    ...chunks(postRows, 30).map((rows) => build.insert(blogPosts).values(rows)),
+    ...chunks(pageRows, 20).map((rows) => build.insert(pages).values(rows)),
+    build.insert(siteSettings).values({ id: 1 }).onConflictDoNothing(),
+  ].map((query) => {
+    const { sql, params } = query.toSQL();
+    return { text: sql, params };
+  });
+  const { email, phone, whatsapp, mapUrl, mapPlace } = seed.settings;
+  await executor.transaction([
+    ...inserts,
+    {
+      text: `UPDATE "site_settings" SET "email" = COALESCE("email", $1), "phone" = COALESCE("phone", $2), "whatsapp" = COALESCE("whatsapp", $3), "map_url" = COALESCE("map_url", $4), "map_place" = COALESCE("map_place", $5) WHERE "id" = 1`,
+      params: [email, phone, whatsapp, mapUrl, mapPlace],
+    },
+  ]);
+  return { faqs: faqRows.length, posts: postRows.length, pages: pageRows.length };
 }

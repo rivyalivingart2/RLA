@@ -44,7 +44,7 @@ async function insertProductsInTheOldShape(executor: ReturnType<typeof createTes
 
 test("a new database: migrations apply, the catalogue loads once, and reads back unchanged", async () => {
   const { executor, db } = createTestDatabase();
-  assert.equal(await applyMigrations(executor, { migrationsFolder }), 3);
+  assert.equal(await applyMigrations(executor, { migrationsFolder }), 4);
   assert.equal(await applyMigrations(executor, { migrationsFolder }), 0, "a second run applies nothing");
 
   assert.equal(await seedProductsIfEmpty(executor, snapshot), snapshot.length);
@@ -62,7 +62,7 @@ test("the live database: migrations 0001 and 0002 keep every product, picture an
   const total = await insertProductsInTheOldShape(executor);
   assert.equal(total, 120);
 
-  assert.equal(await applyMigrations(executor, { migrationsFolder }), 2);
+  assert.equal(await applyMigrations(executor, { migrationsFolder }), 3);
   assert.equal(await seedProductsIfEmpty(executor, snapshot), 0, "existing products are never reloaded");
 
   const read = await loadCatalogue(db);
@@ -123,4 +123,32 @@ test("a migration that fails leaves the database exactly as it was", async () =>
            (SELECT data_type FROM information_schema.columns WHERE table_name = 'products' AND column_name = 'name') AS name_type,
            (SELECT count(*)::int FROM "drizzle"."__drizzle_migrations") AS recorded`);
   assert.deepEqual(state, { products: 120, tables: 6, name_type: "text", recorded: 1 });
+});
+
+test("draft content loads once, keeps its order, and never overwrites what is already saved", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { seedContentIfMissing } = await import("../../src/db/seed");
+  const { loadFaqs, loadPages, loadPosts } = await import("../../src/features/content/load");
+  const { faqsFromSeed, pagesFromSeed, postsFromSeed } = await import("../../src/features/content/types");
+  const read = (name: string) => JSON.parse(readFileSync(`db/seed/content/${name}.json`, "utf8"));
+  const seed = { faqs: read("faqs"), journal: read("journal"), pages: read("pages"), settings: read("settings") };
+
+  const { executor, db } = createTestDatabase();
+  await applyMigrations(executor, { migrationsFolder });
+  // A detail saved earlier (as by Studio) and a page the owner already wrote.
+  await executor.query(`INSERT INTO "site_settings" ("id", "email") VALUES (1, 'owner@example.com')`);
+  await executor.query(`INSERT INTO "pages" ("slug", "kind", "title", "status") VALUES ('privacy', 'policy', '{"en": "Our own privacy page"}', 'published')`);
+
+  assert.deepEqual(await seedContentIfMissing(executor, seed), { faqs: 120, posts: 120, pages: seed.pages.length - 1 });
+  assert.deepEqual(await seedContentIfMissing(executor, seed), { faqs: 0, posts: 0, pages: 0 }, "a second run adds nothing");
+
+  assert.deepEqual(await loadFaqs(db), faqsFromSeed(seed.faqs));
+  assert.deepEqual(await loadPosts(db), postsFromSeed(seed.journal));
+  const pages = await loadPages(db);
+  assert.equal(pages.find((page) => page.slug === "privacy")?.title.en, "Our own privacy page", "an existing page is left alone");
+  assert.deepEqual(pages.find((page) => page.slug === "delivery"), pagesFromSeed(seed.pages).find((page) => page.slug === "delivery"));
+  assert.ok([...(await loadFaqs(db)), ...(await loadPosts(db))].every((row) => row.status === "draft"), "everything arrives as a draft");
+
+  const [settings] = await executor.query(`SELECT "email", "phone", "map_place" FROM "site_settings" WHERE "id" = 1`);
+  assert.deepEqual(settings, { email: "owner@example.com", phone: seed.settings.phone, map_place: seed.settings.mapPlace });
 });

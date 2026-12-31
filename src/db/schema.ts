@@ -724,7 +724,10 @@ export const siteSettings = pgTable("site_settings", {
   whatsapp: text("whatsapp"),
   phone: text("phone"),
   email: text("email"),
+  /** The link that opens the studio's place in Google Maps. */
   mapUrl: text("map_url"),
+  /** The address or plus code the contact page's map is drawn for. */
+  mapPlace: text("map_place"),
   /** { instagram, facebook, youtube, pinterest }: full links. */
   social: jsonb("social").$type<Record<string, string>>().notNull().default({}),
   /** The bar above the header. Hidden unless `announcementActive` is true. */

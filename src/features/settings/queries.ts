@@ -3,27 +3,30 @@ import { eq } from "drizzle-orm";
 import { cacheLife, cacheTag } from "next/cache";
 import { getDb } from "@/db/client";
 import { siteSettings } from "@/db/schema";
+import seed from "../../../db/seed/content/settings.json";
 
-export type ContactDetails = { whatsapp?: string; phone?: string; email?: string; mapUrl?: string };
+export type ContactDetails = { whatsapp?: string; phone?: string; email?: string; mapUrl?: string; mapPlace?: string };
 
 /**
  * The shop's contact details. Settings saved in Studio (in the database) win;
- * WHATSAPP_NUMBER from the environment is the fallback.
+ * the starting details in db/seed/content/settings.json fill any gap.
  */
 export async function getContactDetails(): Promise<ContactDetails> {
   "use cache";
   cacheLife("hours");
   cacheTag("settings");
 
-  const fallback: ContactDetails = { whatsapp: process.env.WHATSAPP_NUMBER || undefined };
+  // The owner's starting details (db/seed/content/settings.json) are used wherever Studio has saved nothing.
+  const fallback: ContactDetails = { ...seed, whatsapp: process.env.WHATSAPP_NUMBER || seed.whatsapp };
   if (!process.env.DATABASE_URL) return fallback;
 
   const [row] = await getDb().select().from(siteSettings).where(eq(siteSettings.id, 1)).limit(1);
   return {
     whatsapp: row?.whatsapp || fallback.whatsapp,
-    phone: row?.phone || undefined,
-    email: row?.email || undefined,
-    mapUrl: row?.mapUrl || undefined,
+    phone: row?.phone || fallback.phone,
+    email: row?.email || fallback.email,
+    mapUrl: row?.mapUrl || fallback.mapUrl,
+    mapPlace: row?.mapPlace || fallback.mapPlace,
   };
 }
 

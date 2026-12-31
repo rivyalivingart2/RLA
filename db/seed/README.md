@@ -4,4 +4,15 @@
 
 This site has its own database and does not connect to the previous one. `npm run db:setup` copies these products into this site's tables (`products`, `categories`, `media`, `product_images`, `product_fields`), in one step, only when the `products` table is empty. `media.json` is not loaded; it is kept as a record of the old site's captions. After that the database is the source of truth and products are edited in Studio.
 
+## Starting written content (`content/`)
+
+| File | Holds | Came from |
+|---|---|---|
+| `faqs.json` | 120 questions and answers in 12 topics | The previous website's repository (`docs/editorial-production/m9/batches`, commit `2c3c0531773b`) |
+| `journal.json` | 120 journal articles in the same 12 topics | Same place |
+| `pages.json` | Four policy pages: delivery, returns, privacy, terms | The previous website's `src/lib/operating-policies.ts`, with the privacy page corrected for this site (host, cookies, the contact map) |
+| `settings.json` | Phone, email, WhatsApp number and map for the contact page | Given by the owner on 31 December 2026 |
+
+The previous website's files say these articles and answers were drafted by an AI tool and not yet approved by a person, so all of it is loaded as **drafts**. `npm run db:setup` loads the FAQs and the journal only into an empty table, a page only if no page has its address, and a contact detail only where none is saved. Nothing already in the database is changed. The previous website's database was not read.
+
 When `DATABASE_URL` is not set, the site shows this file directly, so it still builds and runs on a computer with no database connection.

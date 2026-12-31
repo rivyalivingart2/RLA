@@ -1,11 +1,14 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { getPages } from "@/features/content/queries";
+import { pick } from "@/i18n/localized";
 import { getText } from "@/i18n/server";
 import { siteConfig, siteNav } from "@/lib/site-config";
 import { LanguageSwitcher } from "./language-switcher";
 
 export async function SiteFooter() {
   const { locale, t, href } = await getText();
+  const policies = (await getPages()).filter((page) => page.kind === "policy");
 
   return (
     <footer className="section glow-emerald mt-auto pb-8">
@@ -22,6 +25,15 @@ export async function SiteFooter() {
               </Link>
             ))}
           </nav>
+          {policies.length > 0 ? (
+            <nav aria-label={t.nav.policies} className="flex flex-wrap gap-x-6 text-(length:--text-small) text-muted">
+              {policies.map((page) => (
+                <Link key={page.slug} href={href(`/policies/${page.slug}`)} className="flex min-h-11 items-center transition-colors duration-(--duration-micro) hover:text-accent-strong">
+                  <span className="link-underline pb-0.5">{pick(page.title, locale)}</span>
+                </Link>
+              ))}
+            </nav>
+          ) : null}
           <Suspense fallback={null}>
             <LanguageSwitcher current={locale} label={t.nav.language} />
           </Suspense>

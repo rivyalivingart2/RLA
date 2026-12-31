@@ -38,6 +38,9 @@ npm run dev                  # http://localhost:3000
 │   │   │       │   ├── collection/ /en/shop/collection/<name>  One of the three collections
 │   │   │       │   └── [product]/  /en/shop/<name>      One product
 │   │   │       ├── saved/          /en/saved            Pieces saved in this browser
+│   │   │       ├── journal/        /en/journal          Articles, and one page per article
+│   │   │       ├── faq/            /en/faq              Questions, and one page per question
+│   │   │       ├── policies/       /en/policies/<name>  Delivery, returns, privacy, terms
 │   │   │       ├── contact/        /en/contact
 │   │   │       ├── style-guide/    /en/style-guide      The design system, shown working (private)
 │   │   │       ├── [...rest]/      Any other address: "Page not found"
@@ -59,6 +62,7 @@ npm run dev                  # http://localhost:3000
 │   ├── features/                   Business logic, one folder per topic
 │   │   ├── products/               Reading the catalogue; search, filters and sorting
 │   │   ├── saved/                  Saved pieces, kept in the visitor's browser
+│   │   ├── content/                Journal, FAQs and pages: reading them, and who may see a draft
 │   │   ├── orders/                 Order rules, statuses, WhatsApp message
 │   │   └── settings/               Contact details
 │   ├── db/                         schema.ts (all tables), migrate.ts, seed.ts, client.ts
@@ -71,7 +75,7 @@ npm run dev                  # http://localhost:3000
 │   └── videos/                     Site videos
 ├── db/
 │   ├── migrations/                 Database change history
-│   ├── seed/                       Starting catalogue, loaded by `npm run db:setup`
+│   ├── seed/                       Starting catalogue and draft content, loaded by `npm run db:setup`
 │   └── legacy/                     Old-site exports (never committed)
 ├── tests/unit/                     Database, catalogue, languages, design tokens, WhatsApp message
 ├── docs/                           PLAN.md, HOSTING.md, ORDER-FLOW.md, TOOLS.md, DESIGN_REFERENCES.md, VISUAL_QA.md

@@ -13,7 +13,10 @@
     "closeMenu": "Close menu",
     "skipToContent": "Skip to content",
     "language": "Language",
-    "saved": "Saved"
+    "saved": "Saved",
+    "journal": "Journal",
+    "faq": "Questions",
+    "policies": "Policies"
   },
   "common": {
     "visualization": "Design visualization",
@@ -121,7 +124,13 @@
     "title": "Contact",
     "intro": "The fastest way to reach us is WhatsApp.",
     "chat": "Chat on WhatsApp",
-    "whatsAppMessage": "Hello Rivya Living Art, I would like to know more."
+    "whatsAppMessage": "Hello Rivya Living Art, I would like to know more.",
+    "phone": "Phone",
+    "email": "Email",
+    "whatsapp": "WhatsApp",
+    "mapTitle": "Map of where Rivya Living Art is",
+    "openMap": "Open in Google Maps",
+    "findUs": "Find us"
   },
   "saved": {
     "title": "Saved pieces",
@@ -129,5 +138,37 @@
     "empty": "Nothing saved yet.",
     "emptyHelp": "Press the heart on any piece to keep it here.",
     "browse": "See the shop"
+  },
+  "content": {
+    "draftTitle": "Draft, not yet approved",
+    "draftBody": "This is a draft for the owner to review. It stays hidden from the public until it is published.",
+    "topic": "Topic",
+    "allTopics": "All topics",
+    "sort": "Sort by",
+    "sortOurs": "Our order",
+    "sortName": "A to Z",
+    "results": "{count} results",
+    "showing": "Showing {shown} of {count}",
+    "showMore": "Show {more} more",
+    "resultsOne": "1 result",
+    "none": "Nothing matches.",
+    "noneHelp": "Try fewer words, or choose all topics.",
+    "moreOn": "More on {topic}"
+  },
+  "journal": {
+    "title": "Journal",
+    "intro": "Notes on planning, choosing and living with a made-to-order piece.",
+    "search": "Search the journal"
+  },
+  "faq": {
+    "title": "Questions",
+    "intro": "Answers about ordering, materials, care and delivery.",
+    "search": "Search the questions",
+    "policy": "Read the policy: {title}",
+    "all": "All questions"
+  },
+  "policies": {
+    "effective": "In effect from {date}.",
+    "notInEffect": "Not yet in effect."
   }
 }
