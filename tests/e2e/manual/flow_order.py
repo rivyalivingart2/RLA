@@ -1,0 +1,66 @@
+import asyncio, json, urllib.request
+from playwright.async_api import async_playwright
+from common import BASE, CHROME, OUT, PW, sql
+async def main():
+    async with async_playwright() as p:
+        b=await p.chromium.launch(executable_path=CHROME, args=["--no-sandbox"])
+        ctx=await b.new_context(viewport={"width":390,"height":844}); page=await ctx.new_page()
+        errs=[]; page.on("console", lambda m: errs.append(m.text[:160]) if m.type=="error" else None)
+        await page.goto(BASE+"/en/shop", wait_until="networkidle")
+        href=await page.locator("main a[href^='/en/shop/']:not([href*='collection'])").first.get_attribute("href")
+        await page.goto(BASE+href, wait_until="networkidle")
+        await page.get_by_role("link", name="Order this piece").click(); await page.wait_for_url("**/order")
+        print("order page:", page.url.split("3100")[1], "|", await page.locator("h1:visible").inner_text())
+        print("step:", await page.locator("form p.type-caption").first.inner_text(), "/", await page.locator("form h2").inner_text())
+        # Continue with nothing filled: required answers are marked, step does not change.
+        await page.get_by_role("button", name="Continue").click(); await page.wait_for_timeout(300)
+        print("errors shown:", await page.locator("form .text-error:visible").count(), "| still:", await page.locator("form h2").inner_text())
+        # Fill every visible text and choice on step 1.
+        for box in await page.locator("fieldset[data-step='0'] input[type=text]:visible, fieldset[data-step='0'] input:not([type]):visible").all():
+            await box.fill("Dining room, near the window")
+        groups=await page.locator("fieldset[data-step='0'] fieldset").all()
+        for g in groups: await g.locator("input[type=radio]").first.check(force=True)
+        for sel in await page.locator("fieldset[data-step='0'] select:visible").all(): await sel.select_option(index=1)
+        await page.wait_for_timeout(200)
+        for box in await page.locator("fieldset[data-step='0'] input[type=text]:visible").all():
+            if not await box.input_value(): await box.fill("120 by 60 cm")
+        await page.locator("textarea[name=notes]").fill("Deep green with gold, please.")
+        # Photos: a wrong file is refused, two good ones are listed.
+        await page.locator("input[type=file]").set_input_files(OUT+"/notpic.jpg"); await page.wait_for_timeout(200)
+        await page.locator("input[type=file]").set_input_files([OUT+"/ref1.png",OUT+"/ref2.png"]); await page.wait_for_timeout(200)
+        print("photos listed:", await page.locator("fieldset[data-step='0'] ul li").count())
+        await page.screenshot(path="o_step1_390.png", full_page=True)
+        await page.get_by_role("button", name="Continue").click(); await page.wait_for_timeout(300)
+        print("step:", await page.locator("form h2").inner_text(), "| focus on heading:", await page.evaluate("document.activeElement.tagName"))
+        await page.locator("input[name=neededBy]").fill("2020-01-01"); await page.locator("input[name=pincode]").fill("3950")
+        await page.get_by_role("button", name="Continue").click(); await page.wait_for_timeout(300)
+        print("delivery errors:", await page.locator("form .text-error:visible").all_inner_texts())
+        await page.locator("input[name=neededBy]").fill("2027-03-15"); await page.locator("input[name=addressLine1]").fill("12 Lake Road"); await page.locator("input[name=city]").fill("Surat"); await page.locator("input[name=state]").fill("Gujarat"); await page.locator("input[name=pincode]").fill("395007")
+        await page.get_by_role("button", name="Continue").click(); await page.wait_for_timeout(300)
+        print("step:", await page.locator("form h2").inner_text())
+        await page.locator("input[name=name]").fill("Test Customer"); await page.locator("input[name=phone]").fill("98765 43210")
+        await page.get_by_role("button", name="Send my order request").click(); await page.wait_for_timeout(400)
+        print("consent error:", await page.locator("form .text-error:visible").all_inner_texts())
+        await page.screenshot(path="o_step3_390.png", full_page=True)
+        await page.locator("input[name=consent]").check(force=True)
+        await page.get_by_role("button", name="Send my order request").click()
+        await page.wait_for_selector("[role=alert]", timeout=15000)
+        print("server refused:", await page.locator("form [role=alert]").first.inner_text(), "| back on step:", await page.locator("form h2").inner_text())
+        print("orders saved so far:", sql("select count(*) from orders"), "files:", sql("select count(*) from stored_files"))
+        await page.get_by_role("button", name="Remove notpic.jpg").click()
+        await page.get_by_role("button", name="Continue").click(); await page.wait_for_timeout(200)
+        await page.get_by_role("button", name="Continue").click(); await page.wait_for_timeout(200)
+        print("kept answers:", await page.locator("input[name=name]").input_value(), "/", await page.locator("input[name=consent]").is_checked())
+        await page.get_by_role("button", name="Send my order request").click()
+        await page.wait_for_url("**/en/order/RLA-*", timeout=20000); await page.wait_for_load_state("networkidle")
+        code=page.url.rsplit("/",1)[1]
+        print("receipt:", code, "|", await page.locator("h1:visible").inner_text())
+        wa=await page.get_by_role("link", name="Open WhatsApp").get_attribute("href")
+        import urllib.parse
+        print("whatsapp to:", wa.split("?")[0]); print(urllib.parse.unquote(wa.split("text=")[1])[:700])
+        await page.screenshot(path="o_receipt_390.png", full_page=True)
+        print("orders:", sql("select order_code, product_name, quantity, phone, pincode, needed_by, locale, status from orders"))
+        print("photos:", sql("select content_type, bytes from order_photos"), "files:", sql("select count(*), sum(bytes) from stored_files"), "events:", sql("select type, to_status from order_events"))
+        print("console errors:", errs[:3])
+        await b.close()
+asyncio.run(main())

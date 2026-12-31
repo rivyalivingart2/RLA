@@ -92,6 +92,7 @@ npm run dev                  # http://localhost:3000
 │   ├── seed/                       Starting catalogue and draft content, loaded by `npm run db:setup`
 │   └── legacy/                     Old-site exports (never committed)
 ├── tests/unit/                     Database, catalogue, languages, design tokens, orders, staff, Studio
+├── tests/e2e/manual/               Hand-run browser checks on the local database (see its README)
 ├── docs/                           PLAN.md, HOSTING.md, ORDER-FLOW.md, TOOLS.md, DESIGN_REFERENCES.md, VISUAL_QA.md
 ├── .claude/skills/                 Design and development skills (see SKILLS.md)
 └── .env.example                    The settings the site needs
