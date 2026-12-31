@@ -283,5 +283,5 @@ At the start of each page's design: reference research, recorded in the matrix. 
 - The hero film and other videos (they are still only on Google Drive; a zip upload is quickest).
 - Real photos of finished pieces for Creations; Instagram post links; real testimonials with permission.
 - Whether to bring the old site's journal articles, FAQs and information pages in once as drafts for review.
-- Review of the Hindi and Gujarati text. The first of it is live in the menus (`src/i18n/dictionaries/hi.json` and `gu.json`: Shop, Contact, Menu, Language, "Design visualization", "Price on request", "Ask on WhatsApp", "Page not found").
+- Review of the Hindi and Gujarati text. The first of it is written, in the menus only (`src/i18n/dictionaries/hi.json` and `gu.json`: Shop, Contact, Menu, Language, "Design visualization", "Price on request", "Ask on WhatsApp", "Page not found").
 - Email, phone and map link for the contact page.
