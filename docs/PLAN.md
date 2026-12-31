@@ -1,198 +1,256 @@
-# Rivya Living Art build plan (final)
+# Rivya Living Art: final build plan
 
-Status: final. Approved by the owner on 31 December 2026, with the updated dark brand guide as the design source and with reviews, blog, new creations, testimonials and Instagram posts added, all managed in Studio. Phase 1 is in progress.
-Already in place: the repo, the `rla-website` Neon database with 120 products, the `rla2` Netlify site, and a first version of the home, shop and product pages.
+Final version, 31 December 2026. Written so that a new chat can start building from this page alone.
+Where this plan differs from the original brief (`RLA build brief`), this plan wins.
 
-## 1. Folder structure
+## 0. Start here
+
+| Thing | Where it is |
+|---|---|
+| Code | GitHub `rivyalivingart2/RLA` (public). All current work is on the branch **`phase-1-foundation`**. `main` holds an older version. |
+| Database | Neon project **`rla-website`**. 6 tables exist; 120 products are loaded. |
+| Hosting | Netlify project **`rla2`** (`rla2.netlify.app`), locked behind the Netlify team login. It builds `main` only. Its variables are set. |
+| Project rules for AI tools | `AGENTS.md` in the repo (short; current rules only) |
+| Brand guide | `docs/brand/brand-guidelines-dark.md` and `docs/brand/brand-board-dark.png` |
+| Other docs | `docs/HOSTING.md`, `docs/ORDER-FLOW.md`, `docs/TOOLS.md`, `README.md`, `SKILLS.md` |
+
+Built so far (phase 1, partly done): project structure, brand tokens and fonts, the dark home page with blended sections, icons and first animations, the shop list and 120 product pages (older styling), a locked Studio shell, the WhatsApp message builder, database setup that runs with every build, 9 passing tests.
+
+First steps in a new chat: attach the repo, check out `phase-1-foundation`, read `AGENTS.md` and this plan, run `npm install`, `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`, then continue phase 1.
+
+## 1. Standing rules from the owner
+
+1. **No deploy without permission.** Nothing goes to Netlify, Vercel or any host until the owner says so. Hosts rebuild when `main` changes, so `main` is never touched and no pull request is opened without that permission. Work is saved on other branches.
+2. **Free to change host.** The site must run unchanged on Netlify and on Vercel (`docs/HOSTING.md`). No host-only code outside `src/lib/storage`.
+3. **Free tools only.** Ask before anything that costs money or deletes data. Note: Vercel's free plan does not allow commercial sites, so a live shop there needs its paid plan.
+4. **Separate from RivyaLivingArt2.0.** Own database and own file storage. Never connect to the old database or its Vercel Blob store.
+5. **Private until launch.** The host login lock stays on until the owner says all work is complete. Search engines are blocked until `SITE_INDEXABLE=true`.
+6. **Honesty.** No invented reviews, customers, ratings, testimonials or business claims. No placeholder text. Sections with no real content stay hidden.
+7. **Brand.** Rivya Living Art (RLA is only the short form). Dark Botanical Luxury guide; black and dark green lead.
+8. **Design rules.** Sections blend into their neighbours; little blank space, with gradient or image backgrounds where they suit; current animation techniques; Lucide plus custom Rivya icons.
+9. **Prices.** "Price on request", arranged on WhatsApp, unless a product has a price set.
+10. **Releases.** Work on a branch; release in batches only after the owner approves; lint, type-check, tests and build must pass first; a code change never deletes existing data, addresses, prices or images.
+11. **Never put test orders in the live database.** Use a Neon branch or a local test database.
+12. **One AI tool changes the code at a time.**
+13. **Secrets** (passwords, connection strings, keys) never go in code, chat or GitHub.
+
+Out of scope: online payments, customer accounts, PDF quotations, newsletter, copying products or prices from other websites.
+
+## 2. Stack
+
+Next.js 16.5+ (App Router, Server Components, Server Actions, Cache Components), React 19.3+, TypeScript 6.0 (newest that Next.js supports), Node 22, Tailwind CSS 4.3+ with token files, Radix UI in the shadcn/ui style, Lucide, clsx, tailwind-merge, class-variance-authority, tw-animate-css, Neon Postgres with Drizzle ORM, Zod on every form and server action, Sharp for image resizing, GSAP 3.15+ with ScrollTrigger (public site only, loaded only where used), Tiptap 3 (Studio editor), read-excel-file and fflate (Excel import), argon2id password hashes. Always install the latest stable version and check that Next.js supports it.
+
+## 3. Folder structure
 
 ```
 src/
 ├── app/
-│   ├── [locale]/(site)/         Public pages, under /en, /hi and /gu
-│   ├── studio/                  Admin area (login + private pages)
-│   ├── api/                     Only where a page cannot do the job (private photo download)
-│   ├── layout.tsx, not-found.tsx, robots.ts, sitemap.ts
-│   └── opengraph-image.tsx      Share image
-├── styles/
-│   ├── tokens.css               Colours, type scale, spacing, radius, shadows
-│   └── motion.css               Durations, easings, reduced-motion rules
-├── components/
-│   ├── ui/                      Radix + shadcn-style parts (button, dialog, select ...)
-│   ├── site/                    Header, footer, product card, gallery, language switcher
-│   ├── motion/                  GSAP pieces, loaded only on pages that use them
-│   └── studio/                  Sidebar, tables, editor, uploader
-├── features/                    Business logic, one folder per topic
-│   ├── products/  orders/  reviews/  blog/  creations/  testimonials/  instagram/
-│   ├── media/  pages/  staff/  settings/  import/
+│   ├── [locale]/(site)/         Public pages under /en, /hi, /gu
+│   ├── studio/                  Admin area
+│   ├── api/                     Only where a page cannot do the job (private file download)
+│   └── layout.tsx, not-found.tsx, robots.ts, sitemap.ts, opengraph-image.tsx
+├── styles/                      tokens.css, motion.css
+├── components/                  ui/  site/  motion/  icons/  studio/
+├── features/                    products/ orders/ reviews/ blog/ creations/ testimonials/
+│                                instagram/ faqs/ media/ pages/ staff/ settings/ import/
 ├── db/                          schema.ts, client.ts, seed.ts
-├── i18n/                        config.ts + dictionaries/{en,hi,gu}.json
-├── lib/                         auth, storage (Netlify Blobs), validation helpers, utils
-└── proxy.ts                     Protects /studio, picks the language
-public/      brand/ fonts/ media/ videos/
-db/          migrations/ seed/
-scripts/     db-setup.ts
-tests/       unit/ e2e/
-docs/        PLAN.md ORDER-FLOW.md TOOLS.md
+├── i18n/                        config.ts, dictionaries/{en,hi,gu}.json
+├── lib/                         auth/, storage/, utils
+└── proxy.ts                     Guards /studio and picks the language (Next.js 16 name for middleware)
+public/ brand/ media/ videos/    db/ migrations/ seed/    scripts/    tests/ unit/ e2e/    docs/
 ```
 
-Next.js 16 calls the middleware file `proxy.ts`; it does the job the brief calls "middleware".
+Pages stay thin; business logic lives in `src/features/<topic>/`.
 
-## 2. Database schema (Neon project `rla-website`)
+## 4. Database (Neon `rla-website`)
 
-Text shown to visitors is stored per language as `{ en, hi, gu }`.
+Visitor-facing text is stored per language as `{ en, hi, gu }`. Editable records (products, pages, posts) have draft and published versions.
 
-| Table | Holds | Main columns |
-|---|---|---|
-| `categories` | Shop categories | slug, name (3 languages), sort order |
-| `products` | One row per product | slug, category, name / subtitle / story / material (3 languages), dimensions, base price (may be empty), delivery days, visible, featured, sort order |
-| `product_variants` | Sizes and options | product, label, price, sort order, active |
-| `product_images` | Product photos, ordered | product, media, sort order |
-| `product_fields` | Customization questions on the order form | product, label (3 languages), type, options, required |
-| `media` | Every image and video | where it is stored (public file or private stored file), alt text, width, height, size, type |
-| `orders` | One row per order | order ID, status, product + variant (name and price copied in), customization, answers, date needed, customer name, phone, address, language |
-| `order_photos` | Customer reference photos | order, stored file, type, size |
-| `stored_files` | Private files themselves (resized photos, Studio uploads), so they do not depend on the host | key, content, type, size |
-| `order_notes` | Staff notes on an order | order, staff, text |
-| `order_events` | Status history and recent activity | order, staff, from status, to status, time |
-| `pages` | About, FAQ, policy pages | slug, title and Tiptap body (3 languages), published |
-| `home_sections` | Editable blocks of the home page | key, content (3 languages), visible, sort order |
-| `reviews` | Product reviews | product, customer name, rating 1 to 5, text, optional photo, status (pending / approved / hidden), source (website / added by staff) |
-| `testimonials` | Customer testimonials about the studio as a whole | name, city, text (3 languages), optional photo, visible, sort order (starts empty) |
-| `creations` | Newly finished resin pieces, with real photos | slug, title and description (3 languages), date made, linked product, visible, featured |
-| `creation_images` | Photos of a creation, ordered | creation, media, sort order |
-| `blog_posts` | Blog articles | slug, title, excerpt and Tiptap body (3 languages), cover image, published date, status (draft / published) |
-| `instagram_posts` | Instagram posts and reels shown on the site | post link, caption, sort order, visible |
-| `staff` | Studio users | login, name, password hash (argon2id), role (owner / staff), active |
-| `staff_sessions` | Open logins | token hash, staff, expires |
-| `login_attempts` | Login rate limiting | login, IP hash, time |
-| `site_settings` | One row | WhatsApp number, social links, announcement bar (3 languages) |
+| Table | Holds |
+|---|---|
+| `collections` | The three collections: Furniture and spatial art, Memory art, Personal art and gifts |
+| `categories` | Shop categories inside a collection |
+| `products` | Product text (3 languages), dimensions, material, base price (may be empty), delivery days, status (draft / published / hidden), featured, sort order |
+| `product_variants` | Sizes and options with their prices |
+| `product_images` | Ordered product photos |
+| `product_fields` | The customization questions for a product's order form |
+| `media` | Every image and video: where stored, alt text (required), size, type |
+| `stored_files` | Private files themselves (customer photos, Studio uploads), so they do not depend on the host |
+| `orders` | Order ID, status, product and variant (name and price copied in), answers, notes, quantity, date needed, name, phone, email, address, consent time, language |
+| `order_photos` | Up to 3 private reference photos per order |
+| `order_notes` | Staff notes and follow-up dates. The customer's original brief is never edited; changes are added as notes |
+| `order_events` | Status history; closing or moving an order back needs a written reason |
+| `reviews` | Product reviews: rating, text, optional photo, status (pending / approved / hidden), source |
+| `testimonials` | Testimonials with source, permission and approval date |
+| `creations`, `creation_images` | Newly finished pieces with real photos |
+| `blog_posts` | Journal articles with topics, cover, status |
+| `faqs` | Questions and answers, each with its own page |
+| `instagram_posts` | Links of posts and reels to embed |
+| `pages` | Our story, Process, Materials and care, and the policy pages, with an effective date |
+| `home_sections` | Editable blocks of the home page |
+| `redirects` | Old addresses and where they lead |
+| `revisions` | Edit history of products, pages and posts (latest 20 shown) |
+| `activity_log` | Who changed what, and when |
+| `staff`, `staff_sessions`, `login_attempts`, `staff_requests` | Studio users, logins, rate limiting, account and password-reset requests |
+| `rate_limits` | Order and review attempts per visitor |
+| `site_settings` | WhatsApp number, phone, email, map link, social links, announcement bar |
+
+The six existing tables are changed by migrations; the 120 products are kept. `npm run build` applies migrations on any host.
+
+## 5. Pages
+
+Public, each under `/en`, `/hi`, `/gu` (`/` goes to the saved language):
+
+| Address | Page |
+|---|---|
+| `/` | Home: hero film or image, new creations, featured collections, new arrivals, making process, custom order call, testimonials, Instagram, latest journal posts |
+| `/shop`, `/shop/collection/[slug]` | Products with search (name, reference, material), filters (collection, category, size), sort; quick view |
+| `/shop/[product]` | Gallery with zoom, price or "Price on request", variants, customization, delivery time, reviews, similar pieces, Ask on WhatsApp |
+| `/shop/[product]/order` | Three-step order form that adapts to the product |
+| `/custom-order` | The same form for an idea not in the catalogue |
+| `/order/[orderId]` | Receipt: order ID, WhatsApp button, copy-the-brief button |
+| `/saved` | Saved pieces, kept in the visitor's own browser, no account |
+| `/creations`, `/creations/[slug]` | New creations gallery with full-size view |
+| `/journal`, `/journal/[slug]` | Blog with topics, search and sorting |
+| `/testimonials` | All testimonials |
+| `/faq`, `/faq/[slug]` | Searchable questions |
+| `/about`, `/process`, `/materials-care`, `/contact` | Information pages; contact has phone, email, map link |
+| `/policies/[slug]` | Privacy, Terms, Delivery, Returns, Accessibility |
+
+Every page also has a floating Ask on WhatsApp button, a language switcher that remembers the choice, and a "Pause effects" control in the footer.
+
+Studio (English, private): login; dashboard (needs attention, new orders, due soon, follow-ups due, recent activity); orders (list and board, notes, assignment, printable order card, CSV export); products (edit, variants, images with drag-to-reorder, order-form questions, translations, draft / preview / publish); Excel import with preview and error report; collections and categories; reviews; creations; journal; testimonials; FAQs; Instagram; pages and home sections (Tiptap); media library; language review; redirects; SEO check; activity log; staff; settings. Ctrl K finds any Studio screen.
+
+## 6. Ordering rules
+
+| Item | Rule |
+|---|---|
+| Name | Required, 2 to 100 characters |
+| Phone | Required, 10 to 15 digits; a 10-digit number gets +91 |
+| Email | Optional, up to 180 characters |
+| Address | Required: line, city, state, 6-digit PIN |
+| Notes | Up to 1,200 characters; short answers up to 240 unless the question sets its own limit |
+| Quantity | Whole number, 1 to 500 |
+| Date needed | Optional, not in the past |
+| Consent | Must be ticked before saving |
+| Product | Only a published product can be ordered |
+| Attempts | At most 6 per visitor per hour |
+| Photos | Up to 3, each 3 MB or less, JPG, PNG or WebP only; resized to 1,800 px at most and stored privately; total private storage capped (start at 300 MB) |
+
+Process: (1) validate on the server and save the order and photos, (2) create the order ID, (3) show the receipt with a WhatsApp message to the shop's number holding the order ID, product, customization, address, date needed, price or "to be confirmed", and a Studio link. Photo addresses never go in the message. The customer presses Send; the site never sends it. Submitting the form does not confirm an order or take payment. Design, size, spelling, colours, price and start date need the customer's recorded approval before work begins.
 
 Order statuses: new, confirmed, making, shipped, delivered, cancelled.
-23 tables in all. The six that exist today are changed with migrations; the 120 products are kept.
 
-How the new parts work:
+Reviews: a visitor's review is saved as pending and shown only after staff approve it. Star ratings reach Google only from real, approved reviews.
 
-- **Reviews**: a customer writes a review on the product page. It is saved as pending and appears only after a staff member approves it in Studio. Staff can also add a review received on WhatsApp or Instagram. Star ratings reach Google only from real, approved reviews.
-- **New creations**: real photos of pieces you have just finished, separate from the product catalogue. Each can link to the product it was based on.
-- **Instagram**: staff paste the link of a post or reel in Studio and the site shows Instagram's own embed. Reading your feed automatically needs Meta's developer approval, so it is not part of this plan.
-- **New products**: added in Studio one by one or by Excel import. The newest ones appear in a "New arrivals" row on the home page and the shop can be sorted by newest.
+## 7. Policies to publish (the owner's existing terms)
 
-## 3. Page list
-
-Public (each under `/en`, `/hi`, `/gu`; `/` sends visitors to their saved language):
-
-| Address | Page |
+| Topic | Rule |
 |---|---|
-| `/` | Home: hero, featured collections, new arrivals, new creations, how it's made, custom order call-out, testimonials, Instagram posts, latest blog posts |
-| `/shop` | All products with category filter, search and sort |
-| `/shop/[product]` | Gallery with zoom, price, variants, customization, delivery time, reviews with a write-a-review form, related products |
-| `/shop/[product]/order` | Order form for that product |
-| `/custom-order` | Order form for a fully custom piece |
-| `/creations`, `/creations/[slug]` | New resin art creations: photo gallery and one creation |
-| `/blog`, `/blog/[slug]` | Blog list and one article |
-| `/testimonials` | All testimonials |
-| `/order/[orderId]` | Confirmation with the order ID and the WhatsApp button |
-| `/about`, `/contact`, `/faq` | Content pages |
-| `/policies/[slug]` | Shipping, returns, privacy, terms |
+| Delivery | Surat, and other Indian addresses after a courier check; no international delivery. Installation in Surat only, by arrangement. Charges quoted in INR before the customer accepts |
+| Cancel before work starts | Full refund |
+| Cancel after work starts | Reviewed individually; no automatic loss of deposit |
+| Custom pieces made correctly | No change-of-mind returns |
+| Damaged or wrong pieces | A suitable remedy, including a refund. Report preferably within 7 days, with photos. Approved refunds start within 7 business days |
+| Privacy: inquiry that did not become an order | Deleted 90 days after last contact |
+| Privacy: completed or cancelled order | Deleted 12 months after closing |
+| Privacy: customer photos | Deleted 90 days after closing; photos never submitted, after 24 hours |
+| Privacy requests | Acknowledged within 2 business days, 30-day target |
 
-Studio (English only, all private):
+Deletion is run by the owner from Studio, not automatically; an open order or a recorded hold stops it. The privacy page names the services actually used (the host, Neon, Instagram embeds). Each policy shows its effective date.
 
-| Address | Page |
-|---|---|
-| `/studio/login` | Login |
-| `/studio` | Dashboard: new orders, due soon, recent activity |
-| `/studio/orders`, `/studio/orders/[id]` | List with filters; one order with photos, notes, status |
-| `/studio/products`, `/new`, `/[id]` | List; create and edit with variants, images, 3 languages |
-| `/studio/products/import` | Excel import with preview and error report |
-| `/studio/reviews` | Approve, hide or add product reviews |
-| `/studio/creations` | Add and edit new creations with photos |
-| `/studio/blog` | Write and publish blog posts (Tiptap) |
-| `/studio/testimonials` | Add, order and hide testimonials |
-| `/studio/instagram` | Add, order and hide Instagram posts |
-| `/studio/pages`, `/studio/pages/[slug]` | Home sections and content pages (Tiptap) |
-| `/studio/media` | Media library |
-| `/studio/staff` | Staff (owner only) |
-| `/studio/settings` | WhatsApp number, social links, announcement bar |
+## 8. Content and image rules
 
-The current `/products` addresses will redirect to `/shop`.
+- Design images are labelled "Design visualization". Real photos of finished work go in Creations.
+- A testimonial or creation story needs its source, permission and approval date before publishing. Only a real testimonial shows a rating or customer photo. A new FAQ answer needs a source or a linked policy.
+- Limits: title 120 characters, description 300, menu label 60, at most 12 links in a menu and 20 sections on a page. Addresses use small letters, numbers and hyphens.
+- Uploads: images JPG, PNG or WebP up to 20 MB and at least 320 px a side, saved as WebP at 640, 960 and 1,600 px; video MP4 or WebM up to 40 MB. File type and size are checked on the server. Every image needs alt text.
 
-## 4. Design tokens
+## 9. Design
 
-Direction: **Dark Botanical Luxury**. Source: the owner's updated brand guide, `docs/brand/brand-guidelines-dark.md` (its written colours, fonts and tokens are the specification; `docs/brand/brand-board-dark.png` is the mood). The first, light brand board is kept as `docs/brand/brand-board-light-original.jpg` for reference only. Tokens live in `src/styles/tokens.css` and `src/styles/motion.css`.
-
-Black and dark green lead, as the owner asked. Midnight navy appears only inside gradients. Gold is an accent, about 5% of a page.
+Tokens are in `src/styles/tokens.css` and `src/styles/motion.css`; never hard-code a colour or font.
 
 | Colour | Value | Use |
 |---|---|---|
 | Obsidian Black | `#050908` | Page background |
-| Deep Forest Green | `#071C17` | Hero and footer, start of gradients |
-| Royal Emerald | `#123D32` | Feature bands |
-| Surface | `#10251F` | Cards and form fields |
-| Midnight Navy | `#080F24` | End of the hero gradient |
-| Deep Ocean Blue | `#142B49` | Occasional section gradient |
-| Champagne Gold | `#C9A879` | Accents, primary buttons, labels |
-| Gold light | `#E8D3A8` | Hover, metallic gradient |
-| Antique Gold | `#987445` | Borders and details only (too dim for text on green) |
+| Deep Forest Green | `#071C17` | Hero, footer, gradient starts |
+| Royal Emerald | `#123D32` | Glows and feature areas |
+| Surface | `#10251F` | Cards, form fields |
+| Midnight Navy / Deep Ocean | `#080F24` / `#142B49` | Inside gradients only |
+| Champagne Gold / light | `#C9A879` / `#E8D3A8` | Accents, primary buttons, labels |
+| Antique Gold | `#987445` | Borders only |
 | Pearl Ivory | `#F5F0E6` | Main text |
 | Muted Sage | `#A4B5AC` | Secondary text |
 
-Gradients: Emerald Midnight (`#071C17` to `#080F24`) for the hero, Botanical Luxury (`#050908` to `#123D32`) for feature bands, Forest (`#050908` to `#071C17`) for the footer, Metallic Champagne (`#987445`, `#E8D3A8`, `#C9A879`) for the golden accent words.
-All text colours pass WCAG AA on the backgrounds they are used on (ivory 17.6, sage 9.3, gold 8.9 on black; gold 5.4 on emerald).
+Fonts: Bodoni Moda (headings), Cormorant Garamond italic (golden accent words), Manrope (everything else), Geist (Studio). Hindi and Gujarati need matching Noto fonts in phase 5.
+Type scale (phone to desktop): display 44 to 120 px, h1 36 to 72, h2 32 to 60, h3 20 to 26, body 15 to 17, label 11 px capitals.
+Shape: buttons 6 px radius, cards 12, images 8, faint gold borders, 48 px touch targets.
+Wording: slogan "Preserving Moments. Creating Art."; hero "Memories, Made Eternal."; creations "Personal stories. Artful forms."
+Logo: the owner's logo with its green ink changed to ivory (`public/brand/*-on-dark.png`), a stand-in until an official light version arrives.
 
-Type, three families as the guide recommends for production, all open source and served from `src/fonts`:
+Layout and accessibility: mobile first; form fields use 16 px text so iPhones do not zoom; visible keyboard focus and a skip-to-content link; WCAG 2.1 AA contrast; every button's text is checked against its background.
 
-| Font | Use |
+## 10. Motion
+
+| Effect | Behaviour |
 |---|---|
-| Bodoni Moda | All headings |
-| Cormorant Garamond italic | The golden accent words inside a heading |
-| Manrope | Body text, navigation, buttons, prices, labels |
-| Geist | Studio only (added in phase 4) |
+| Hero heading | Masked upward reveal, 1.2 to 1.5 s, 40 ms letter stagger; buttons follow |
+| Hero background | Silent looping film with play and pause, or a slow emerald and navy drift |
+| Resin pour story | Scroll-pinned sequence through pour, gild, cure, polish (canvas image sequence) |
+| Section arrival | Blur-to-clear rise as a section enters (CSS scroll-driven, already built) |
+| Images | Clip-path reveal, 3% parallax, hover zoom 102 to 105% |
+| Product cards | Lift, pass of light, thin gold edge that follows the cursor |
+| Gold words | Slow metallic shimmer, 6 to 8 s |
+| Buttons | Gold fill and magnetic pull, 0.3 s; shrink to 98% when pressed |
+| Menu links | Gold underline grows from the left, 0.2 s |
+| Cursor | Soft green and gold light that follows the mouse; dims over images and form fields |
+| Page transitions | Soft fade with a small vertical move, 0.5 s |
 
-| Step | Size (phone to desktop) | Use |
+Rules: text is readable even if no animation loads; animation starts only after the page has appeared; "Pause effects" turns everything off; effects stop when the tab is hidden; reduced-motion visitors get a still page; heavy effects (cursor light, pinned sequences, parallax) are off on phones, slow connections and data-saver mode. One easing: `cubic-bezier(0.16, 1, 0.3, 1)`. Target 60 fps on a mid-range Android phone.
+Studio stays calm: colour changes on hover, a gold line on the selected item, a frosted login card, draggable order cards, no moving backgrounds.
+
+## 11. Studio and security
+
+| Task | Owner | Staff |
 |---|---|---|
-| display | 44 to 120 px | Hero heading |
-| h1 | 36 to 72 px | Page titles |
-| h2 | 32 to 60 px | Section headings |
-| h3 | 20 to 26 px | Product titles |
-| body | 15 to 17 px | Text |
-| small | 13 px | Buttons, notes |
-| label | 11 px capitals, wide spacing | Eyebrows |
+| Save drafts | Yes | Yes |
+| Publish or hide | Yes | No |
+| See orders | All | Only those assigned |
+| Add notes and follow-up dates | Yes | On assigned orders |
+| Assign orders, add manual orders | Yes | No |
+| Export orders, delete customer data | Yes | No |
+| Manage staff, settings, menus | Yes | No |
 
-Shape: buttons 6 px radius, cards 12 px, images 8 px; faint gold borders; minimum 48 px touch targets.
-Logo: the owner's logo with its dark green ink changed to Pearl Ivory, so it reads on dark (`public/brand/*-on-dark.png`). It is a stand-in until an official light version is supplied.
-Wording: slogan "Preserving Moments. Creating Art.", hero heading "Memories, Made Eternal.", creations heading "Personal stories. Artful forms."
+- Passwords: 16 to 200 characters, stored as argon2id hashes. Sessions: httpOnly secure cookies, signed out after 30 minutes idle or 8 hours. Login: 10 tries per login per 15 minutes. Password links work once and expire in 30 minutes. New accounts start as staff. Changing someone's access signs them out everywhere.
+- Every private request is checked on the server with `requireStaff()`, in the proxy and again in every page and server action. Requests from other sites are refused. Studio pages cannot be framed and are never cached publicly. Exports are capped at 5,000 rows and logged. Parameterized SQL only.
+- Draft, preview and publish are separate steps. If two people edit the same record, the second is warned instead of overwriting.
 
-Motion (phase 6, GSAP with ScrollTrigger): masked upward heading reveal 1.2 to 1.5 s with a 40 ms letter stagger, slow shimmer on gold words, slow emerald and navy drift in the hero, image reveal and parallax 0.8 to 1.2 s, gold-fill and magnetic button hover 0.3 s, page transitions 0.5 s, blur-to-clear section headings 0.8 s. One easing, `cubic-bezier(0.16, 1, 0.3, 1)`. With reduced motion on, content appears with no movement. SplitText, Motion and Lenis are added only if they stay free and the phone performance target holds.
+## 12. Google
 
-Design rules from the owner (applied to every public page):
+Nothing is listed until `SITE_INDEXABLE=true`. Studio, order forms, receipts, search, saved pieces and previews are never listed. Only published pages enter the sitemap. Per-page metadata, Open Graph images, Product and Organization structured data, hreflang for the three languages.
 
-1. **Sections blend** into the sections above and below: one continuous dark canvas with soft colour glows that cross section edges, and no divider lines or boxed bands.
-2. **Little blank space**: tight section padding, and a gradient or darkened image background wherever it suits.
-3. **Current animation and design techniques**: scroll-driven reveals, hover lift and shine on product cards, gold shimmer on heading words, a glass header, and GSAP for the larger hero and scroll scenes in phase 6.
-4. **Icons**: Lucide for interface actions plus custom Rivya icons (resin drop, preserved flower, botanical leaf, resin piece, keepsake frame).
+## 13. Quality bar
 
-## 5. Phases
+Lighthouse 90+ on mobile for Performance, SEO and Accessibility (measured in phase 6, with the pinned sequences as the main risk). `next/image` everywhere, lazy loading below the fold, GSAP only on pages that use it. Clean, typed, commented code. Unit tests for business rules, browser tests for the order flow and Studio login.
 
-Nothing is deployed without the owner's permission. Work is saved on branches; at the end of a phase the owner is asked, and only then is `main` updated, which is what triggers the host to deploy. The site runs on Netlify or Vercel with the same code (`docs/HOSTING.md`).
+## 14. Phases
 
-| Phase | Result | How you test it |
+At the end of each phase: a short summary, how to test it, and a request for permission to deploy.
+
+| Phase | Result | Status |
 |---|---|---|
-| 1. Foundation and design system | Tokens, fonts, UI parts, full schema, language routes | A style-guide page on the site |
-| 2. Public pages | Home, shop, product, creations, blog, testimonials and content pages with real data | Browse the site on your phone |
-| 3. Order flow and reviews | Order form, photo upload, database save, WhatsApp, confirmation; write-a-review form | Place a test order and write a test review |
-| 4. Studio | Login, orders, products, import, reviews, creations, blog, testimonials, Instagram, pages, media, staff, settings | Log in, manage the test order, approve the test review, publish a post |
-| 5. Languages and SEO | Hindi, Gujarati, sitemap, structured data, hreflang | Switch language; check Google's rich results test |
-| 6. Polish and performance | Motion, Lighthouse 90+, accessibility pass | Lighthouse report for the phone view |
+| 1. Foundation and design system | Tokens, fonts, icons, UI parts, full schema and migrations, language routes, style-guide page | In progress: tokens, fonts, icons and home page done |
+| 2. Public pages | Home, shop with search and quick view, product, creations, journal, testimonials, FAQ, information and policy pages, saved pieces | Not started |
+| 3. Order flow and reviews | Order and custom forms, photo upload and storage, receipt, WhatsApp, review form, rate limits | Message builder done |
+| 4. Studio | Login and roles, orders, products, import, content screens, media, staff, settings, history, activity log | Locked shell only |
+| 5. Languages and SEO | Hindi and Gujarati, sitemap, structured data, hreflang, redirects | Not started |
+| 6. Polish and performance | Full motion set, pause control, Lighthouse and accessibility pass | First CSS animations done |
 
-## 6. Where the brief and the real data differ
+## 15. Needed from the owner
 
-- **Prices**: decided. Products show "Price on request" and the price is arranged on WhatsApp. A product can still be given a price in Studio later.
-- **Reviews, testimonials, creations and blog** start empty. Each section stays hidden on the site until real content is added in Studio. Nothing is invented to fill them.
-- **Instagram**: the post and reel links are added in Studio.
-- **Product images** are AI design visualizations. They keep that caption. Real photos of finished pieces can be added in Studio.
-- **Hindi and Gujarati**: translations will be drafted and need a native speaker's review.
-- **Policy pages**: the actual shipping, return and payment terms are needed; they will not be invented.
-- **Lighthouse 90+** is a target that is measured in phase 6, not a promise made in advance. Scroll-pinned video and GSAP are the main risk on mid-range phones.
-- **TypeScript** is 6.0.3, the newest version Next.js supports.
-- **Vercel cost**: Vercel's free plan does not allow commercial sites, so a live shop there needs its paid plan. Netlify stays the free option.
-- **Private until launch**: the site stays behind the host's login lock while it is being built. It goes public on a new domain when all work is complete.
+- An official light version of the logo, if one exists.
+- The hero film and other videos (they are still only on Google Drive; a zip upload is quickest).
+- Real photos of finished pieces for Creations; Instagram post links; real testimonials with permission.
+- Whether to bring the old site's journal articles, FAQs and information pages in once as drafts for review.
+- Review of the Hindi and Gujarati text.
+- Email, phone and map link for the contact page.

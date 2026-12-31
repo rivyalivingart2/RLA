@@ -1,6 +1,6 @@
 # Rivya Living Art website
 
-One Next.js project: the public website under `src/app/(site)` and the private admin area, Studio, under `src/app/studio`. `README.md` has the folder map, `docs/ORDER-FLOW.md` the order flow, `docs/TOOLS.md` the tools and services, `SKILLS.md` the installed design skills.
+One Next.js project: the public website under `src/app/(site)` and the private admin area, Studio, under `src/app/studio`. **`docs/PLAN.md` is the final build plan: read it first.** It has the current state, every rule in detail, the schema, pages, motion and phases. `docs/HOSTING.md` covers hosting, `README.md` the folder map, `SKILLS.md` the design skills. Keep this file short: current rules only, no status notes.
 
 ## Project rules
 
@@ -22,7 +22,12 @@ One Next.js project: the public website under `src/app/(site)` and the private a
   - Icons: Lucide for ordinary interface actions, and the custom Rivya icons in `src/components/icons` (resin drop, preserved flower, botanical leaf, resin piece, keepsake frame) for anything about the craft. Draw new custom icons on the same 24 px grid with a 1.5 stroke.
 - Prices are "Price on request", arranged on WhatsApp, unless a product has a price set.
 - The site stays private (host login lock) until the owner says all work is complete. Do not remove that lock.
-- `docs/PLAN.md` is the approved plan: follow its phases. At the end of a phase, ask the owner before deploying.
+- Follow the phases in `docs/PLAN.md`. At the end of a phase, give a short summary and how to test it, and ask the owner before deploying.
+- Never put test orders or test data in the live database. Use a Neon branch or the in-memory test database.
+- Only one AI tool changes the code at a time. Work on a branch; a code change never deletes existing data, addresses, prices or images.
+- Secrets (passwords, connection strings, keys) never go in code, chat or GitHub.
+- Out of scope: online payments, customer accounts, PDF quotations, newsletter, copying products or prices from other websites.
+- Order form, photo, privacy, Studio role and login rules are in sections 6, 7 and 11 of the plan. Validate every form and server action with Zod on the server.
 - Reviews, testimonials, creations, blog posts and Instagram posts are managed in Studio and start empty. Never write fake ones; a section with no content stays hidden. A customer's review is shown only after staff approve it.
 - Business logic goes in `src/features/<topic>/`; pages in `src/app` stay thin.
 - Install new packages at their latest version, and check that Next.js supports that version.
