@@ -8,7 +8,7 @@ Where this plan differs from the original brief (`RLA build brief`), this plan w
 | Thing | Where it is |
 |---|---|
 | Code | GitHub `rivyalivingart2/RLA` (public). All current work is on the branch **`phase-1-foundation`**. `main` holds an older version. |
-| Database | Neon project **`rla-website`**. 6 tables exist; 120 products are loaded. |
+| Database | Neon project **`rla-website`**. 6 tables exist; 120 products are loaded. The code on `phase-1-foundation` defines all 30 tables; the next deploy creates them and moves the 120 products across (see section 4). |
 | Hosting | Netlify project **`rla2`** (`rla2.netlify.app`), locked behind the Netlify team login. It builds `main` only. Its variables are set. |
 | Project rules for AI tools | `AGENTS.md` in the repo (short; current rules only) |
 | Brand guide | `docs/brand/brand-guidelines-dark.md` and `docs/brand/brand-board-dark.png` |
@@ -16,9 +16,11 @@ Where this plan differs from the original brief (`RLA build brief`), this plan w
 | Visual checks | `docs/VISUAL_QA.md` (procedure, scorecard, log) |
 | Other docs | `docs/HOSTING.md`, `docs/ORDER-FLOW.md`, `docs/TOOLS.md`, `README.md`, `SKILLS.md` |
 
-Built so far (phase 1, partly done): project structure, brand tokens and fonts, the dark home page with blended sections, icons and first animations, the shop list and 120 product pages (older styling), a locked Studio shell, the WhatsApp message builder, database setup that runs with every build, 9 passing tests.
+Built so far (phase 1, complete): project structure; the full token system (colour, status colours, type hierarchy, shape, space, elevation, layers, breakpoints, container widths) and four fonts; the shared interface parts in `src/components/ui`; the custom icons; the full database schema with migrations that keep the 120 products; addresses in three languages (`/en`, `/hi`, `/gu`) with a remembered language switcher and a phone menu; the home page, shop list, 120 product pages and contact page (older styling, redesigned in phase 2); a private style-guide page at `/en/style-guide`; a locked Studio shell; the WhatsApp message builder; database setup that runs with every build; 23 passing tests.
 
-First steps in a new chat: attach the repo, check out `phase-1-foundation`, read `AGENTS.md` and this plan, run `npm install`, `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`, then continue phase 1.
+Nothing of phase 1 has been deployed. `main` and the live database are unchanged.
+
+First steps in a new chat: attach the repo, check out `phase-1-foundation`, read `AGENTS.md` and this plan, run `npm install`, `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`, then start phase 2.
 
 ## 1. Standing rules from the owner
 
@@ -47,15 +49,16 @@ Next.js 16.5+ (App Router, Server Components, Server Actions, Cache Components),
 ```
 src/
 ├── app/
-│   ├── [locale]/(site)/         Public pages under /en, /hi, /gu
-│   ├── studio/                  Admin area
+│   ├── [locale]/layout.tsx      Outer frame of the public site (sets the page language)
+│   ├── [locale]/(site)/         Public pages under /en, /hi, /gu, and their not-found page
+│   ├── studio/                  Admin area, with its own outer frame
 │   ├── api/                     Only where a page cannot do the job (private file download)
-│   └── layout.tsx, not-found.tsx, robots.ts, sitemap.ts, opengraph-image.tsx
-├── styles/                      tokens.css, motion.css
+│   └── global-not-found.tsx, robots.ts, sitemap.ts, opengraph-image.tsx
+├── styles/                      tokens.css, motion.css, palette.ts
 ├── components/                  ui/  site/  motion/  icons/  studio/
 ├── features/                    products/ orders/ reviews/ blog/ creations/ testimonials/
 │                                instagram/ faqs/ media/ pages/ staff/ settings/ import/
-├── db/                          schema.ts, client.ts, seed.ts
+├── db/                          schema.ts, client.ts, migrate.ts, seed.ts
 ├── i18n/                        config.ts, dictionaries/{en,hi,gu}.json
 ├── lib/                         auth/, storage/, utils
 └── proxy.ts                     Guards /studio and picks the language (Next.js 16 name for middleware)
@@ -63,6 +66,8 @@ public/ brand/ media/ videos/    db/ migrations/ seed/    scripts/    tests/ uni
 ```
 
 Pages stay thin; business logic lives in `src/features/<topic>/`.
+
+The public site and Studio each have their own outer layout, so there is no `src/app/layout.tsx`. A public page reads its language with `getText()` (`src/i18n/server.ts`), which uses Next.js root parameters; nothing is passed down by hand.
 
 ## 4. Database (Neon `rla-website`)
 
@@ -99,6 +104,15 @@ Visitor-facing text is stored per language as `{ en, hi, gu }`. Editable records
 
 The six existing tables are changed by migrations; the 120 products are kept. `npm run build` applies migrations on any host.
 
+State on 31 December 2026: all tables above are defined in `src/db/schema.ts`. Two migrations wait for the next deploy:
+
+- `0001_full_schema` creates the new tables and moves each product's category, pictures and order-form questions into `categories`, `media`, `product_images` and `product_fields`. It deletes nothing.
+- `0002_drop_moved_product_columns` first checks that every category, picture and question arrived, and only then removes the old columns.
+
+Each migration runs as one transaction (`src/db/migrate.ts`): it finishes completely or leaves the database exactly as it was. The tests run both migrations on a copy of the data in its old shape and compare the result, product by product, with the seed file. The live data was compared with the seed file on this date (read only) and is identical, so the test covers what the live database holds.
+
+Details worth knowing: the three collections come from the old site's "tier" of each product (large, memory, personal). Products keep their reference (DP001 ...) as their ID. `orders.customization` is the customer's own notes. Draft edits wait in a `draft` column and `version` counts saves, for "draft, preview, publish" and the two-editors warning.
+
 ## 5. Pages
 
 Public, each under `/en`, `/hi`, `/gu` (`/` goes to the saved language):
@@ -120,6 +134,8 @@ Public, each under `/en`, `/hi`, `/gu` (`/` goes to the saved language):
 | `/policies/[slug]` | Privacy, Terms, Delivery, Returns, Accessibility |
 
 Every page also has a floating Ask on WhatsApp button, a language switcher that remembers the choice, and a "Pause effects" control in the footer.
+
+Built today: `/`, `/shop`, `/shop/[product]`, `/contact`, plus `/style-guide` (private; it returns "Page not found" once `SITE_INDEXABLE=true`). The language switcher is in the header, the phone menu and the footer. A page that is not built yet does not exist and is not linked; there are no stand-in pages on the public site. Until the order form is built, a product's button opens a WhatsApp chat about that piece.
 
 Studio (English, private): login; dashboard (needs attention, new orders, due soon, follow-ups due, recent activity); orders (list and board, notes, assignment, printable order card, CSV export); products (edit, variants, images with drag-to-reorder, order-form questions, translations, draft / preview / publish); Excel import with preview and error report; collections and categories; reviews; creations; journal; testimonials; FAQs; Instagram; pages and home sections (Tiptap); media library; language review; redirects; SEO check; activity log; staff; settings. Ctrl K finds any Studio screen.
 
@@ -170,7 +186,7 @@ Deletion is run by the owner from Studio, not automatically; an open order or a 
 
 ## 9. Design
 
-Tokens are in `src/styles/tokens.css` and `src/styles/motion.css`; never hard-code a colour or font.
+Tokens are in `src/styles/tokens.css` and `src/styles/motion.css`; never hard-code a colour or font. `/en/style-guide` shows every token and part in use, with the contrast of each text and background pairing; a test fails if a pairing drops below WCAG AA.
 
 | Colour | Value | Use |
 |---|---|---|
@@ -254,11 +270,11 @@ At the start of each page's design: reference research, recorded in the matrix. 
 
 | Phase | Result | Status |
 |---|---|---|
-| 1. Foundation and design system | Tokens, fonts, icons, UI parts, full schema and migrations, language routes, style-guide page | In progress: tokens, fonts, icons and home page done |
+| 1. Foundation and design system | Tokens, fonts, icons, UI parts, full schema and migrations, language routes, style-guide page | Done on `phase-1-foundation`; not deployed |
 | 2. Public pages | Reference research, then home (redesigned), shop with search and quick view, product, creations, journal, testimonials, FAQ, information and policy pages, saved pieces | Not started |
 | 3. Order flow and reviews | Order and custom forms, photo upload and storage, receipt, WhatsApp, review form, rate limits | Message builder done |
 | 4. Studio | Login and roles, orders, products, import, content screens, media, staff, settings, history, activity log | Locked shell only |
-| 5. Languages and SEO | Hindi and Gujarati, sitemap, structured data, hreflang, redirects | Not started |
+| 5. Languages and SEO | Hindi and Gujarati, sitemap, structured data, hreflang, redirects | Language addresses and switcher done; menus translated, page text still English |
 | 6. Polish and performance | Full motion set, pause control, Lighthouse and accessibility pass, final visual QA and scorecard | First CSS animations done |
 
 ## 15. Needed from the owner
@@ -267,5 +283,5 @@ At the start of each page's design: reference research, recorded in the matrix. 
 - The hero film and other videos (they are still only on Google Drive; a zip upload is quickest).
 - Real photos of finished pieces for Creations; Instagram post links; real testimonials with permission.
 - Whether to bring the old site's journal articles, FAQs and information pages in once as drafts for review.
-- Review of the Hindi and Gujarati text.
+- Review of the Hindi and Gujarati text. The first of it is live in the menus (`src/i18n/dictionaries/hi.json` and `gu.json`: Shop, Contact, Menu, Language, "Design visualization", "Price on request", "Ask on WhatsApp", "Page not found").
 - Email, phone and map link for the contact page.

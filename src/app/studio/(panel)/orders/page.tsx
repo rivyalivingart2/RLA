@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { Placeholder } from "@/components/placeholder";
+import { Placeholder } from "@/components/studio/placeholder";
 import { requireStaff } from "@/lib/auth/session";
 
 export const metadata: Metadata = { title: "Orders" };

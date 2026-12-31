@@ -1,14 +1,14 @@
 /**
- * Brings this site's database up to date: applies new migrations, then loads
- * the starting catalogue if the products table is empty. Safe to run again.
+ * Brings this site's database up to date: applies new migrations (each one
+ * completely or not at all), then loads the starting catalogue if the
+ * products table is empty. Safe to run again.
  * `npm run build` runs it first, on any host. Without DATABASE_URL it does nothing.
  *
  *   npm run db:setup
  */
 import { readFileSync } from "node:fs";
-import { neon } from "@neondatabase/serverless";
-import { drizzle } from "drizzle-orm/neon-http";
-import { migrate } from "drizzle-orm/neon-http/migrator";
+import { applyMigrations } from "../src/db/migrate";
+import { neonExecutor } from "../src/db/neon-executor";
 import { seedProductsIfEmpty } from "../src/db/seed";
 
 try {
@@ -23,13 +23,12 @@ async function main() {
     console.log("db:setup skipped: DATABASE_URL is not set.");
     return;
   }
-  const db = drizzle(neon(url));
-  await migrate(db, { migrationsFolder: "db/migrations" });
-  const added = await seedProductsIfEmpty(db, JSON.parse(readFileSync("db/seed/catalogue.json", "utf8")));
+  const executor = neonExecutor(url);
+  const applied = await applyMigrations(executor, { migrationsFolder: "db/migrations" });
+  const added = await seedProductsIfEmpty(executor, JSON.parse(readFileSync("db/seed/catalogue.json", "utf8")));
   console.log(
-    added > 0
-      ? `db:setup: database is up to date, ${added} starting products loaded.`
-      : "db:setup: database is up to date.",
+    `db:setup: database is up to date (${applied} new migration${applied === 1 ? "" : "s"} applied` +
+      (added > 0 ? `, ${added} starting products loaded).` : ")."),
   );
 }
 

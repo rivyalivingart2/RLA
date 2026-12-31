@@ -1,6 +1,6 @@
 # Rivya Living Art website
 
-One Next.js project: the public website under `src/app/(site)` and the private admin area, Studio, under `src/app/studio`. **`docs/PLAN.md` is the final build plan: read it first.** It has the current state, every rule in detail, the schema, pages, motion and phases. `docs/HOSTING.md` covers hosting, `README.md` the folder map, `SKILLS.md` the design skills. Keep this file short: current rules only, no status notes.
+One Next.js project: the public website under `src/app/[locale]/(site)` (addresses start with `/en`, `/hi` or `/gu`) and the private admin area, Studio, under `src/app/studio`. **`docs/PLAN.md` is the final build plan: read it first.** It has the current state, every rule in detail, the schema, pages, motion and phases. `docs/HOSTING.md` covers hosting, `README.md` the folder map, `SKILLS.md` the design skills. Keep this file short: current rules only, no status notes.
 
 ## Project rules
 
@@ -14,7 +14,7 @@ One Next.js project: the public website under `src/app/(site)` and the private a
 - Customers' photos and Studio uploads go through `src/lib/storage`. The default store is this site's own Neon database, so files are independent of the host.
 - Product images are design visualizations. Keep that caption wherever they appear, and never present them as photographs of finished customer work.
 - `Resin_Products_Database.xlsx` and the resin guide PDF list other companies' products and prices. They are market reference only and are never imported as Rivya products.
-- The brand is Rivya Living Art (RLA is only the short form). All design follows the updated brand guide, `docs/brand/brand-guidelines-dark.md` (Dark Botanical Luxury): black and dark green backgrounds lead, midnight navy only in gradients, champagne gold accents, Pearl Ivory text; Bodoni Moda headings, Cormorant Garamond italic accent words, Manrope for everything else. The earlier light board is reference only. Tokens are in `src/styles/tokens.css`; never hard-code a colour or font in a component.
+- The brand is Rivya Living Art (RLA is only the short form). All design follows the updated brand guide, `docs/brand/brand-guidelines-dark.md` (Dark Botanical Luxury): black and dark green backgrounds lead, midnight navy only in gradients, champagne gold accents, Pearl Ivory text; Bodoni Moda headings, Cormorant Garamond italic accent words, Manrope for everything else. The earlier light board is reference only. Tokens are in `src/styles/tokens.css`; never hard-code a colour, font, radius, shadow or z-index in a component. Build pages from the parts in `src/components/ui`; `/en/style-guide` shows every token and part working.
 - Design rules from the owner, for every public page:
   - Sections blend into the sections above and below. No hard edges, divider lines or boxed colour bands between sections; use the `.canvas`, `.section` and `.glow-*` classes in `src/styles/tokens.css`.
   - Little blank space. Keep section padding at `--section-space`, and give a section a gradient or a darkened image background where it suits, never a flat empty area.
@@ -30,6 +30,8 @@ One Next.js project: the public website under `src/app/(site)` and the private a
 - Out of scope: online payments, customer accounts, PDF quotations, newsletter, copying products or prices from other websites.
 - Order form, photo, privacy, Studio role and login rules are in sections 6, 7 and 11 of the plan. Validate every form and server action with Zod on the server.
 - Reviews, testimonials, creations, blog posts and Instagram posts are managed in Studio and start empty. Never write fake ones; a section with no content stays hidden. A customer's review is shown only after staff approve it.
+- Text: fixed site text (menus, buttons, labels) goes in `src/i18n/dictionaries/en.json`, never in a component; read it with `getText()` from `src/i18n/server.ts`. Text the owner edits lives in the database as `{ en, hi, gu }`. Links inside the public site are built with `href("/shop")` so they keep the language.
+- Database: change `src/db/schema.ts`, run `npm run db:generate`, then read the SQL and add data-moving statements by hand. A migration must keep existing rows, and gets a test in `tests/unit/database.test.ts` that runs it on the old shape of the data. Each migration runs as one transaction (`src/db/migrate.ts`).
 - Business logic goes in `src/features/<topic>/`; pages in `src/app` stay thin.
 - Install new packages at their latest version, and check that Next.js supports that version.
 - Before finishing a change, run `npm run lint`, `npm run typecheck`, `npm test` and `npm run build`.

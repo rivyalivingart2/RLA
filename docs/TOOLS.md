@@ -12,8 +12,10 @@ Versions installed on 30 December 2026. `package.json` is the source of truth.
 | Styling | Tailwind CSS with its Turbopack loader | 4.3.5 |
 | Database access | Drizzle ORM + drizzle-kit, Neon serverless driver | 0.45.4 / 0.31.11 / 1.2.2 |
 | Form checking | Zod | 4.6.7 |
+| Interface parts | Radix UI (dialog, accordion), class-variance-authority, tw-animate-css, Lucide | 1.10.1 / 0.7.1 / 1.5.0 / 1.97.0 |
+| Fonts | Bodoni Moda, Cormorant Garamond, Manrope, Geist: files in `src/fonts`, all open source | |
 | Code checks | ESLint + eslint-config-next | 10.17.0 / 16.5.3 |
-| Tests | Node's built-in test runner with tsx | Node 22 / 4.23.18 |
+| Tests | Node's built-in test runner with tsx; PGlite as the in-memory test database | Node 22 / 4.23.18 / 0.6.4 |
 
 TypeScript 7.1.2 is the newest release, but Next.js's lint tooling supports TypeScript below 6.1, so 6.0.3 is the newest that works.
 
@@ -21,7 +23,7 @@ TypeScript 7.1.2 is the newest release, but Next.js's lint tooling supports Type
 
 ## Added when the feature is built
 
-Each is installed at its newest version at that time: Radix UI (shadcn/ui style) and Lucide for interface parts, GSAP with ScrollTrigger for animation, Tiptap for the Studio text editor, Sharp for image processing, Playwright for browser tests, an Excel reader for imports.
+Each is installed at its newest version at that time: GSAP with ScrollTrigger for animation, Tiptap for the Studio text editor, Sharp for image processing, Playwright for browser tests, an Excel reader for imports.
 
 ## Services (all on free plans)
 
@@ -42,4 +44,4 @@ This site shares nothing with the RivyaLivingArt2.0 project.
 | Customers' photos | Vercel Blob | This site's own Neon database, through `src/lib/storage` (independent of the host) |
 | Product images | In that repo | Copied into `public/media/` here |
 
-The tables already exist in `rla-website`. Put its connection string in `DATABASE_URL` (Netlify environment variables). `npm run db:setup` then runs before every build: it applies new migrations and loads the 120 starting products the first time, when the products table is empty.
+Six tables and 120 products exist in `rla-website` today. `npm run db:setup` runs before every build: it applies new migrations (the next deploy adds the full set of tables and moves the 120 products into them, keeping every one) and loads the starting products only if the products table is empty.

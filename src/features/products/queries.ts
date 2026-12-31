@@ -1,36 +1,41 @@
 import "server-only";
-import { asc, eq } from "drizzle-orm";
 import { cacheLife, cacheTag } from "next/cache";
 import { getDb } from "@/db/client";
-import { products } from "@/db/schema";
+import type { Locale } from "@/i18n/config";
 import snapshot from "../../../db/seed/catalogue.json";
-import { parseProducts, type Product } from "./types";
+import { loadCatalogue } from "./catalogue";
+import { catalogueFromSeed, localizeProduct, type CatalogueProduct, type Product } from "./types";
 
 /**
- * All visible products, in catalogue order.
+ * Every published product, in catalogue order, with text in all languages.
  *
  * Reads this site's own database when DATABASE_URL is set. Without it (for
  * example on a computer with no .env.local) it shows the starting catalogue
  * in db/seed/catalogue.json.
  */
-export async function getProducts(): Promise<Product[]> {
+async function getCatalogue(): Promise<CatalogueProduct[]> {
   "use cache";
   cacheLife("hours");
   cacheTag("catalogue");
 
   if (!process.env.DATABASE_URL) {
     console.warn("DATABASE_URL is not set: showing the starting catalogue from db/seed.");
-    return parseProducts(snapshot);
+    return catalogueFromSeed(snapshot);
   }
-
-  const rows = await getDb()
-    .select()
-    .from(products)
-    .where(eq(products.visible, true))
-    .orderBy(asc(products.sortOrder), asc(products.id));
-  return parseProducts(rows.map((row) => ({ ...row, scene: row.scene ?? undefined })));
+  return loadCatalogue(getDb());
 }
 
-export async function getProductBySlug(slug: string): Promise<Product | undefined> {
-  return (await getProducts()).find((product) => product.slug === slug);
+/** Every published product in one language. */
+export async function getProducts(locale: Locale): Promise<Product[]> {
+  return (await getCatalogue()).map((product) => localizeProduct(product, locale));
+}
+
+export async function getProductBySlug(slug: string, locale: Locale): Promise<Product | undefined> {
+  const product = (await getCatalogue()).find((item) => item.slug === slug);
+  return product ? localizeProduct(product, locale) : undefined;
+}
+
+/** The addresses of all products, for the sitemap and for building the pages ahead of time. */
+export async function getProductSlugs(): Promise<string[]> {
+  return (await getCatalogue()).map((product) => product.slug);
 }

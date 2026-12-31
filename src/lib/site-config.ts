@@ -1,19 +1,19 @@
 /** Facts about the business that many pages need. */
 export const siteConfig = {
   name: "Rivya Living Art",
-  tagline: "Interiors that reflect you",
-  slogan: "Preserving Moments. Creating Art.",
-  description:
-    "Resin art and memory preservation by Rivya Living Art: flowers, keepsakes, tables and wall art, each one made to order.",
+  /** Public address of the site, no trailing slash. */
   url: process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000",
+  /**
+   * False until launch. While false, search engines are told to stay away
+   * from every page, and the style guide is visible.
+   */
+  indexable: process.env.SITE_INDEXABLE === "true",
 } as const;
 
-/** Links shown in the public site header. */
+/** Links shown in the public site's header and footer. `key` names the label in the dictionaries. */
 export const siteNav = [
-  { href: "/products", label: "Creations" },
-  { href: "/gallery", label: "Gallery" },
-  { href: "/about", label: "About" },
-  { href: "/contact", label: "Contact" },
+  { path: "/shop", key: "shop" },
+  { path: "/contact", key: "contact" },
 ] as const;
 
 /** Links shown in the Studio sidebar. */

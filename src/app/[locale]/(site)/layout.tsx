@@ -1,0 +1,23 @@
+import { SiteFooter } from "@/components/site/site-footer";
+import { SiteHeader } from "@/components/site/site-header";
+import { getText } from "@/i18n/server";
+
+/** Public website frame: header, page, footer, on one continuous dark canvas. */
+export default async function SiteLayout({ children }: { children: React.ReactNode }) {
+  const { t } = await getText();
+  return (
+    <div className="canvas flex min-h-full flex-1 flex-col">
+      <a
+        href="#content"
+        className="type-nav sr-only rounded-(--radius-button) bg-button text-button-text focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-(--z-toast) focus:flex focus:min-h-12 focus:items-center focus:px-5"
+      >
+        {t.nav.skipToContent}
+      </a>
+      <SiteHeader />
+      <main id="content" tabIndex={-1} className="flex-1 outline-none">
+        {children}
+      </main>
+      <SiteFooter />
+    </div>
+  );
+}

@@ -1,29 +1,48 @@
 import Image from "next/image";
 import Link from "next/link";
+import { Suspense } from "react";
+import { getText } from "@/i18n/server";
 import { siteConfig, siteNav } from "@/lib/site-config";
+import { LanguageSwitcher } from "./language-switcher";
+import { MobileMenu } from "./mobile-menu";
 
-export function SiteHeader() {
+export async function SiteHeader() {
+  const { locale, t, href } = await getText();
+  const links = siteNav.map((item) => ({ href: href(item.path), label: t.nav[item.key] }));
+
   return (
-    <header className="sticky top-0 z-40 bg-[rgb(5_9_8/0.72)] backdrop-blur-md">
-      <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-x-8 gap-y-2 px-5 py-3 sm:px-8">
-        <Link href="/" aria-label={`${siteConfig.name}, home`}>
+    <header className="sticky top-0 z-(--z-header) bg-scrim backdrop-blur-md">
+      <div className="wrap flex items-center justify-between gap-8 py-2">
+        <Link href={href("/")} aria-label={t.nav.home}>
           <Image
             src="/brand/rivyalivingart-logo-horizontal-on-dark.png"
             alt={siteConfig.name}
             width={2172}
             height={724}
             priority
-            sizes="180px"
+            sizes="192px"
             className="h-14 w-auto sm:h-16"
           />
         </Link>
-        <nav aria-label="Main" className="flex flex-wrap items-center gap-x-7 gap-y-1 text-[0.8125rem] font-semibold tracking-wider">
-          {siteNav.map((item) => (
-            <Link key={item.href} href={item.href} className="py-2 text-muted hover:text-accent-strong">
-              {item.label}
-            </Link>
-          ))}
-        </nav>
+
+        <div className="hidden items-center gap-10 lg:flex">
+          <nav aria-label={t.nav.main} className="type-nav flex items-center gap-8">
+            {links.map((link) => (
+              <Link key={link.href} href={link.href} className="flex min-h-12 items-center text-foreground transition-colors duration-(--duration-micro) hover:text-accent-strong">
+                <span className="link-underline pb-1">{link.label}</span>
+              </Link>
+            ))}
+          </nav>
+          <Suspense fallback={null}>
+            <LanguageSwitcher current={locale} label={t.nav.language} />
+          </Suspense>
+        </div>
+
+        <MobileMenu links={links} labels={{ menu: t.nav.menu, close: t.nav.closeMenu, main: t.nav.main }}>
+          <Suspense fallback={null}>
+            <LanguageSwitcher current={locale} label={t.nav.language} />
+          </Suspense>
+        </MobileMenu>
       </div>
     </header>
   );

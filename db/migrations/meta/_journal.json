@@ -8,6 +8,20 @@
       "when": 1798649470407,
       "tag": "0000_initial",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798696230270,
+      "tag": "0001_full_schema",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798696290512,
+      "tag": "0002_drop_moved_product_columns",
+      "breakpoints": true
     }
   ]
 }

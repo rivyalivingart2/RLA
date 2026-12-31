@@ -1,0 +1,78 @@
+{
+  "site": {
+    "description": "Resin art and memory preservation by Rivya Living Art: flowers, keepsakes, tables and wall art, each one made to order.",
+    "slogan": "Preserving Moments. Creating Art."
+  },
+  "nav": {
+    "main": "Main",
+    "footer": "Footer",
+    "home": "Rivya Living Art, home",
+    "shop": "Shop",
+    "contact": "Contact",
+    "menu": "Menu",
+    "closeMenu": "Close menu",
+    "skipToContent": "Skip to content",
+    "language": "Language"
+  },
+  "common": {
+    "visualization": "Design visualization",
+    "priceOnRequest": "Price on request",
+    "askOnWhatsApp": "Ask on WhatsApp",
+    "categories": "Categories"
+  },
+  "notFound": {
+    "title": "Page not found",
+    "body": "The page may have moved, or the address may be mistyped.",
+    "home": "Go to the home page",
+    "shop": "See the shop"
+  },
+  "home": {
+    "heroLead": "Memories,",
+    "heroAccent": "Made Eternal.",
+    "heroBody": "Flowers, keepsakes, tables and wall art in resin, each made to order. Choose a design, tell us your story, colours and timing, and we take it from there.",
+    "heroShop": "See the shop",
+    "heroTalk": "Talk to us",
+    "collectionLabel": "The collection",
+    "collectionLead": "Personal stories.",
+    "collectionAccent": "Artful forms.",
+    "collectionAll": "All {count} designs",
+    "stepsLabel": "Made to order",
+    "stepsLead": "How ordering",
+    "stepsAccent": "works",
+    "step": "Step {number}",
+    "step1Title": "Choose a piece",
+    "step1Text": "Pick a design from the collection as your starting point.",
+    "step2Title": "Tell us your details",
+    "step2Text": "Size, colours, where it will live, and when you need it. Add photos if they help.",
+    "step3Title": "Confirm on WhatsApp",
+    "step3Text": "Your request is saved with us and sent to our WhatsApp, where we reply with the price and next steps.",
+    "customLabel": "Custom orders",
+    "customLead": "Your flowers, your story.",
+    "customAccent": "Kept in resin.",
+    "customBody": "Tell us what you would like to preserve or create. We suggest the right piece and confirm the price with you on WhatsApp.",
+    "customAction": "Start a custom order"
+  },
+  "shop": {
+    "title": "Shop",
+    "description": "Every Rivya Living Art design, by category: tables, wall art, keepsakes and more.",
+    "intro": "Each design is a starting point. Sizes, colours and details are agreed with you before anything is made."
+  },
+  "product": {
+    "breadcrumb": "Breadcrumb",
+    "visualizationNote": "Design visualization, for reference only. Not a photograph of a completed customer project.",
+    "reference": "Reference",
+    "category": "Category",
+    "material": "Material",
+    "dimensions": "Dimensions",
+    "priceFrom": "From {price}. Made to order.",
+    "priceOnRequestNote": "Made to order. The price is confirmed with you once the size and details are agreed.",
+    "whatsAppMessage": "Hello Rivya Living Art, I would like to ask about {name} ({reference}).",
+    "contactInstead": "Ask about this piece"
+  },
+  "contact": {
+    "title": "Contact",
+    "intro": "The fastest way to reach us is WhatsApp.",
+    "chat": "Chat on WhatsApp",
+    "whatsAppMessage": "Hello Rivya Living Art, I would like to know more."
+  }
+}

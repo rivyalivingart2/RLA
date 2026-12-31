@@ -1,132 +1,223 @@
 /* Only scan src/ for class names. The repo also holds .claude/skills, which must stay out of the CSS build. */
 @import "tailwindcss" source("..");
+@import "tw-animate-css";
 @import "../styles/tokens.css";
 @import "../styles/motion.css";
 
+/* Makes the tokens available as Tailwind classes: bg-surface, text-muted, font-serif ... */
 @theme inline {
   --color-background: var(--background);
   --color-surface: var(--surface);
+  --color-surface-raised: var(--surface-raised);
   --color-foreground: var(--foreground);
   --color-muted: var(--muted);
   --color-accent: var(--accent);
   --color-accent-strong: var(--accent-strong);
   --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
   --color-control: var(--control);
   --color-forest: var(--brand-primary);
   --color-emerald: var(--brand-emerald);
   --color-gold: var(--brand-gold);
-  --color-danger: var(--danger);
+  --color-button: var(--button);
+  --color-button-hover: var(--button-hover);
+  --color-button-text: var(--button-text);
+  --color-scrim: var(--scrim);
+  --color-success: var(--status-success);
+  --color-warning: var(--status-warning);
+  --color-error: var(--status-error);
+  --color-info: var(--status-info);
+  --color-success-tint: var(--status-success-tint);
+  --color-warning-tint: var(--status-warning-tint);
+  --color-error-tint: var(--status-error-tint);
+  --color-info-tint: var(--status-info-tint);
+  --color-danger: var(--status-error);
+
   --font-sans: var(--font-body), system-ui, sans-serif;
   --font-serif: var(--font-display), Georgia, serif;
   --font-accent: var(--font-accent-italic), Georgia, serif;
+  --font-studio: var(--font-geist), system-ui, sans-serif;
+
+  --shadow-card: var(--elevation-card);
+  --shadow-menu: var(--elevation-menu);
+  --shadow-dialog: var(--elevation-dialog);
+}
+/*
+ * Shape, layers and easing are used straight from the tokens:
+ * rounded-(--radius-card), z-(--z-header), ease-(--ease-luxury).
+ */
+
+/* Element defaults sit in the base layer, so a class on an element always wins over them. */
+@layer base {
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    font-size: var(--text-body);
+    line-height: var(--leading-body);
+    color-scheme: dark;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-serif);
+    font-weight: 400;
+    letter-spacing: var(--tracking-heading);
+    line-height: var(--leading-heading);
+    text-wrap: balance;
+  }
+  h1 {
+    font-size: var(--text-h1);
+  }
+  h2 {
+    font-size: var(--text-h2);
+  }
+  h3 {
+    font-size: var(--text-h3);
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  ::selection {
+    background: var(--brand-gold);
+    color: var(--brand-primary);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 4px;
+  }
+
+  /* Hindi and Gujarati letters are taller than Latin ones and must not be tightened. */
+  :lang(hi) :is(h1, h2, h3),
+  :lang(gu) :is(h1, h2, h3) {
+    letter-spacing: 0;
+    line-height: 1.3;
+  }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: var(--font-sans);
-  font-size: var(--text-body);
-  line-height: 1.7;
-  color-scheme: dark;
-  -webkit-font-smoothing: antialiased;
-}
+/*
+ * The type hierarchy. One class per role, for text that is not an h1, h2 or h3
+ * element (or that needs another role's size).
+ */
+@layer components {
+  .type-display,
+  .display {
+    font-family: var(--font-serif);
+    font-size: var(--text-display);
+    font-weight: 400;
+    letter-spacing: var(--tracking-heading);
+    line-height: 1.04;
+    text-wrap: balance;
+  }
+  .type-h1,
+  .type-h2,
+  .type-h3 {
+    font-family: var(--font-serif);
+    font-weight: 400;
+    letter-spacing: var(--tracking-heading);
+    line-height: var(--leading-heading);
+    text-wrap: balance;
+  }
+  .type-h1 {
+    font-size: var(--text-h1);
+  }
+  .type-h2 {
+    font-size: var(--text-h2);
+  }
+  .type-h3 {
+    font-size: var(--text-h3);
+  }
+  .type-lead {
+    font-size: var(--text-lead);
+    line-height: 1.6;
+  }
+  .type-body {
+    font-size: var(--text-body);
+    line-height: var(--leading-body);
+  }
+  .type-nav {
+    font-size: var(--text-nav);
+    font-weight: 600;
+    letter-spacing: var(--tracking-nav);
+  }
+  .type-caption {
+    font-size: var(--text-small);
+    line-height: 1.5;
+    color: var(--muted);
+  }
+  /* Small spaced capitals above a heading, as on the brand guide. */
+  .type-label,
+  .eyebrow {
+    font-family: var(--font-sans);
+    font-size: var(--text-label);
+    font-weight: 600;
+    letter-spacing: var(--tracking-label);
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+  :lang(hi) :is(.type-label, .eyebrow),
+  :lang(gu) :is(.type-label, .eyebrow) {
+    letter-spacing: 0.08em; /* these scripts have no capitals and join their letters */
+    font-size: var(--text-small);
+  }
 
-h1,
-h2,
-h3 {
-  font-family: var(--font-serif);
-  font-weight: 400;
-  letter-spacing: -0.015em;
-  line-height: 1.08;
-  text-wrap: balance;
-}
-h1 {
-  font-size: var(--text-h1);
-}
-h2 {
-  font-size: var(--text-h2);
-}
-h3 {
-  font-size: var(--text-h3);
-}
-.display {
-  font-size: var(--text-display);
-  line-height: 1.04;
-}
+  /* Studio text, set in Geist. */
+  .type-studio-body {
+    font-family: var(--font-studio);
+    font-size: var(--text-studio-body);
+    line-height: 1.5;
+  }
+  .type-studio-table {
+    font-family: var(--font-studio);
+    font-size: var(--text-studio-table);
+    line-height: 1.4;
+    font-variant-numeric: tabular-nums;
+  }
+  .type-studio-metric {
+    font-family: var(--font-studio);
+    font-size: var(--text-studio-metric);
+    font-weight: 500;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+  }
 
-p {
-  text-wrap: pretty;
-}
+  /* The italic, golden words inside a heading. */
+  .accent-words {
+    font-family: var(--font-accent);
+    font-style: italic;
+    font-weight: 500;
+    letter-spacing: 0;
+    background: var(--gradient-gold);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    padding-right: 0.08em;
+  }
 
-/* The italic, golden words inside a heading. */
-.accent-words {
-  font-family: var(--font-accent);
-  font-style: italic;
-  font-weight: 500;
-  letter-spacing: 0;
-  background: var(--gradient-gold);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  padding-right: 0.08em;
-}
+  /* Dark matte card with a faint gold edge. */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-card);
+  }
 
-::selection {
-  background: var(--brand-gold);
-  color: var(--brand-primary);
-}
-
-:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 4px;
-}
-
-/* Small spaced capitals above a heading, as on the brand guide. */
-.eyebrow {
-  font-family: var(--font-sans);
-  font-size: var(--text-label);
-  font-weight: 600;
-  letter-spacing: 0.28em;
-  text-transform: uppercase;
-  color: var(--accent);
-}
-
-.button {
-  display: inline-flex;
-  min-height: 48px;
-  align-items: center;
-  justify-content: center;
-  gap: 0.75rem;
-  padding: 0.75rem 1.6rem;
-  font-size: var(--text-small);
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  border: 1px solid transparent;
-  border-radius: var(--radius-button);
-  transition:
-    background-color var(--duration-hover),
-    border-color var(--duration-hover),
-    color var(--duration-hover);
-}
-.button-primary {
-  background: var(--button);
-  color: var(--button-text);
-}
-.button-primary:hover {
-  background: var(--button-hover);
-}
-.button-outline {
-  border-color: var(--brand-gold);
-  color: var(--foreground);
-}
-.button-outline:hover {
-  background: var(--brand-gold);
-  color: var(--brand-primary);
-}
-
-/* Dark matte card with a faint gold edge. */
-.card {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-card);
+  /* Page-width wrapper with the side gutter. */
+  .wrap {
+    width: 100%;
+    max-width: var(--container-content);
+    margin-inline: auto;
+    padding-inline: var(--gutter);
+  }
+  .wrap-wide {
+    max-width: var(--container-wide);
+  }
+  .wrap-text {
+    max-width: calc(var(--container-text) + 2 * var(--gutter));
+  }
 }

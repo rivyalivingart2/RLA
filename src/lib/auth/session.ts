@@ -12,7 +12,7 @@ export type Staff = {
 /**
  * Returns the logged-in staff member, or null.
  *
- * Login is not built yet: it needs the staff table from the old database.
+ * Login is not built yet (phase 4 of the plan).
  * Until then this always returns null, so every Studio page stays locked.
  */
 export async function getCurrentStaff(): Promise<Staff | null> {

@@ -1,9 +1,16 @@
 /* Motion tokens. With reduced motion on, nothing moves. */
+/*
+ * One easing for everything. Durations by purpose:
+ * small reactions 120 to 250 ms, parts opening or closing 200 to 400 ms,
+ * a section arriving 400 to 800 ms, the hero sequence 800 to 1,500 ms.
+ */
 :root {
   --ease-luxury: cubic-bezier(0.16, 1, 0.3, 1);
-  --duration-hover: 300ms;
-  --duration-reveal: 800ms;
-  --duration-hero: 1300ms;
+  --duration-micro: 160ms; /* press, focus, colour change */
+  --duration-hover: 300ms; /* buttons, links, cards */
+  --duration-component: 300ms; /* menus, dialogs, accordions */
+  --duration-reveal: 800ms; /* a section arriving */
+  --duration-hero: 1300ms; /* the hero heading */
 }
 
 /* Slow metallic shimmer across the golden heading words. */
@@ -78,12 +85,59 @@
   transform: translateX(120%);
 }
 
-/* The arrow in a button moves forward on hover. */
-.button .nudge {
+/* The arrow in a button or link moves forward on hover. */
+.nudge {
   transition: transform var(--duration-hover) var(--ease-luxury);
 }
-.button:hover .nudge {
+:is(a, button):hover > .nudge {
   transform: translateX(4px);
+}
+
+/* Menu and text links: a gold underline grows from the left. */
+.link-underline {
+  background: linear-gradient(currentColor, currentColor) 0 100% / 0 1px no-repeat;
+  transition:
+    background-size 200ms var(--ease-luxury),
+    color var(--duration-micro);
+}
+.link-underline:hover,
+.link-underline:focus-visible,
+.link-underline[aria-current],
+:is(a, button):is(:hover, :focus-visible, [aria-current]) > .link-underline {
+  background-size: 100% 1px;
+}
+
+/* Accordion panels open and close to their own height (Radix sets the variable). */
+@keyframes accordion-open {
+  from {
+    height: 0;
+    opacity: 0;
+  }
+  to {
+    height: var(--radix-accordion-content-height);
+    opacity: 1;
+  }
+}
+@keyframes accordion-close {
+  from {
+    height: var(--radix-accordion-content-height);
+    opacity: 1;
+  }
+  to {
+    height: 0;
+    opacity: 0;
+  }
+}
+
+/* A loading placeholder: a slow pass of light. */
+.skeleton {
+  background: linear-gradient(100deg, var(--surface) 30%, var(--surface-raised) 50%, var(--surface) 70%) 0 0 / 300% 100%;
+  animation: skeleton 1.8s linear infinite;
+}
+@keyframes skeleton {
+  to {
+    background-position: -150% 0;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -97,8 +151,12 @@
   }
   .reveal,
   .drift,
-  .accent-words {
+  .accent-words,
+  .skeleton {
     animation: none !important;
+  }
+  :is(a, button):hover > .nudge {
+    transform: none;
   }
   .tilt-card:hover {
     transform: none;

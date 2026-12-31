@@ -5,7 +5,29 @@
  *
  * Black and dark green lead. Midnight navy appears only inside gradients,
  * and gold is kept for accents: roughly 5% of any page.
+ *
+ * Everything a component needs is here: colour, status colours, type, shape,
+ * space, elevation, layers, breakpoints and container widths. Components use
+ * these names and never a raw colour, font or pixel size of their own.
+ * The page /en/style-guide shows every token in use.
  */
+
+/* Breakpoints and container widths. Media queries cannot read CSS variables, so these live in the Tailwind theme. */
+@theme {
+  /* Phone first. The visual check uses 360, 390, 768, 1024, 1440 and 1920 px. */
+  --breakpoint-sm: 40rem; /* 640: large phones, small tablets */
+  --breakpoint-md: 48rem; /* 768: tablets */
+  --breakpoint-lg: 64rem; /* 1024: laptops; the desktop layout starts here */
+  --breakpoint-xl: 80rem; /* 1280 */
+  --breakpoint-2xl: 90rem; /* 1440: desktop */
+  --breakpoint-3xl: 120rem; /* 1920: large screens */
+
+  --container-text: 42rem; /* running text: about 70 characters a line */
+  --container-form: 36rem; /* forms and the Studio login */
+  --container-content: 80rem; /* ordinary page content */
+  --container-wide: 96rem; /* galleries and full-width scenes on large screens */
+}
+
 :root {
   /* Brand palette */
   --brand-obsidian: #050908; /* Obsidian Black: page background */
@@ -18,44 +40,110 @@
   --brand-gold-dark: #987445; /* Antique Gold: borders and details only, too dim for text on green */
   --brand-ivory: #f5f0e6; /* Pearl Ivory */
   --brand-sage: #a4b5ac; /* Muted Sage */
-  --danger: #f2ac9e;
 
   /* Roles, as used by the pages */
   --background: var(--brand-obsidian);
-  --surface: #10251f;
+  --surface: #10251f; /* cards, form fields */
+  --surface-raised: #17322a; /* menus, dialogs: one step above a card */
   --foreground: var(--brand-ivory);
   --muted: var(--brand-sage);
   --accent: var(--brand-gold);
   --accent-strong: var(--brand-gold-light);
-  --line: rgb(201 168 121 / 0.15);
-  --control: var(--brand-gold-dark);
+  --line: rgb(201 168 121 / 0.15); /* faint gold edge of cards */
+  --line-strong: rgb(201 168 121 / 0.4);
+  --control: var(--brand-gold-dark); /* borders of form fields */
   --button: var(--brand-gold);
   --button-hover: var(--brand-gold-light);
   --button-text: var(--brand-primary);
+  --scrim: rgb(5 9 8 / 0.72); /* behind dialogs and under the glass header */
+
+  /*
+   * Status colours. Each is light enough to be read as text on the page
+   * background and on a card (WCAG AA, checked on the style-guide page),
+   * and has a quiet tint for the background of a message.
+   */
+  --status-success: #8fcfa6;
+  --status-warning: #f0b860;
+  --status-error: #f2ac9e;
+  --status-info: #9cc3e8;
+  --status-success-tint: rgb(143 207 166 / 0.12);
+  --status-warning-tint: rgb(240 184 96 / 0.12);
+  --status-error-tint: rgb(242 172 158 / 0.12);
+  --status-info-tint: rgb(156 195 232 / 0.12);
+  --danger: var(--status-error); /* earlier name, still used by forms */
 
   /* Signature gradients */
   --gradient-hero: linear-gradient(135deg, #071c17 0%, #080f24 100%); /* Emerald Midnight */
   --gradient-botanical: linear-gradient(160deg, #050908 0%, #123d32 100%); /* Botanical Luxury */
   --gradient-forest: linear-gradient(180deg, #050908 0%, #071c17 100%);
+  --gradient-ocean: linear-gradient(135deg, #080f24 0%, #142b49 100%); /* Royal Ocean */
   --gradient-gold: linear-gradient(110deg, #987445, #e8d3a8, #c9a879); /* Metallic Champagne */
+  /* The whole dark palette as one pour, each colour running into the next. */
+  --gradient-pour: linear-gradient(
+    100deg,
+    var(--brand-obsidian) 0%,
+    var(--brand-primary) 16%,
+    var(--brand-emerald) 36%,
+    var(--surface-raised) 50%,
+    var(--brand-ocean) 66%,
+    var(--brand-secondary) 84%,
+    var(--brand-obsidian) 100%
+  );
 
-  /* Type scale, phone to desktop */
-  --text-display: clamp(2.75rem, 1.2rem + 7vw, 7.5rem);
-  --text-h1: clamp(2.25rem, 1.5rem + 3.4vw, 4.5rem);
-  --text-h2: clamp(2rem, 1.5rem + 2.4vw, 3.75rem);
-  --text-h3: clamp(1.25rem, 1.15rem + 0.5vw, 1.625rem);
-  --text-body: clamp(0.9375rem, 0.9rem + 0.2vw, 1.0625rem);
-  --text-small: 0.8125rem;
-  --text-label: 0.6875rem;
+  /*
+   * Type scale, phone to desktop. One size per role; the classes that apply
+   * them (.type-display, .type-h1 ...) are in src/app/globals.css.
+   */
+  --text-display: clamp(2.75rem, 1.2rem + 7vw, 7.5rem); /* hero heading: 44 to 120 px */
+  --text-h1: clamp(2.25rem, 1.5rem + 3.4vw, 4.5rem); /* page heading: 36 to 72 */
+  --text-h2: clamp(2rem, 1.5rem + 2.4vw, 3.75rem); /* section heading: 32 to 60 */
+  --text-h3: clamp(1.25rem, 1.15rem + 0.5vw, 1.625rem); /* subheading, product title: 20 to 26 */
+  --text-lead: clamp(1.0625rem, 1rem + 0.35vw, 1.25rem); /* opening paragraph: 17 to 20 */
+  --text-body: clamp(0.9375rem, 0.9rem + 0.2vw, 1.0625rem); /* 15 to 17 */
+  --text-nav: 0.8125rem; /* navigation and buttons: 13 */
+  --text-small: 0.8125rem; /* captions, hints: 13 */
+  --text-label: 0.6875rem; /* small capitals above a heading: 11 */
+  --text-field: 1rem; /* form fields: 16, so iPhones do not zoom in */
+
+  /* Studio, set in Geist */
+  --text-studio-body: 0.875rem; /* 14 */
+  --text-studio-table: 0.8125rem; /* 13 */
+  --text-studio-metric: 1.75rem; /* 28: a number staff act on */
+
+  --leading-heading: 1.08;
+  --leading-body: 1.7;
+  --tracking-heading: -0.015em;
+  --tracking-nav: 0.06em;
+  --tracking-label: 0.28em;
 
   /* Shape */
   --radius-button: 6px;
   --radius-card: 12px;
   --radius-image: 8px;
+  --radius-field: 6px;
+  --touch-target: 48px; /* smallest height of anything a finger presses */
 
-  /* Layout */
+  /* Space */
   --section-space: clamp(2.5rem, 1.75rem + 3vw, 4.5rem); /* kept tight: little empty space */
+  --gutter: clamp(1.25rem, 0.5rem + 3.2vw, 2rem); /* page side padding: 20 to 32 px */
   --content-width: 80rem;
+
+  /*
+   * Elevation. On a dark page a raised surface is a lighter green with a
+   * faint gold edge; the shadow only separates it from what is beneath.
+   */
+  --elevation-card: 0 1px 0 rgb(245 240 230 / 0.04) inset, 0 12px 28px -18px rgb(0 0 0 / 0.7);
+  --elevation-menu: 0 0 0 1px var(--line), 0 18px 44px -18px rgb(0 0 0 / 0.8);
+  --elevation-dialog: 0 0 0 1px var(--line), 0 36px 90px -28px rgb(0 0 0 / 0.9);
+
+  /* Layers, lowest to highest. Use these names, never a bare number. */
+  --z-raised: 10; /* a card lifted on hover */
+  --z-header: 40; /* the sticky header */
+  --z-floating: 50; /* the Ask on WhatsApp button */
+  --z-overlay: 60; /* the dimmed page behind a dialog */
+  --z-dialog: 70; /* dialogs, the phone menu, quick view */
+  --z-toast: 80; /* short confirmations */
+  --z-cursor: 90; /* the cursor light */
 }
 
 /* Section backgrounds. Text roles stay the same on all of them. */
@@ -79,7 +167,7 @@
  */
 .canvas {
   isolation: isolate;
-  overflow-x: clip;
+  overflow: clip; /* the glows of the first and last sections must not add scrolling */
   background: linear-gradient(180deg, #071c17 0%, #050908 22%, #06150f 48%, #050908 72%, #071c17 100%);
 }
 .section {

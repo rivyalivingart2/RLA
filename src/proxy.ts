@@ -1,19 +1,45 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { LOCALE_COOKIE, isLocale, localePath, matchLocale, splitLocale } from "@/i18n/config";
 import { SESSION_COOKIE } from "@/lib/auth/constants";
 
 /**
- * First, cheap check for Studio: a visitor with no session cookie is sent to
- * the login page before any Studio page runs. The real check (is the session
- * valid, who is it) is requireStaff() inside each page.
+ * Runs before a page is served. Two jobs:
+ *
+ * 1. Studio: a visitor with no session cookie is sent to the login page before
+ *    any Studio page runs. This is only the first, cheap check; the real one
+ *    (is the session valid, who is it) is requireStaff() inside each page.
+ *
+ * 2. Language: a public address without a language (/, /shop) is sent to the
+ *    same address in the visitor's language: the one they chose before, or
+ *    else their browser's language, or else English.
  */
 export function proxy(request: NextRequest) {
-  if (request.nextUrl.pathname === "/studio/login") return NextResponse.next();
-  if (!request.cookies.has(SESSION_COOKIE)) {
-    return NextResponse.redirect(new URL("/studio/login", request.url));
+  const { pathname } = request.nextUrl;
+
+  if (pathname === "/studio" || pathname.startsWith("/studio/")) {
+    if (pathname === "/studio/login") return NextResponse.next();
+    if (!request.cookies.has(SESSION_COOKIE)) {
+      return NextResponse.redirect(new URL("/studio/login", request.url));
+    }
+    return NextResponse.next();
   }
-  return NextResponse.next();
+
+  if (splitLocale(pathname).locale) return NextResponse.next();
+
+  const saved = request.cookies.get(LOCALE_COOKIE)?.value;
+  const locale = isLocale(saved) ? saved : matchLocale(request.headers.get("accept-language"));
+  const url = request.nextUrl.clone();
+  url.pathname = localePath(locale, pathname);
+  const response = NextResponse.redirect(url);
+  // The answer depends on the visitor, so a shared cache must not reuse it for someone else.
+  response.headers.set("Vary", "Accept-Language, Cookie");
+  response.headers.set("Cache-Control", "private, no-store");
+  return response;
 }
 
 export const config = {
-  matcher: ["/studio/:path*"],
+  // Every address except the site's own files (_next), API routes, and the files in public/:
+  // the folders brand, media, videos and images, and the few files served from the top level.
+  // Add a new top-level folder of public/ here, or its files will be treated as pages.
+  matcher: ["/((?!api/|_next/|brand/|media/|videos/|images/|robots\\.txt$|sitemap\\.xml$|favicon\\.ico$).*)"],
 };

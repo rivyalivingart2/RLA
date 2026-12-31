@@ -1,0 +1,24 @@
+{
+  "nav": {
+    "main": "मुख्य मेनू",
+    "footer": "फ़ुटर",
+    "home": "Rivya Living Art, होम",
+    "shop": "शॉप",
+    "contact": "संपर्क",
+    "menu": "मेनू",
+    "closeMenu": "मेनू बंद करें",
+    "skipToContent": "मुख्य सामग्री पर जाएँ",
+    "language": "भाषा"
+  },
+  "common": {
+    "visualization": "डिज़ाइन विज़ुअलाइज़ेशन",
+    "priceOnRequest": "कीमत अनुरोध पर",
+    "askOnWhatsApp": "WhatsApp पर पूछें",
+    "categories": "श्रेणियाँ"
+  },
+  "notFound": {
+    "title": "पेज नहीं मिला",
+    "home": "होम पेज पर जाएँ",
+    "shop": "शॉप देखें"
+  }
+}

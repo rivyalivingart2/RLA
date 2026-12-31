@@ -1,25 +1,126 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { PGlite } from "@electric-sql/pglite";
-import { asc, eq } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
 import snapshot from "../../db/seed/catalogue.json" with { type: "json" };
-import { products } from "../../src/db/schema";
+import { applyMigrations } from "../../src/db/migrate";
 import { seedProductsIfEmpty } from "../../src/db/seed";
-import { parseProducts } from "../../src/features/products/types";
+import { loadCatalogue } from "../../src/features/products/catalogue";
+import { catalogueFromSeed, parseSeedProducts } from "../../src/features/products/types";
+import { createTestDatabase } from "../helpers/database";
 
-/** Runs the real migrations and seed against an in-memory Postgres. */
-test("migrations apply, the catalogue loads once, and rows read back as products", async () => {
-  const db = drizzle(new PGlite());
-  await migrate(db, { migrationsFolder: "db/migrations" });
+const migrationsFolder = "db/migrations";
 
-  assert.equal(await seedProductsIfEmpty(db, snapshot), snapshot.length);
-  assert.equal(await seedProductsIfEmpty(db, snapshot), 0, "a second run changes nothing");
+/** Fills the products table the way the live database was filled before migration 0001. */
+async function insertProductsInTheOldShape(executor: ReturnType<typeof createTestDatabase>["executor"]) {
+  const seeds = parseSeedProducts(snapshot);
+  await executor.transaction(
+    seeds.map((seed, index) => {
+      // The old loader dropped a question's min and max, so the live rows do not have them.
+      const fields = seed.fields.map((field) => ({ ...field, min: undefined, max: undefined }));
+      return {
+        text: `INSERT INTO "products" ("id", "slug", "name", "subtitle", "category", "tier", "story", "material", "dimensions", "image", "scene", "gallery", "fields", "price_inr", "sort_order")
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
+        params: [
+          seed.id,
+          seed.slug,
+          seed.name,
+          seed.subtitle,
+          seed.category,
+          seed.tier,
+          seed.story,
+          seed.material,
+          seed.dimensions,
+          seed.image,
+          seed.scene ?? null,
+          JSON.stringify(seed.gallery),
+          JSON.stringify(fields),
+          seed.priceInr ?? null,
+          index,
+        ],
+      };
+    }),
+  );
+  return seeds.length;
+}
 
-  const rows = await db.select().from(products).where(eq(products.visible, true)).orderBy(asc(products.sortOrder));
-  const read = parseProducts(rows.map((row) => ({ ...row, scene: row.scene ?? undefined })));
+test("a new database: migrations apply, the catalogue loads once, and reads back unchanged", async () => {
+  const { executor, db } = createTestDatabase();
+  assert.equal(await applyMigrations(executor, { migrationsFolder }), 3);
+  assert.equal(await applyMigrations(executor, { migrationsFolder }), 0, "a second run applies nothing");
+
+  assert.equal(await seedProductsIfEmpty(executor, snapshot), snapshot.length);
+  assert.equal(await seedProductsIfEmpty(executor, snapshot), 0, "a second run changes nothing");
+
+  const read = await loadCatalogue(db);
   assert.equal(read.length, snapshot.length);
   assert.equal(read[0].slug, "river-channel");
-  assert.deepEqual(read[0].fields, parseProducts(snapshot)[0].fields);
+  assert.deepEqual(read, catalogueFromSeed(snapshot));
+});
+
+test("the live database: migrations 0001 and 0002 keep every product, picture and question", async () => {
+  const { executor, db } = createTestDatabase();
+  await applyMigrations(executor, { migrationsFolder, limit: 1 });
+  const total = await insertProductsInTheOldShape(executor);
+  assert.equal(total, 120);
+
+  assert.equal(await applyMigrations(executor, { migrationsFolder }), 2);
+  assert.equal(await seedProductsIfEmpty(executor, snapshot), 0, "existing products are never reloaded");
+
+  const read = await loadCatalogue(db);
+  assert.deepEqual(read, catalogueFromSeed(snapshot), "the migrated database equals a freshly loaded one");
+
+  const [counts] = await executor.query(`
+    SELECT (SELECT count(*)::int FROM "products") AS products,
+           (SELECT count(*)::int FROM "collections") AS collections,
+           (SELECT count(*)::int FROM "categories") AS categories,
+           (SELECT count(*)::int FROM "media") AS media,
+           (SELECT count(*)::int FROM "product_images") AS images,
+           (SELECT count(*)::int FROM "product_fields") AS fields`);
+  const seeds = parseSeedProducts(snapshot);
+  assert.deepEqual(counts, {
+    products: 120,
+    collections: 3,
+    categories: new Set(seeds.map((seed) => seed.category)).size,
+    media: new Set(seeds.flatMap((seed) => seed.gallery.map((picture) => picture.src))).size,
+    images: seeds.reduce((sum, seed) => sum + seed.gallery.length, 0),
+    fields: seeds.reduce((sum, seed) => sum + seed.fields.length, 0),
+  });
+});
+
+test("a hidden product stays hidden, and old order statuses are renamed", async () => {
+  const { executor, db } = createTestDatabase();
+  await applyMigrations(executor, { migrationsFolder, limit: 1 });
+  await insertProductsInTheOldShape(executor);
+  await executor.query(`UPDATE "products" SET "visible" = false WHERE "id" = 'DP001'`);
+  await executor.query(`
+    INSERT INTO "orders" ("order_code", "status", "product_name", "customer_name", "phone", "address_line1", "city", "state", "pincode")
+    VALUES ('A1', 'in_production', 'x', 'x', '919999999999', 'x', 'x', 'x', '395007'),
+           ('A2', 'contacted', 'x', 'x', '919999999999', 'x', 'x', 'x', '395007'),
+           ('A3', 'completed', 'x', 'x', '919999999999', 'x', 'x', 'x', '395007')`);
+
+  await applyMigrations(executor, { migrationsFolder });
+
+  const read = await loadCatalogue(db);
+  assert.equal(read.length, 119);
+  assert.ok(!read.some((product) => product.id === "DP001"));
+  const [hidden] = await executor.query(`SELECT "status" FROM "products" WHERE "id" = 'DP001'`);
+  assert.equal(hidden.status, "hidden");
+  const statuses = await executor.query(`SELECT "status" FROM "orders" ORDER BY "order_code"`);
+  assert.deepEqual(statuses.map((row) => row.status), ["making", "new", "delivered"]);
+});
+
+test("a migration that fails leaves the database exactly as it was", async () => {
+  const { executor } = createTestDatabase();
+  await applyMigrations(executor, { migrationsFolder, limit: 1 });
+  await insertProductsInTheOldShape(executor);
+  // Two categories that would get the same address make migration 0001 fail near its end.
+  await executor.query(`UPDATE "products" SET "category" = 'tables' WHERE "id" = 'DP001'`);
+
+  await assert.rejects(applyMigrations(executor, { migrationsFolder }));
+
+  const [state] = await executor.query(`
+    SELECT (SELECT count(*)::int FROM "products") AS products,
+           (SELECT count(*)::int FROM information_schema.tables WHERE table_schema = 'public') AS tables,
+           (SELECT data_type FROM information_schema.columns WHERE table_name = 'products' AND column_name = 'name') AS name_type,
+           (SELECT count(*)::int FROM "drizzle"."__drizzle_migrations") AS recorded`);
+  assert.deepEqual(state, { products: 120, tables: 6, name_type: "text", recorded: 1 });
 });

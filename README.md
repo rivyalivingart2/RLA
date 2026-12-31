@@ -2,7 +2,9 @@
 
 The public website and the private admin area ("Studio") in one Next.js project. They share the same code, database and hosting; Studio is everything under `/studio`.
 
-Built so far: the home page, the Creations list and all 120 product pages, from the starting catalogue in `db/seed`. This site has its own database and file storage, separate from the previous website. Still placeholders: the order form, Gallery, About and every Studio page.
+Built so far (phase 1, complete): the design system (colours, type, parts, motion), the full database, addresses in three languages, and the first public pages (home, shop, all 120 product pages, contact). `docs/PLAN.md` has the plan and what comes next. Studio is a locked shell until phase 4.
+
+While the site is private, `/en/style-guide` shows every colour, letter size and part working.
 
 ## Run it
 
@@ -20,7 +22,7 @@ npm run dev                  # http://localhost:3000
 | `npm run typecheck` | Check types |
 | `npm test` | Run the unit tests |
 | `npm run db:generate` | Create a migration after changing `src/db/schema.ts` |
-| `npm run db:setup` | Apply migrations and load the starting catalogue if the database is empty (Netlify runs this before each build) |
+| `npm run db:setup` | Apply migrations, each one completely or not at all, and load the starting catalogue if the database is empty (part of `npm run build`) |
 
 ## Folder map
 
@@ -28,59 +30,54 @@ npm run dev                  # http://localhost:3000
 .
 ├── src/
 │   ├── app/                        Pages (the folder path is the web address)
-│   │   ├── (site)/                 PUBLIC WEBSITE
-│   │   │   ├── page.tsx            /                    Home
-│   │   │   ├── products/           /products            Product list
-│   │   │   │   └── [slug]/         /products/<name>     One product
-│   │   │   ├── order/              /order               Order form
-│   │   │   │   └── [orderCode]/    /order/<code>        Order saved + WhatsApp button
-│   │   │   ├── gallery/            /gallery
-│   │   │   ├── about/              /about
-│   │   │   └── contact/            /contact
-│   │   ├── studio/                 STUDIO (admin, private)
+│   │   ├── [locale]/               PUBLIC WEBSITE. [locale] is the language: en, hi or gu
+│   │   │   ├── layout.tsx          Outer frame of every public page
+│   │   │   └── (site)/             Header, footer and the pages
+│   │   │       ├── page.tsx        /en                  Home
+│   │   │       ├── shop/           /en/shop             Product list
+│   │   │       │   └── [product]/  /en/shop/<name>      One product
+│   │   │       ├── contact/        /en/contact
+│   │   │       ├── style-guide/    /en/style-guide      The design system, shown working (private)
+│   │   │       ├── [...rest]/      Any other address: "Page not found"
+│   │   │       └── not-found.tsx   The "Page not found" page
+│   │   ├── studio/                 STUDIO (admin, private, English)
+│   │   │   ├── layout.tsx          Outer frame of Studio
 │   │   │   ├── login/              /studio/login
-│   │   │   └── (panel)/            Pages that need a login
-│   │   │       ├── page.tsx        /studio              Dashboard
-│   │   │       ├── orders/         /studio/orders       All orders, and one order
-│   │   │       ├── products/       /studio/products
-│   │   │       ├── media/          /studio/media        Photos and videos
-│   │   │       ├── pages/          /studio/pages        Edit page text
-│   │   │       ├── staff/          /studio/staff
-│   │   │       └── settings/       /studio/settings
-│   │   ├── layout.tsx              Frame shared by every page
-│   │   ├── globals.css             Colours, fonts, global styles
-│   │   ├── robots.ts, sitemap.ts   For Google
-│   │   └── not-found.tsx           404 page
+│   │   │   └── (panel)/            Screens that need a login: dashboard, orders, products ...
+│   │   ├── globals.css             Global styles and the type classes
+│   │   ├── fonts.ts                The four typefaces
+│   │   ├── global-not-found.tsx    404 for addresses outside the site and Studio
+│   │   └── robots.ts, sitemap.ts   For Google (closed until launch)
+│   ├── styles/                     tokens.css (colour, type, shape, space, layers), motion.css, palette.ts
 │   ├── components/
-│   │   ├── ui/                     Buttons, inputs, dialogs (shared)
-│   │   ├── site/                   Header, footer and other public-site parts
+│   │   ├── ui/                     Button, fields, dialog, accordion, messages (shared)
+│   │   ├── icons/                  The custom Rivya icons
+│   │   ├── site/                   Header, footer, language switcher, product card
 │   │   └── studio/                 Sidebar and other Studio parts
 │   ├── features/                   Business logic, one folder per topic
-│   │   ├── orders/                 Order form rules + WhatsApp message
-│   │   ├── products/
-│   │   ├── media/
-│   │   └── staff/
-│   ├── db/                         Database connection and tables
-│   ├── lib/                        Small shared helpers (login session, site settings)
-│   ├── i18n/                       English, Hindi, Gujarati text
-│   └── proxy.ts                    Sends logged-out visitors away from /studio
+│   │   ├── products/               Reading the catalogue from the database
+│   │   ├── orders/                 Order rules, statuses, WhatsApp message
+│   │   └── settings/               Contact details
+│   ├── db/                         schema.ts (all tables), migrate.ts, seed.ts, client.ts
+│   ├── i18n/                       config.ts (languages), dictionaries/{en,hi,gu}.json (fixed text)
+│   ├── lib/                        Small shared helpers (login session, site settings, contrast)
+│   └── proxy.ts                    Guards /studio and sends "/" to the visitor's language
 ├── public/
 │   ├── brand/                      Logo and icons
-│   ├── fonts/                      Brand typefaces and their licences
 │   ├── media/                      Product images (same paths the database uses)
 │   └── videos/                     Site videos
 ├── db/
 │   ├── migrations/                 Database change history
 │   ├── seed/                       Starting catalogue, loaded by `npm run db:setup`
 │   └── legacy/                     Old-site exports (never committed)
-├── tests/{unit,e2e}/
-├── docs/                           PLAN.md, HOSTING.md, ORDER-FLOW.md, TOOLS.md
+├── tests/unit/                     Database, catalogue, languages, design tokens, WhatsApp message
+├── docs/                           PLAN.md, HOSTING.md, ORDER-FLOW.md, TOOLS.md, DESIGN_REFERENCES.md, VISUAL_QA.md
 ├── .claude/skills/                 Design and development skills (see SKILLS.md)
 └── .env.example                    The settings the site needs
 ```
 
 ## Rules that keep it safe
 
-- Real keys and passwords live only in `.env.local` and in Netlify's settings, never in git.
+- Real keys and passwords live only in `.env.local` and in the host's settings, never in git.
 - This repository is public. Database exports and customers' photos must never be committed.
 - Every Studio page calls `requireStaff()` before it shows anything.

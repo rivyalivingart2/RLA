@@ -14,12 +14,12 @@ Both hosts rebuild the site by themselves whenever the `main` branch changes. So
 
 | Part | How it stays host-neutral |
 |---|---|
-| Build | Both hosts run `npm run build`. That script first brings the database up to date, then builds. No host-specific build command. |
+| Build | Both hosts run `npm run build`. That script first brings the database up to date, then builds. No host-specific build command. Each database change runs completely or not at all, so a failed build leaves the database as it was. |
 | Settings | The same environment variables on both hosts (listed below). |
 | Database | Neon, reached over the internet from either host. |
 | Customers' photos and Studio uploads | Stored through one storage module (`src/lib/storage`). The default store is the Neon database itself, so files do not live on either host and nothing has to be moved when the host changes. |
 | Product images, fonts, logo | Files in the repository. |
-| Images, caching, the `/studio` guard | Standard Next.js features that both hosts support. |
+| Images, caching, the `/studio` guard, the language redirect | Standard Next.js features that both hosts support. |
 | Host config | `netlify.toml` is read only by Netlify. Vercel needs no config file. |
 
 Code rule: never import a host's own package (`@netlify/*`, `@vercel/*`) outside `src/lib/storage`.
@@ -32,6 +32,7 @@ Code rule: never import a host's own package (`@netlify/*`, `@vercel/*`) outside
 | `NEXT_PUBLIC_SITE_URL` | The site's public address, no trailing slash. |
 | `WHATSAPP_NUMBER` | Shop WhatsApp number, digits with country code. |
 | `SESSION_SECRET` | Long random string for Studio logins (needed from phase 4). |
+| `SITE_INDEXABLE` | Leave unset until launch. Set to `true` only when the owner opens the site to Google; until then every page is closed to search engines. |
 
 ## Deploy on Netlify
 

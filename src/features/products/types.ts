@@ -1,57 +1,236 @@
 import { z } from "zod";
+import type { FieldCondition, FieldOption, FieldType, LocalizedText } from "@/db/schema";
+import { pick } from "@/i18n/localized";
+import type { Locale } from "@/i18n/config";
 
-/** One question on a product's order form (colour, size, city, timing ...). */
-export const productFieldSchema = z.object({
-  id: z.string(),
+/* -------------------------------------------------------------------------- */
+/* The catalogue as the database holds it: text in every language.             */
+/* -------------------------------------------------------------------------- */
+
+export type CatalogueImage = {
+  src: string;
+  alt: LocalizedText;
+  role: "gallery" | "scene";
+  /** True for a design visualization, which is always captioned as one. */
+  visualization: boolean;
+  focalX: number;
+  focalY: number;
+};
+
+export type CatalogueField = {
+  key: string;
+  type: FieldType;
+  label: LocalizedText;
+  hint?: LocalizedText;
+  options: FieldOption[];
+  required: boolean;
+  maxLength?: number;
+  min?: number;
+  max?: number;
+  visibleWhen?: FieldCondition;
+};
+
+export type CatalogueProduct = {
+  /** The product's reference, such as DP001. */
+  id: string;
+  slug: string;
+  name: LocalizedText;
+  subtitle: LocalizedText;
+  story: LocalizedText;
+  material: LocalizedText;
+  dimensions: LocalizedText;
+  category: { slug: string; name: LocalizedText };
+  collection: { slug: string; name: LocalizedText };
+  /** In display order. The first is the main picture. */
+  images: CatalogueImage[];
+  fields: CatalogueField[];
+  /** Whole rupees. Missing means "Price on request". */
+  priceInr?: number;
+  deliveryDays?: number;
+  featured: boolean;
+};
+
+/* -------------------------------------------------------------------------- */
+/* A product as a page shows it: text in one language.                         */
+/* -------------------------------------------------------------------------- */
+
+export type ProductImage = Omit<CatalogueImage, "alt"> & { alt: string };
+
+export type ProductField = Omit<CatalogueField, "label" | "hint" | "options"> & {
+  label: string;
+  hint?: string;
+  options: { value: string; label: string }[];
+};
+
+export type Product = Omit<
+  CatalogueProduct,
+  "name" | "subtitle" | "story" | "material" | "dimensions" | "category" | "collection" | "images" | "fields"
+> & {
+  name: string;
+  subtitle: string;
+  story: string;
+  material: string;
+  dimensions: string;
+  category: { slug: string; name: string };
+  collection: { slug: string; name: string };
+  images: ProductImage[];
+  fields: ProductField[];
+};
+
+/** Picks one language of a product. Text that is not translated yet falls back to English. */
+export function localizeProduct(product: CatalogueProduct, locale: Locale): Product {
+  return {
+    ...product,
+    name: pick(product.name, locale),
+    subtitle: pick(product.subtitle, locale),
+    story: pick(product.story, locale),
+    material: pick(product.material, locale),
+    dimensions: pick(product.dimensions, locale),
+    category: { slug: product.category.slug, name: pick(product.category.name, locale) },
+    collection: { slug: product.collection.slug, name: pick(product.collection.name, locale) },
+    images: product.images.map((image) => ({ ...image, alt: pick(image.alt, locale) })),
+    fields: product.fields.map((field) => ({
+      ...field,
+      label: pick(field.label, locale),
+      hint: field.hint ? pick(field.hint, locale) : undefined,
+      options: field.options.map((option) => ({ value: option.value, label: pick(option.label, locale) })),
+    })),
+  };
+}
+
+/** Categories in the order they first appear, with their products. */
+export function groupByCategory<P extends { category: { slug: string } }>(
+  products: P[],
+): { category: P["category"]; products: P[] }[] {
+  type Group = { category: P["category"]; products: P[] };
+  const groups = new Map<string, Group>();
+  for (const product of products) {
+    const group: Group = groups.get(product.category.slug) ?? { category: product.category, products: [] };
+    group.products.push(product);
+    groups.set(product.category.slug, group);
+  }
+  return [...groups.values()];
+}
+
+/** "Baby keepsakes" -> "baby-keepsakes". The same rule the database migration used for category slugs. */
+export function slugify(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+}
+
+/* -------------------------------------------------------------------------- */
+/* The starting catalogue file (db/seed/catalogue.json), in the old site's shape. */
+/* -------------------------------------------------------------------------- */
+
+const seedFieldSchema = z.object({
+  id: z.string().min(1),
   type: z.enum(["text", "select", "number"]).catch("text"),
-  label: z.string(),
+  label: z.string().min(1),
   hint: z.string().optional(),
   required: z.boolean().default(false),
-  maxLength: z.number().optional(),
+  maxLength: z.number().int().optional(),
+  min: z.number().int().optional(),
+  max: z.number().int().optional(),
   options: z.array(z.string()).optional(),
-  /** Show this question only when another answer has this value. */
   visibleWhen: z.object({ field: z.string(), value: z.string() }).optional(),
 });
 
-export const productSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  slug: z.string(),
+export const seedProductSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  slug: z.string().min(1),
   subtitle: z.string(),
-  category: z.string(),
+  category: z.string().min(1),
+  /** The old site's name for the collection: large, memory or personal. */
   tier: z.string(),
   story: z.string(),
   material: z.string(),
   dimensions: z.string(),
-  image: z.string(),
+  image: z.string().min(1),
   scene: z.string().optional(),
-  gallery: z.array(z.object({ src: z.string(), alt: z.string() })).default([]),
-  fields: z.array(productFieldSchema).default([]),
-  /** Whole rupees. Missing means the price is agreed with the customer. */
+  gallery: z.array(z.object({ src: z.string().min(1), alt: z.string() })).default([]),
+  fields: z.array(seedFieldSchema).default([]),
   priceInr: z.number().int().positive().nullish(),
 });
 
-export type Product = z.infer<typeof productSchema>;
-export type ProductField = z.infer<typeof productFieldSchema>;
+export type SeedProduct = z.infer<typeof seedProductSchema>;
 
-/** Turns stored product documents into checked products, skipping any that are malformed. */
-export function parseProducts(documents: unknown[]): Product[] {
+/** Checks the documents of the seed file, skipping any that are malformed. */
+export function parseSeedProducts(documents: unknown[]): SeedProduct[] {
   return documents.flatMap((document) => {
-    const result = productSchema.safeParse(document);
+    const result = seedProductSchema.safeParse(document);
     return result.success ? [result.data] : [];
   });
 }
 
-/** Categories in the order they first appear, with their products. */
-export function groupByCategory(products: Product[]): { category: string; products: Product[] }[] {
-  const groups = new Map<string, Product[]>();
-  for (const product of products) {
-    groups.set(product.category, [...(groups.get(product.category) ?? []), product]);
-  }
-  return [...groups].map(([category, items]) => ({ category, products: items }));
-}
+/** The three collections, in order, with the old site's name for each. */
+export const collectionSeeds = [
+  { slug: "furniture-and-spatial-art", name: "Furniture and spatial art", tier: "large" },
+  { slug: "memory-art", name: "Memory art", tier: "memory" },
+  { slug: "personal-art-and-gifts", name: "Personal art and gifts", tier: "personal" },
+] as const;
 
-/** "Baby keepsakes" -> "baby-keepsakes", for links to a category section. */
-export function categoryAnchor(category: string): string {
-  return category.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+/**
+ * Turns the seed file into catalogue products, exactly as the database holds
+ * them after `npm run db:setup`. Used to fill an empty database, and to show
+ * the catalogue on a computer that has no database connection.
+ */
+export function catalogueFromSeed(documents: unknown[]): CatalogueProduct[] {
+  return parseSeedProducts(documents).map((seed) => {
+    const collection = collectionSeeds.find((item) => item.tier === seed.tier) ?? collectionSeeds[2];
+
+    // The gallery in its order; then the main picture and the room scene if the gallery lacks them.
+    const pictures = [...seed.gallery];
+    if (!pictures.some((picture) => picture.src === seed.image)) {
+      pictures.unshift({ src: seed.image, alt: seed.name });
+    }
+    if (seed.scene && !pictures.some((picture) => picture.src === seed.scene)) {
+      pictures.push({ src: seed.scene, alt: seed.name });
+    }
+    const seen = new Set<string>();
+    const images = pictures.flatMap((picture): CatalogueImage[] => {
+      if (seen.has(picture.src)) return [];
+      seen.add(picture.src);
+      return [
+        {
+          src: picture.src,
+          alt: { en: picture.alt || seed.name },
+          role: picture.src === seed.scene ? "scene" : "gallery",
+          visualization: true,
+          focalX: 50,
+          focalY: 50,
+        },
+      ];
+    });
+
+    return {
+      id: seed.id,
+      slug: seed.slug,
+      name: { en: seed.name },
+      subtitle: { en: seed.subtitle },
+      story: { en: seed.story },
+      material: { en: seed.material },
+      dimensions: { en: seed.dimensions },
+      category: { slug: slugify(seed.category), name: { en: seed.category } },
+      collection: { slug: collection.slug, name: { en: collection.name } },
+      images,
+      fields: seed.fields.map((field) => ({
+        key: field.id,
+        type: field.type,
+        label: { en: field.label },
+        hint: field.hint ? { en: field.hint } : undefined,
+        options: (field.options ?? []).map((option) => ({ value: option, label: { en: option } })),
+        required: field.required,
+        maxLength: field.maxLength,
+        min: field.min,
+        max: field.max,
+        visibleWhen: field.visibleWhen,
+      })),
+      priceInr: seed.priceInr ?? undefined,
+      deliveryDays: undefined,
+      featured: false,
+    };
+  });
 }
