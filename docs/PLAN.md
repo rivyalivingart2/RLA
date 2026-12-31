@@ -108,7 +108,7 @@ Recommended direction: a calm, light "gallery wall" with deep forest-green bands
 | `--bronze` | `#8A6540` | Accent on light (passes AA for text) |
 | `--bronze-light` | `#C9A27A` | Accent on dark bands |
 | `--resin-ocean` | `#0E5A78` | Resin accent, used sparingly |
-| `--resin-amber` | `#B8702A` | Resin accent, used sparingly |
+| `--resin-amber` | `#B8702A` | Decoration only, never text (contrast 3.5) |
 | `--danger` | `#A63A2B` | Errors |
 
 Alternative: keep the dark green site that is live now (`#101713` background, `#F3EFE7` text, `#B79270` bronze).
