@@ -8,8 +8,8 @@ Where this plan differs from the original brief (`RLA build brief`), this plan w
 | Thing | Where it is |
 |---|---|
 | Code | GitHub `rivyalivingart2/RLA` (public). All current work is on the branch **`phase-1-foundation`**. `main` holds an older version. |
-| Database | Neon project **`rla-website`**. 6 tables exist; 120 products are loaded. The code on `phase-1-foundation` defines all 30 tables; the next deploy creates them and moves the 120 products across (see section 4). |
-| Hosting | Netlify project **`rla2`** (`rla2.netlify.app`), locked behind the Netlify team login. It builds `main` only. Its variables are set. |
+| Database | Neon project **`rla-website`**. All 30 tables exist since the first deploy on 31 December 2026: 120 products, and as drafts 120 questions, 120 journal articles and 7 pages. No orders or reviews yet. Two extra branches hold copies made that day: `backup-before-first-deploy` (the database as it was before, untouched) and `rehearsal-first-deploy` (where the changes were tried first). Both can be deleted by the owner once the site has been checked. |
+| Hosting | Netlify project **`rla2`** (`rla2.netlify.app`), locked behind the Netlify team login. It builds `main` only. Its variables are set. Last deploy: 31 December 2026, commit `08ab960` (phases 1 to 3). |
 | Project rules for AI tools | `AGENTS.md` in the repo (short; current rules only) |
 | Brand guide | `docs/brand/brand-guidelines-dark.md` and `docs/brand/brand-board-dark.png` |
 | Design references | `docs/DESIGN_REFERENCES.md` (shortlist, rules, matrix) and the owner's full library in `docs/design-references/` |
@@ -24,7 +24,7 @@ Phase 3: the order form for every product and the custom order form (three steps
 
 The journal (120 articles), the questions (120), the policies and the three information pages are **drafts** brought over from the previous website's repository (its files, not its database). They are visible, marked as drafts, only while the site is private, and need the owner's approval. Their text lives in the database, where Studio (phase 4) will edit and publish them.
 
-Nothing has been deployed. `main` and the live database are unchanged.
+Deployed to the private Netlify site on 31 December 2026 with the owner's permission; `main` and `phase-1-foundation` were the same commit then. Work continues on `phase-1-foundation`; `main` moves only when the owner says "deploy". The deployed pages have not been looked at yet (they are behind the Netlify login): the owner checks them, including the contact map and a first test order.
 
 First steps in a new chat: attach the repo, check out `phase-1-foundation`, read `AGENTS.md` and this plan, run `npm install`, `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`, then continue with phase 4 (Studio).
 
@@ -110,7 +110,7 @@ Visitor-facing text is stored per language as `{ en, hi, gu }`. Editable records
 
 The six existing tables are changed by migrations; the 120 products are kept. `npm run build` applies migrations on any host.
 
-State on 31 December 2026: all tables above are defined in `src/db/schema.ts`. Six migrations wait for the next deploy:
+State on 31 December 2026: all tables above are defined in `src/db/schema.ts`. Six migrations were applied to the live database by the first deploy. They were first tried on a Neon copy, whose result matched, table for table and product for product, what the tests expect:
 
 - `0001_full_schema` creates the new tables and moves each product's category, pictures and order-form questions into `categories`, `media`, `product_images` and `product_fields`. It deletes nothing.
 - `0002_drop_moved_product_columns` first checks that every category, picture and question arrived, and only then removes the old columns.
@@ -282,9 +282,9 @@ At the start of each page's design: reference research, recorded in the matrix. 
 
 | Phase | Result | Status |
 |---|---|---|
-| 1. Foundation and design system | Tokens, fonts, icons, UI parts, full schema and migrations, language routes, style-guide page | Done on `phase-1-foundation`; not deployed |
+| 1. Foundation and design system | Tokens, fonts, icons, UI parts, full schema and migrations, language routes, style-guide page | Done; deployed to the private site |
 | 2. Public pages | Reference research, then home (redesigned), shop with search and quick view, product, creations, journal, testimonials, FAQ, information and policy pages, saved pieces | Home, shop, collections, product, saved pieces, journal, questions, policies, contact, Our story, Process and Materials and care done. Still to build: creations and testimonials pages (they start empty, so they appear when the first real entry exists) |
-| 3. Order flow and reviews | Order and custom forms, photo upload and storage, receipt, WhatsApp, review form, rate limits | Done on `phase-1-foundation`; tried on a local stand-in database only. Reviews cannot appear until Studio can approve them (phase 4). Automated browser tests are not written yet |
+| 3. Order flow and reviews | Order and custom forms, photo upload and storage, receipt, WhatsApp, review form, rate limits | Done and deployed to the private site; before that it was tried on a local stand-in database only, so the owner's first order on the private site is the first real one. Reviews cannot appear until Studio can approve them (phase 4). Automated browser tests are not written yet |
 | 4. Studio | Login and roles, orders, products, import, content screens, media, staff, settings, history, activity log | Locked shell only |
 | 5. Languages and SEO | Hindi and Gujarati, sitemap, structured data, hreflang, redirects | Language addresses and switcher done; menus translated, page text still English |
 | 6. Polish and performance | Full motion set, pause control, Lighthouse and accessibility pass, final visual QA and scorecard | First CSS animations done, and the hero heading rises line by line |
