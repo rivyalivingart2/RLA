@@ -1,26 +1,20 @@
 import "server-only";
+import { io } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { getDb } from "@/db/client";
+import { sessionRules, sessionStaff, type Staff } from "@/features/staff/store";
 import { SESSION_COOKIE } from "./constants";
 
-export type Staff = {
-  id: string;
-  name: string;
-  role: "owner" | "staff";
-};
+export type { Staff };
 
-/**
- * Returns the logged-in staff member, or null.
- *
- * Login is not built yet (phase 4 of the plan).
- * Until then this always returns null, so every Studio page stays locked.
- */
+/** Returns the logged-in staff member, or null. Reads the session cookie and checks it against the database. */
 export async function getCurrentStaff(): Promise<Staff | null> {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
-  if (!token) return null;
-
-  // TODO: verify the signed token and load the staff row from the database.
-  return null;
+  if (!token || !process.env.DATABASE_URL) return null;
+  // A session is checked against the clock, so it is checked for a real request only, never while a page is prepared ahead.
+  await io();
+  return sessionStaff(getDb(), token);
 }
 
 /**
@@ -32,4 +26,29 @@ export async function requireStaff(): Promise<Staff> {
   const staff = await getCurrentStaff();
   if (!staff) redirect("/studio/login");
   return staff;
+}
+
+/** As requireStaff, for what only the owner may do (publish, staff, settings, exports). */
+export async function requireOwner(): Promise<Staff> {
+  const staff = await requireStaff();
+  if (staff.role !== "owner") redirect("/studio");
+  return staff;
+}
+
+/** Puts the session token in the browser: unreadable by scripts, sent only to Studio, gone after 8 hours. */
+export async function startSessionCookie(token: string): Promise<void> {
+  (await cookies()).set(SESSION_COOKIE, token, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/studio",
+    maxAge: sessionRules.longest / 1000,
+  });
+}
+
+export async function endSessionCookie(): Promise<string | undefined> {
+  const store = await cookies();
+  const token = store.get(SESSION_COOKIE)?.value;
+  store.set(SESSION_COOKIE, "", { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/studio", maxAge: 0 });
+  return token;
 }

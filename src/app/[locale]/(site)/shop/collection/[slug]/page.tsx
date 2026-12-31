@@ -11,6 +11,12 @@ import { getText } from "@/i18n/server";
 
 type Props = PageProps<"/[locale]/shop/collection/[slug]">;
 
+/**
+ * After a change in Studio the next visitor waits for the new page, and is never
+ * handed the copy made when the site was last built.
+ */
+export const ensureStatic = "navigation";
+
 /** The three collections, built ahead of time in each language. */
 export function generateStaticParams() {
   return collectionSeeds.map((collection) => ({ slug: collection.slug }));

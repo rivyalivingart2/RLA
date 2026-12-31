@@ -12,6 +12,12 @@ import { getText } from "@/i18n/server";
 
 type Props = PageProps<"/[locale]/faq/[slug]">;
 
+/**
+ * After a change in Studio the next visitor waits for the new page, and is never
+ * handed the copy made when the site was last built.
+ */
+export const ensureStatic = "navigation";
+
 export async function generateStaticParams() {
   return (await getFaqs()).map((faq) => ({ slug: faq.slug }));
 }

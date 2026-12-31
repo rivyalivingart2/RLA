@@ -32,11 +32,13 @@ export const footerNav = [
 
 /** Links shown in the Studio sidebar. */
 export const studioNav = [
-  { href: "/studio", label: "Dashboard" },
-  { href: "/studio/orders", label: "Orders" },
-  { href: "/studio/products", label: "Products" },
-  { href: "/studio/media", label: "Photos and videos" },
-  { href: "/studio/pages", label: "Pages" },
-  { href: "/studio/staff", label: "Staff" },
-  { href: "/studio/settings", label: "Settings" },
+  { href: "/studio", label: "Dashboard", ownerOnly: false },
+  { href: "/studio/orders", label: "Orders", ownerOnly: false },
+  { href: "/studio/reviews", label: "Reviews", ownerOnly: true },
+  { href: "/studio/pages", label: "Content", ownerOnly: false },
+  { href: "/studio/products", label: "Products", ownerOnly: false },
+  { href: "/studio/media", label: "Photos and videos", ownerOnly: false },
+  { href: "/studio/staff", label: "Staff", ownerOnly: true },
+  { href: "/studio/settings", label: "Settings", ownerOnly: true },
+  { href: "/studio/activity", label: "Activity", ownerOnly: true },
 ] as const;

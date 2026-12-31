@@ -15,5 +15,5 @@ export default function StudioProductsPage() {
 
 async function Content() {
   await requireStaff();
-  return <Placeholder title="Products" note="Add, edit, price and hide products." />;
+  return <Placeholder title="Products" note="Editing products, their pictures and their order questions is the next part of Studio. Until then the catalogue is as loaded." />;
 }

@@ -15,5 +15,5 @@ export default function StudioMediaPage() {
 
 async function Content() {
   await requireStaff();
-  return <Placeholder title="Photos and videos" note="Upload and manage site images and videos." />;
+  return <Placeholder title="Photos and videos" note="The photo and video library is the next part of Studio." />;
 }

@@ -17,7 +17,8 @@ export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   if (pathname === "/studio" || pathname.startsWith("/studio/")) {
-    if (pathname === "/studio/login") return NextResponse.next();
+    // The pages for getting in need no session: login, first-time setup, and a one-time password link.
+    if (pathname === "/studio/login" || pathname === "/studio/setup" || pathname.startsWith("/studio/set-password/")) return NextResponse.next();
     if (!request.cookies.has(SESSION_COOKIE)) {
       return NextResponse.redirect(new URL("/studio/login", request.url));
     }

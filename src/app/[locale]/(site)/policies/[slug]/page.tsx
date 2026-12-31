@@ -11,6 +11,12 @@ import { getText } from "@/i18n/server";
 
 type Props = PageProps<"/[locale]/policies/[slug]">;
 
+/**
+ * After a change in Studio the next visitor waits for the new page, and is never
+ * handed the copy made when the site was last built.
+ */
+export const ensureStatic = "navigation";
+
 export async function generateStaticParams() {
   return (await getPages()).filter((page) => page.kind === "policy").map((page) => ({ slug: page.slug }));
 }

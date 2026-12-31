@@ -107,6 +107,7 @@
 
   /* Studio, set in Geist */
   --text-studio-body: 0.875rem; /* 14 */
+  --text-studio-heading: 1rem; /* 16: the name of a block on a Studio page */
   --text-studio-table: 0.8125rem; /* 13 */
   --text-studio-metric: 1.75rem; /* 28: a number staff act on */
 

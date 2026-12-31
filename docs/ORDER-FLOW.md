@@ -11,7 +11,7 @@ What happens when a customer orders, and where the code for each step lives.
 | 5 | The order, its photos and its first history line are saved together, with a random order ID and the product's name and price at that moment | `src/features/orders/save.ts` | Done, tested |
 | 6 | The customer lands on the receipt page | `src/app/[locale]/(site)/order/[orderId]/` | Done |
 | 7 | A button opens WhatsApp with the full order typed in, addressed to the shop's number; another copies the same text | `src/features/orders/whatsapp.ts` | Done, tested |
-| 8 | The order appears in Studio with its photos and a status | `src/app/studio/(panel)/orders/` | To build (phase 4) |
+| 8 | The order appears in Studio with its photos, a status, notes and a history. The owner sees every order; staff see the ones assigned to them | `src/app/studio/(panel)/orders/`, `src/features/orders/studio.ts`; photos are served only to logged-in staff by `src/app/studio/files/` | Done, tested on the local database; not deployed |
 
 The rules for each field are in section 6 of `docs/PLAN.md` and live in one place in the code: `orderLimits` and `checkOrder` in `src/features/orders/schema.ts`.
 
@@ -40,7 +40,7 @@ So Studio is the complete record, and WhatsApp is the alert. Sending the message
 
 ## Reviews
 
-A visitor writes a review from a product page (`src/components/site/review-form.tsx`, `src/features/reviews/`). It is saved as "pending" with an optional photo in private storage, and nothing shows until staff approve it in Studio (phase 4). A product with no approved review shows no heading, stars or count, only the "Write a review" button. At most 6 reviews an hour from one visitor.
+A visitor writes a review from a product page (`src/components/site/review-form.tsx`, `src/features/reviews/`). It is saved as "pending" with an optional photo in private storage, and nothing shows until the owner approves it on the Reviews screen in Studio (`src/features/reviews/studio.ts`). Hiding it takes it off the product page again. A product with no approved review shows no heading, stars or count, only the "Write a review" button. At most 6 reviews an hour from one visitor.
 
 ## Trying it without the live database
 

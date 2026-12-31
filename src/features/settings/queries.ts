@@ -33,16 +33,18 @@ export async function getContactDetails(): Promise<ContactDetails> {
   if (!process.env.DATABASE_URL) return fallback;
 
   const [row] = await getDb().select().from(siteSettings).where(eq(siteSettings.id, 1)).limit(1);
+  // Once settings are saved, they are what is shown: a detail cleared in Studio stays cleared.
+  if (!row) return fallback;
   return {
-    whatsapp: row?.whatsapp || fallback.whatsapp,
-    phone: row?.phone || fallback.phone,
-    email: row?.email || fallback.email,
-    mapUrl: row?.mapUrl || fallback.mapUrl,
-    mapPlace: row?.mapPlace || fallback.mapPlace,
-    address: row?.address || fallback.address,
-    hours: row?.hours || fallback.hours,
-    replyTime: row?.replyTime || fallback.replyTime,
-    instagram: row?.social.instagram || fallback.instagram,
+    whatsapp: row.whatsapp || fallback.whatsapp,
+    phone: row.phone ?? undefined,
+    email: row.email ?? undefined,
+    mapUrl: row.mapUrl ?? undefined,
+    mapPlace: row.mapPlace ?? undefined,
+    address: row.address ?? undefined,
+    hours: row.hours ?? undefined,
+    replyTime: row.replyTime ?? undefined,
+    instagram: row.social.instagram,
   };
 }
 

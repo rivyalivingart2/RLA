@@ -2,7 +2,7 @@
 
 The public website and the private admin area ("Studio") in one Next.js project. They share the same code, database and hosting; Studio is everything under `/studio`.
 
-Built so far (phase 1, complete): the design system (colours, type, parts, motion), the full database, addresses in three languages, and the first public pages (home, shop, all 120 product pages, contact). `docs/PLAN.md` has the plan and what comes next. Studio is a locked shell until phase 4.
+Built so far (phase 1, complete): the design system (colours, type, parts, motion), the full database, addresses in three languages, and the first public pages (home, shop, all 120 product pages, contact). `docs/PLAN.md` has the plan and what comes next. Studio (phase 4, first part) has login, orders, reviews, content publishing, settings and staff accounts; product editing comes next.
 
 While the site is private, `/en/style-guide` shows every colour, letter size and part working.
 
@@ -55,7 +55,11 @@ npm run dev                  # http://localhost:3000
 │   │   ├── studio/                 STUDIO (admin, private, English)
 │   │   │   ├── layout.tsx          Outer frame of Studio
 │   │   │   ├── login/              /studio/login
-│   │   │   └── (panel)/            Screens that need a login: dashboard, orders, products ...
+│   │   │   ├── setup/              /studio/setup        Makes the first owner account, once
+│   │   │   ├── set-password/       One-time links for a new account or a new password
+│   │   │   ├── files/              Customers' photos, served only to logged-in staff
+│   │   │   └── (panel)/            Screens that need a login: dashboard, orders, reviews,
+│   │   │                           pages (content), settings, staff, activity, products, media
 │   │   ├── globals.css             Global styles and the type classes
 │   │   ├── fonts.ts                The four typefaces
 │   │   ├── global-not-found.tsx    404 for addresses outside the site and Studio
@@ -71,7 +75,10 @@ npm run dev                  # http://localhost:3000
 │   │   ├── saved/                  Saved pieces, kept in the visitor's browser
 │   │   ├── content/                Journal, FAQs and pages: reading them, and who may see a draft
 │   │   ├── orders/                 Order rules, statuses, WhatsApp message
+│   │   ├── reviews/                Product reviews: sending, approving, showing
+│   │   ├── staff/                  Studio accounts, login, sessions, password links, activity log
 │   │   └── settings/               Contact details
+│   │                               (in each folder, studio.ts and studio-actions.ts are what Studio does)
 │   ├── db/                         schema.ts (all tables), migrate.ts, seed.ts, client.ts
 │   ├── i18n/                       config.ts (languages), dictionaries/{en,hi,gu}.json (fixed text)
 │   ├── lib/                        Small shared helpers (login session, site settings, contrast)
@@ -84,7 +91,7 @@ npm run dev                  # http://localhost:3000
 │   ├── migrations/                 Database change history
 │   ├── seed/                       Starting catalogue and draft content, loaded by `npm run db:setup`
 │   └── legacy/                     Old-site exports (never committed)
-├── tests/unit/                     Database, catalogue, languages, design tokens, WhatsApp message
+├── tests/unit/                     Database, catalogue, languages, design tokens, orders, staff, Studio
 ├── docs/                           PLAN.md, HOSTING.md, ORDER-FLOW.md, TOOLS.md, DESIGN_REFERENCES.md, VISUAL_QA.md
 ├── .claude/skills/                 Design and development skills (see SKILLS.md)
 └── .env.example                    The settings the site needs
