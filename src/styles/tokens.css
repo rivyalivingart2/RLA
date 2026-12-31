@@ -1,0 +1,65 @@
+/*
+ * Rivya Living Art design tokens.
+ * Source: docs/brand/brand-guidelines.jpg (the owner's brand guide).
+ *
+ * The four brand colours are used exactly as given. Two darker "ink" shades
+ * are derived from them, because champagne gold and warm taupe are too pale
+ * to read as text on the beige background (WCAG AA needs 4.5:1).
+ */
+:root {
+  /* Brand palette */
+  --brand-forest: #1f3b2e; /* Forest Green */
+  --brand-gold: #c9a879; /* Champagne Gold */
+  --brand-beige: #f7f3eb; /* Soft Beige */
+  --brand-taupe: #a89b8c; /* Warm Taupe */
+
+  /* Derived shades */
+  --forest-deep: #162b21;
+  --paper: #fffdf9;
+  --gold-ink: #85673b; /* gold for text on beige, 4.7:1 */
+  --taupe-ink: #685e54; /* taupe for text on beige, 5.7:1 */
+  --taupe-line: #e3dbcf;
+  --danger: #9c2f22;
+
+  /* Roles, as used by the pages */
+  --background: var(--brand-beige);
+  --surface: var(--paper);
+  --foreground: var(--brand-forest);
+  --muted: var(--taupe-ink);
+  --accent: var(--gold-ink);
+  --accent-strong: var(--brand-forest);
+  --line: var(--taupe-line);
+  --control: var(--brand-taupe);
+  --button: var(--brand-forest);
+  --button-hover: var(--forest-deep);
+  --button-text: var(--brand-beige);
+
+  /* Type scale, phone to desktop */
+  --text-display: clamp(2.75rem, 1.6rem + 5.2vw, 5.5rem);
+  --text-h1: clamp(2.25rem, 1.6rem + 3vw, 3.75rem);
+  --text-h2: clamp(1.75rem, 1.35rem + 2vw, 2.75rem);
+  --text-h3: clamp(1.375rem, 1.25rem + 0.6vw, 1.75rem);
+  --text-body: clamp(1rem, 0.96rem + 0.2vw, 1.125rem);
+  --text-small: 0.875rem;
+  --text-label: 0.75rem;
+
+  /* Layout */
+  --section-space: clamp(4rem, 2.5rem + 6vw, 8rem);
+  --content-width: 80rem;
+}
+
+/* A forest-green band: the same roles, flipped for a dark background. */
+.band-forest {
+  --background: var(--brand-forest);
+  --surface: var(--forest-deep);
+  --foreground: var(--brand-beige);
+  --muted: #d8cfc2;
+  --accent: var(--brand-gold);
+  --accent-strong: var(--brand-beige);
+  --line: rgb(247 243 235 / 0.18);
+  --button: var(--brand-gold);
+  --button-hover: #d8bc93;
+  --button-text: var(--brand-forest);
+  background: var(--background);
+  color: var(--foreground);
+}

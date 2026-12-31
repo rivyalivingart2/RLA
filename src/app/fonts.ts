@@ -1,27 +1,22 @@
 import localFont from "next/font/local";
 
-/** The three typefaces of the Rivya brand, served from public/fonts (open-source licences are beside them). */
+/**
+ * The two typefaces of the brand guide, served from src/fonts
+ * (both are open source; their licences are beside the files).
+ * Playfair Display for headings, Montserrat for everything else.
+ */
 export const display = localFont({
   src: [
-    { path: "../../public/fonts/instrument-serif-normal-400.ttf", weight: "400", style: "normal" },
-    { path: "../../public/fonts/instrument-serif-italic-400.ttf", weight: "400", style: "italic" },
+    { path: "../fonts/playfair-display-latin-wght-normal.woff2", weight: "400 900", style: "normal" },
+    { path: "../fonts/playfair-display-latin-wght-italic.woff2", weight: "400 900", style: "italic" },
   ],
   variable: "--font-display",
   display: "swap",
 });
 
 export const body = localFont({
-  src: [
-    { path: "../../public/fonts/inter-normal-400.ttf", weight: "400" },
-    { path: "../../public/fonts/inter-normal-500.ttf", weight: "500" },
-    { path: "../../public/fonts/inter-normal-600.ttf", weight: "600" },
-  ],
+  src: "../fonts/montserrat-latin-wght-normal.woff2",
+  weight: "100 900",
   variable: "--font-body",
-  display: "swap",
-});
-
-export const mono = localFont({
-  src: "../../public/fonts/jetbrains-mono-normal-400.ttf",
-  variable: "--font-mono",
   display: "swap",
 });

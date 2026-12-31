@@ -2,6 +2,7 @@
 export const siteConfig = {
   name: "Rivya Living Art",
   tagline: "Interiors that reflect you",
+  slogan: "Designing Spaces, Enhancing Lives.",
   description:
     "Resin tables, wall art and keepsakes by Rivya Living Art, each one made to order to your room, colours and story.",
   url: process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000",

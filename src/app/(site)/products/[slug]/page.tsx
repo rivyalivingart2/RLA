@@ -35,7 +35,7 @@ export default async function ProductPage({ params }: Props) {
   return (
     <article className="mx-auto w-full max-w-7xl px-5 py-12 sm:px-8">
       <nav aria-label="Breadcrumb" className="text-sm text-muted">
-        <Link href="/products" className="hover:text-bronze-hover">
+        <Link href="/products" className="hover:text-accent-strong">
           Creations
         </Link>
         <span aria-hidden="true"> / </span>
@@ -64,8 +64,8 @@ export default async function ProductPage({ params }: Props) {
         </div>
 
         <div className="lg:sticky lg:top-8 lg:self-start">
-          <p className="eyebrow">{product.subtitle.toUpperCase()}</p>
-          <h1 className="mt-4 text-5xl sm:text-6xl">{product.name}</h1>
+          <p className="eyebrow">{product.subtitle}</p>
+          <h1 className="mt-4">{product.name}</h1>
           <p className="mt-6 text-muted">{product.story}</p>
           <dl className="mt-8 border-t border-line">
             {specs.map((spec) => (

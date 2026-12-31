@@ -9,7 +9,7 @@ export default async function ContactPage() {
 
   return (
     <div className="mx-auto w-full max-w-3xl px-5 py-14 sm:px-8">
-      <h1 className="text-5xl sm:text-6xl">Contact</h1>
+      <h1>Contact</h1>
       <p className="mt-4 text-muted">The fastest way to reach us is WhatsApp.</p>
       <div className="mt-8 flex flex-wrap gap-4">
         {whatsapp ? (

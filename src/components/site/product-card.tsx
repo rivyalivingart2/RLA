@@ -15,7 +15,7 @@ export function ProductCard({ product, priority = false }: { product: Product; p
           className="object-cover transition-transform duration-500 group-hover:scale-[1.03] motion-reduce:transition-none"
         />
       </div>
-      <h3 className="mt-4 text-2xl group-hover:text-bronze-hover">{product.name}</h3>
+      <h3 className="mt-4 group-hover:text-accent">{product.name}</h3>
       <p className="mt-1 text-sm text-muted">{product.subtitle}</p>
     </Link>
   );

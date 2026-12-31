@@ -1,6 +1,6 @@
 # RLA build plan (step 1, for approval)
 
-Status: proposal. Nothing in this plan is built until it is approved.
+Status: approved by the owner on 31 December 2026, with the brand guide as the design source. Phase 1 is in progress.
 Already in place: the repo, the `rla-website` Neon database with 120 products, the `rla2` Netlify site, and a first version of the home, shop and product pages.
 
 ## 1. Folder structure
@@ -96,24 +96,22 @@ The current `/products` addresses will redirect to `/shop`.
 
 ## 4. Design tokens
 
-Recommended direction: a calm, light "gallery wall" with deep forest-green bands for the hero and story sections. It matches the Rivya logo, which is drawn for a light background, and lets the dark, glossy product images read as framed pieces.
+Source: the owner's brand guide, `docs/brand/brand-guidelines.jpg`. The tokens live in `src/styles/tokens.css` and `src/styles/motion.css`.
 
 | Token | Value | Use |
 |---|---|---|
-| `--paper` | `#F6F2EA` | Page background |
-| `--paper-raised` | `#FFFDF8` | Cards, form fields |
-| `--ink` | `#14201A` | Text, dark bands |
-| `--ink-soft` | `#4A564E` | Secondary text |
-| `--line` | `#DDD6C8` | Borders |
-| `--bronze` | `#8A6540` | Accent on light (passes AA for text) |
-| `--bronze-light` | `#C9A27A` | Accent on dark bands |
-| `--resin-ocean` | `#0E5A78` | Resin accent, used sparingly |
-| `--resin-amber` | `#B8702A` | Decoration only, never text (contrast 3.5) |
-| `--danger` | `#A63A2B` | Errors |
+| Forest Green | `#1F3B2E` | Text, buttons, dark bands, footer |
+| Champagne Gold | `#C9A879` | Accent on forest green, lines, decoration |
+| Soft Beige | `#F7F3EB` | Page background |
+| Warm Taupe | `#A89B8C` | Borders and decoration |
+| Gold ink (derived) | `#85673B` | Gold for text on beige (contrast 4.7) |
+| Taupe ink (derived) | `#685E54` | Secondary text on beige (contrast 5.7) |
+| Paper (derived) | `#FFFDF9` | Cards and form fields |
+| Danger | `#9C2F22` | Errors |
 
-Alternative: keep the dark green site that is live now (`#101713` background, `#F3EFE7` text, `#B79270` bronze).
+Champagne Gold and Warm Taupe are too pale to read as text on Soft Beige (contrast 2.0 and 2.5; WCAG AA needs 4.5), so the two darker "ink" shades carry text and the brand colours carry decoration.
 
-Type: Instrument Serif for headings, Inter for body, JetBrains Mono for small labels, all through `next/font`.
+Type: Playfair Display for headings, Montserrat for body text and for the small spaced-capital labels, as on the brand guide. Both are open source and served from `src/fonts`. This replaces the Instrument Serif / Inter / JetBrains Mono set named in the original brief.
 
 | Step | Size (phone to desktop) | Use |
 |---|---|---|
@@ -123,7 +121,7 @@ Type: Instrument Serif for headings, Inter for body, JetBrains Mono for small la
 | h3 | 22 to 28 px | Cards |
 | body | 16 to 18 px | Text |
 | small | 14 px | Notes |
-| label | 12 px mono, wide spacing | Eyebrows |
+| label | 12 px capitals, wide spacing | Eyebrows |
 
 Spacing: 4 px base (4, 8, 12, 16, 24, 32, 48, 64, 96, 128). Section padding 64 px on phones, 128 px on desktop. Content width 1280 px; text width 65 characters.
 Shape: square corners on images, 2 px radius on controls, minimum 48 px touch targets.
@@ -144,7 +142,7 @@ One merge to `main` per phase, so each phase costs one Netlify deploy.
 
 ## 6. Where the brief and the real data differ
 
-- **Prices, variants and delivery times** are not in the product data. Until they are added (Excel import or Studio), pages show "Price on request".
+- **Prices**: decided. Products show "Price on request" and the price is arranged on WhatsApp. A product can still be given a price in Studio later.
 - **Testimonials**: none exist in the data. The section stays hidden until real ones are added in Studio.
 - **Instagram**: the reel links are needed.
 - **Product images** are AI design visualizations. They keep that caption. Real photos of finished pieces can be added in Studio.
@@ -152,3 +150,4 @@ One merge to `main` per phase, so each phase costs one Netlify deploy.
 - **Policy pages**: the actual shipping, return and payment terms are needed; they will not be invented.
 - **Lighthouse 90+** is a target that is measured in phase 6, not a promise made in advance. Scroll-pinned video and GSAP are the main risk on mid-range phones.
 - **TypeScript** is 6.0.3, the newest version Next.js supports.
+- **Private until launch**: the site stays behind the Netlify team login while it is being built. It goes public on a new domain when all work is complete.

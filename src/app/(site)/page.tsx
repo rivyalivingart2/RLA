@@ -21,9 +21,9 @@ export default async function HomePage() {
     <>
       <section className="mx-auto grid w-full max-w-7xl items-center gap-10 px-5 py-14 sm:px-8 lg:grid-cols-[1.1fr_0.9fr] lg:py-20">
         <div>
-          <p className="eyebrow">{siteConfig.tagline.toUpperCase()}</p>
-          <h1 className="mt-5 text-5xl sm:text-6xl lg:text-7xl">
-            Resin art, made <em className="text-bronze">for your space</em>
+          <p className="eyebrow">{siteConfig.tagline}</p>
+          <h1 className="display mt-5">
+            Resin art, made <em className="text-accent">for your space</em>
           </h1>
           <p className="mt-6 max-w-xl text-muted">
             Tables, wall art and keepsakes, each made to order. Choose a design, tell us your room, colours and
@@ -61,7 +61,7 @@ export default async function HomePage() {
             <Link
               key={group.category}
               href={`/products#${categoryAnchor(group.category)}`}
-              className="text-muted hover:text-bronze-hover"
+              className="text-muted hover:text-accent-strong"
             >
               {group.category}
             </Link>
@@ -71,8 +71,8 @@ export default async function HomePage() {
 
       <section className="mx-auto w-full max-w-7xl px-5 py-16 sm:px-8">
         <div className="flex flex-wrap items-end justify-between gap-4">
-          <h2 className="text-4xl sm:text-5xl">From the collection</h2>
-          <Link href="/products" className="border-b border-control pb-1 text-sm hover:text-bronze-hover">
+          <h2>From the collection</h2>
+          <Link href="/products" className="border-b border-control pb-1 text-sm hover:text-accent-strong">
             All {products.length} designs
           </Link>
         </div>
@@ -83,13 +83,13 @@ export default async function HomePage() {
         </div>
       </section>
 
-      <section className="border-t border-line bg-surface">
+      <section className="band-forest">
         <div className="mx-auto w-full max-w-7xl px-5 py-16 sm:px-8">
-          <h2 className="text-4xl sm:text-5xl">How ordering works</h2>
+          <h2>How ordering works</h2>
           <ol className="mt-10 grid gap-8 md:grid-cols-3">
             {steps.map((step, index) => (
               <li key={step.title} className="border-t border-line pt-5">
-                <p className="eyebrow">STEP {index + 1}</p>
+                <p className="eyebrow">Step {index + 1}</p>
                 <h3 className="mt-3 text-2xl">{step.title}</h3>
                 <p className="mt-2 text-sm text-muted">{step.text}</p>
               </li>

@@ -1,40 +1,30 @@
 /* Only scan src/ for class names. The repo also holds .claude/skills, which must stay out of the CSS build. */
 @import "tailwindcss" source("..");
-
-/* Rivya brand colours, carried over from the previous website. */
-:root {
-  --background: #101713;
-  --surface: #19221c;
-  --elevated: #232e26;
-  --foreground: #f3efe7;
-  --muted: #b7bfb5;
-  --bronze: #b79270;
-  --bronze-hover: #ceac89;
-  --line: #2f3b33;
-  --control: #78867c;
-  color-scheme: dark;
-}
+@import "../styles/tokens.css";
+@import "../styles/motion.css";
 
 @theme inline {
   --color-background: var(--background);
   --color-surface: var(--surface);
-  --color-elevated: var(--elevated);
   --color-foreground: var(--foreground);
   --color-muted: var(--muted);
-  --color-bronze: var(--bronze);
-  --color-bronze-hover: var(--bronze-hover);
+  --color-accent: var(--accent);
+  --color-accent-strong: var(--accent-strong);
   --color-line: var(--line);
   --color-control: var(--control);
+  --color-forest: var(--brand-forest);
+  --color-gold: var(--brand-gold);
+  --color-danger: var(--danger);
   --font-sans: var(--font-body), system-ui, sans-serif;
   --font-serif: var(--font-display), Georgia, serif;
-  --font-mono: var(--font-mono), ui-monospace, monospace;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans);
-  line-height: 1.6;
+  font-size: var(--text-body);
+  line-height: 1.65;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -43,9 +33,22 @@ h2,
 h3 {
   font-family: var(--font-serif);
   font-weight: 400;
-  letter-spacing: -0.02em;
-  line-height: 1.1;
+  letter-spacing: -0.01em;
+  line-height: 1.12;
   text-wrap: balance;
+}
+h1 {
+  font-size: var(--text-h1);
+}
+h2 {
+  font-size: var(--text-h2);
+}
+h3 {
+  font-size: var(--text-h3);
+}
+.display {
+  font-size: var(--text-display);
+  line-height: 1.04;
 }
 
 p {
@@ -53,21 +56,23 @@ p {
 }
 
 ::selection {
-  background: var(--bronze);
-  color: var(--background);
+  background: var(--brand-forest);
+  color: var(--brand-beige);
 }
 
 :focus-visible {
-  outline: 2px solid var(--bronze-hover);
+  outline: 2px solid var(--accent);
   outline-offset: 4px;
 }
 
-/* Small label above a heading. */
+/* Small spaced capitals above a heading, as on the brand guide. */
 .eyebrow {
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-  letter-spacing: 0.1em;
-  color: var(--bronze);
+  font-family: var(--font-sans);
+  font-size: var(--text-label);
+  font-weight: 500;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--accent);
 }
 
 .button {
@@ -76,21 +81,28 @@ p {
   align-items: center;
   justify-content: center;
   gap: 0.75rem;
-  padding: 0.75rem 1.4rem;
-  font-size: 0.875rem;
+  padding: 0.75rem 1.6rem;
+  font-size: var(--text-small);
+  font-weight: 500;
+  letter-spacing: 0.04em;
   border: 1px solid transparent;
-  transition: background-color 0.2s, border-color 0.2s, color 0.2s;
+  border-radius: 2px;
+  transition:
+    background-color var(--duration-hover),
+    border-color var(--duration-hover),
+    color var(--duration-hover);
 }
 .button-primary {
-  background: var(--bronze);
-  color: var(--background);
+  background: var(--button);
+  color: var(--button-text);
 }
 .button-primary:hover {
-  background: var(--bronze-hover);
+  background: var(--button-hover);
 }
 .button-outline {
-  border-color: var(--control);
+  border-color: var(--foreground);
 }
 .button-outline:hover {
-  background: var(--surface);
+  background: var(--foreground);
+  color: var(--background);
 }
