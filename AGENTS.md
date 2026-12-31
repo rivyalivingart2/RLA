@@ -16,6 +16,7 @@ One Next.js project: the public website under `src/app/(site)` and the private a
 - Prices are "Price on request", arranged on WhatsApp, unless a product has a price set.
 - The site stays private (Netlify team login) until the owner says all work is complete. Do not remove that lock.
 - `docs/PLAN.md` is the approved plan: follow its phases, and merge to `main` at most once per phase.
+- Reviews, testimonials, creations, blog posts and Instagram posts are managed in Studio and start empty. Never write fake ones; a section with no content stays hidden. A customer's review is shown only after staff approve it.
 - Business logic goes in `src/features/<topic>/`; pages in `src/app` stay thin.
 - Install new packages at their latest version, and check that Next.js supports that version.
 - Before finishing a change, run `npm run lint`, `npm run typecheck`, `npm test` and `npm run build`.
