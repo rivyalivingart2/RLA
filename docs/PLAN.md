@@ -12,6 +12,8 @@ Where this plan differs from the original brief (`RLA build brief`), this plan w
 | Hosting | Netlify project **`rla2`** (`rla2.netlify.app`), locked behind the Netlify team login. It builds `main` only. Its variables are set. |
 | Project rules for AI tools | `AGENTS.md` in the repo (short; current rules only) |
 | Brand guide | `docs/brand/brand-guidelines-dark.md` and `docs/brand/brand-board-dark.png` |
+| Design references | `docs/DESIGN_REFERENCES.md` (shortlist, rules, matrix) and the owner's full library in `docs/design-references/` |
+| Visual checks | `docs/VISUAL_QA.md` (procedure, scorecard, log) |
 | Other docs | `docs/HOSTING.md`, `docs/ORDER-FLOW.md`, `docs/TOOLS.md`, `README.md`, `SKILLS.md` |
 
 Built so far (phase 1, partly done): project structure, brand tokens and fonts, the dark home page with blended sections, icons and first animations, the shop list and 120 product pages (older styling), a locked Studio shell, the WhatsApp message builder, database setup that runs with every build, 9 passing tests.
@@ -38,7 +40,7 @@ Out of scope: online payments, customer accounts, PDF quotations, newsletter, co
 
 ## 2. Stack
 
-Next.js 16.5+ (App Router, Server Components, Server Actions, Cache Components), React 19.3+, TypeScript 6.0 (newest that Next.js supports), Node 22, Tailwind CSS 4.3+ with token files, Radix UI in the shadcn/ui style, Lucide, clsx, tailwind-merge, class-variance-authority, tw-animate-css, Neon Postgres with Drizzle ORM, Zod on every form and server action, Sharp for image resizing, GSAP 3.15+ with ScrollTrigger (public site only, loaded only where used), Tiptap 3 (Studio editor), read-excel-file and fflate (Excel import), argon2id password hashes. Always install the latest stable version and check that Next.js supports it.
+Next.js 16.5+ (App Router, Server Components, Server Actions, Cache Components), React 19.3+, TypeScript 6.0 (newest that Next.js supports), Node 22, Tailwind CSS 4.3+ with token files, Radix UI in the shadcn/ui style, Lucide, clsx, tailwind-merge, class-variance-authority, tw-animate-css, Neon Postgres with Drizzle ORM, Zod on every form and server action, Sharp for image resizing, GSAP 3.15+ with ScrollTrigger (public site only, loaded only where used; CSS for simple motion; no second animation library unless GSAP cannot do the job), Tiptap 3 (Studio editor), TanStack Table (Studio data tables), Playwright (browser tests and visual checks), read-excel-file and fflate (Excel import), argon2id password hashes. Always install the latest stable version and check that Next.js supports it.
 
 ## 3. Folder structure
 
@@ -188,6 +190,17 @@ Shape: buttons 6 px radius, cards 12, images 8, faint gold borders, 48 px touch 
 Wording: slogan "Preserving Moments. Creating Art."; hero "Memories, Made Eternal."; creations "Personal stories. Artful forms."
 Logo: the owner's logo with its green ink changed to ivory (`public/brand/*-on-dark.png`), a stand-in until an official light version arrives.
 
+Design process (from the owner's CRAFT reference system; details in `docs/DESIGN_REFERENCES.md`):
+
+1. **Research before designing.** For each page type, study at least three real examples chosen for that page and record them in the reference matrix. References are for learning only; nothing is copied, and a site that could not be opened is never claimed as inspected.
+2. **Avoid generic AI design.** No purple-to-blue gradients, heavy glass effects, random glowing orbs, repeated bento or three-column feature grids, identical rounded cards in every section, needless pill badges, generic centred heroes, decorative icons with no purpose, default component styling, identical spacing everywhere, generic marketing copy, fake statistics. Cards are used only where they help. Pages do not all share one structure.
+3. **Layouts with intent.** Asymmetric and editorial grids, full-bleed photography, split-screen and typography-led sections, controlled overlaps, varied section compositions, clear hierarchy.
+4. **Complete token system.** Besides colour and type: status colours (success, warning, error, info), elevation, z-index, breakpoints and container widths, all in `src/styles/tokens.css`.
+5. **Full type hierarchy.** Hero, page and section headings, subheading, body, navigation, labels, buttons, captions, and for Studio: metrics and data tables.
+6. **Visual QA before "done".** Screenshots at 360, 390, 768, 1024, 1440 and 1920 px, the checklist and the 90-of-100 scorecard in `docs/VISUAL_QA.md`.
+
+The home page built so far still has three of the patterns in point 2 (equal step cards, category pills, repeated glows). It is redesigned in phase 2 after the reference research.
+
 Layout and accessibility: mobile first; form fields use 16 px text so iPhones do not zoom; visible keyboard focus and a skip-to-content link; WCAG 2.1 AA contrast; every button's text is checked against its background.
 
 ## 10. Motion
@@ -206,8 +219,10 @@ Layout and accessibility: mobile first; form fields use 16 px text so iPhones do
 | Cursor | Soft green and gold light that follows the mouse; dims over images and form fields |
 | Page transitions | Soft fade with a small vertical move, 0.5 s |
 
+Durations by purpose: micro-interactions 120 to 250 ms, component transitions 200 to 400 ms, section reveals 400 to 800 ms, hero sequences 800 to 1,500 ms. No scroll hijacking, no layout shift, animations are cleaned up when a page is left, and 3D (Three.js) is used only if it clearly improves a page.
 Rules: text is readable even if no animation loads; animation starts only after the page has appeared; "Pause effects" turns everything off; effects stop when the tab is hidden; reduced-motion visitors get a still page; heavy effects (cursor light, pinned sequences, parallax) are off on phones, slow connections and data-saver mode. One easing: `cubic-bezier(0.16, 1, 0.3, 1)`. Target 60 fps on a mid-range Android phone.
 Studio stays calm: colour changes on hover, a gold line on the selected item, a frosted login card, draggable order cards, no moving backgrounds.
+Studio design puts speed of work before decoration: collapsible sidebar, breadcrumbs, command palette (Ctrl K), page actions in one place, data tables with sorting, filters, column choice, bulk actions and pagination, date-range controls, loading skeletons, useful empty states, clear error recovery, full keyboard use. No large number cards or charts unless they show something staff act on.
 
 ## 11. Studio and security
 
@@ -235,16 +250,16 @@ Lighthouse 90+ on mobile for Performance, SEO and Accessibility (measured in pha
 
 ## 14. Phases
 
-At the end of each phase: a short summary, how to test it, and a request for permission to deploy.
+At the start of each page's design: reference research, recorded in the matrix. At the end of each phase: visual QA at the six widths, a short summary, how to test it, and a request for permission to deploy.
 
 | Phase | Result | Status |
 |---|---|---|
 | 1. Foundation and design system | Tokens, fonts, icons, UI parts, full schema and migrations, language routes, style-guide page | In progress: tokens, fonts, icons and home page done |
-| 2. Public pages | Home, shop with search and quick view, product, creations, journal, testimonials, FAQ, information and policy pages, saved pieces | Not started |
+| 2. Public pages | Reference research, then home (redesigned), shop with search and quick view, product, creations, journal, testimonials, FAQ, information and policy pages, saved pieces | Not started |
 | 3. Order flow and reviews | Order and custom forms, photo upload and storage, receipt, WhatsApp, review form, rate limits | Message builder done |
 | 4. Studio | Login and roles, orders, products, import, content screens, media, staff, settings, history, activity log | Locked shell only |
 | 5. Languages and SEO | Hindi and Gujarati, sitemap, structured data, hreflang, redirects | Not started |
-| 6. Polish and performance | Full motion set, pause control, Lighthouse and accessibility pass | First CSS animations done |
+| 6. Polish and performance | Full motion set, pause control, Lighthouse and accessibility pass, final visual QA and scorecard | First CSS animations done |
 
 ## 15. Needed from the owner
 
