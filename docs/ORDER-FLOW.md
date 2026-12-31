@@ -11,7 +11,7 @@ What happens when a customer orders, and where the code for each step lives.
 | 5 | The order, its photos and its first history line are saved together, with a random order ID and the product's name and price at that moment | `src/features/orders/save.ts` | Done, tested |
 | 6 | The customer lands on the receipt page | `src/app/[locale]/(site)/order/[orderId]/` | Done |
 | 7 | A button opens WhatsApp with the full order typed in, addressed to the shop's number; another copies the same text | `src/features/orders/whatsapp.ts` | Done, tested |
-| 8 | The order appears in Studio with its photos, a status, notes and a history. The owner sees every order; staff see the ones assigned to them | `src/app/studio/(panel)/orders/`, `src/features/orders/studio.ts`; photos are served only to logged-in staff by `src/app/studio/files/` | Done, tested on the local database; not deployed |
+| 8 | The order appears in Studio with its photos, a status, notes and a history. The owner sees every order; staff see the ones assigned to them | `src/app/studio/(panel)/orders/`, `src/features/orders/studio.ts`; photos are served only to logged-in staff by `src/app/studio/files/` | Done, tested on the local database; deployed to the private site |
 
 The rules for each field are in section 6 of `docs/PLAN.md` and live in one place in the code: `orderLimits` and `checkOrder` in `src/features/orders/schema.ts`.
 
