@@ -220,4 +220,10 @@
   .wrap-text {
     max-width: calc(var(--container-text) + 2 * var(--gutter));
   }
+  /* A row that scrolls sideways across the whole screen, yet starts in line with the page content. */
+  .bleed-row {
+    --bleed: max(var(--gutter), calc((100% - var(--container-content)) / 2 + var(--gutter)));
+    padding-inline: var(--bleed);
+    scroll-padding-inline: var(--bleed);
+  }
 }

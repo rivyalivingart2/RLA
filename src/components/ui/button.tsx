@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
  */
 export const buttonVariants = cva(
   [
-    "type-nav inline-flex items-center justify-center gap-3 rounded-(--radius-button) border border-transparent text-center",
+    "type-nav inline-flex items-center justify-center gap-3 rounded-(--radius-button) border text-center",
     "transition-[background-color,border-color,color,scale] duration-(--duration-hover) ease-(--ease-luxury)",
     "active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50",
     "[&_svg]:size-4 [&_svg]:shrink-0",
@@ -20,11 +20,11 @@ export const buttonVariants = cva(
     variants: {
       variant: {
         /** The one main action of a page or form. Gold, with dark green text. */
-        primary: "bg-button text-button-text hover:bg-button-hover",
+        primary: "border-transparent bg-button text-button-text hover:bg-button-hover",
         /** A second action beside a primary one. */
         outline: "border-gold text-foreground hover:bg-gold hover:text-button-text",
         /** A quiet action inside a card, toolbar or Studio table. */
-        ghost: "text-foreground hover:bg-surface-raised",
+        ghost: "border-transparent text-foreground hover:bg-surface-raised",
         /** Removes or cancels something. */
         danger: "border-error text-error hover:bg-error hover:text-button-text",
       },

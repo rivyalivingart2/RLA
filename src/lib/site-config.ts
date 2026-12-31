@@ -13,6 +13,7 @@ export const siteConfig = {
 /** Links shown in the public site's header and footer. `key` names the label in the dictionaries. */
 export const siteNav = [
   { path: "/shop", key: "shop" },
+  { path: "/saved", key: "saved" },
   { path: "/contact", key: "contact" },
 ] as const;
 

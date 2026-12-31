@@ -12,13 +12,21 @@
     "menu": "Menu",
     "closeMenu": "Close menu",
     "skipToContent": "Skip to content",
-    "language": "Language"
+    "language": "Language",
+    "saved": "Saved"
   },
   "common": {
     "visualization": "Design visualization",
     "priceOnRequest": "Price on request",
     "askOnWhatsApp": "Ask on WhatsApp",
-    "categories": "Categories"
+    "categories": "Categories",
+    "save": "Save {name}",
+    "unsave": "Remove {name} from saved",
+    "quickView": "Quick view",
+    "seeDetails": "See full details",
+    "close": "Close",
+    "previous": "Previous picture",
+    "next": "Next picture"
   },
   "notFound": {
     "title": "Page not found",
@@ -32,21 +40,27 @@
     "heroBody": "Flowers, keepsakes, tables and wall art in resin, each made to order. Choose a design, tell us your story, colours and timing, and we take it from there.",
     "heroShop": "See the shop",
     "heroTalk": "Talk to us",
-    "collectionLabel": "The collection",
-    "collectionLead": "Personal stories.",
-    "collectionAccent": "Artful forms.",
-    "collectionAll": "All {count} designs",
-    "stepsLabel": "Made to order",
+    "collectionsTitle": "Three collections",
+    "collections": {
+      "furniture-and-spatial-art": "Tables, consoles, seating and wall pieces, sized and coloured for the room they will live in.",
+      "memory-art": "Wedding flowers, a baby's first things, an invitation: kept in resin so they can be held again.",
+      "personal-art-and-gifts": "Jewellery, desk and home objects and festive gifts, small enough to wrap."
+    },
+    "designs": "{count} designs",
+    "seeCollection": "See the collection",
+    "eachLead": "Personal stories.",
+    "eachAccent": "Artful forms.",
+    "eachBody": "One piece from each of our {count} categories.",
+    "eachAll": "All {count} designs",
     "stepsLead": "How ordering",
     "stepsAccent": "works",
-    "step": "Step {number}",
+    "stepsBody": "Every piece is made to order, so ordering is a short conversation, not a checkout.",
     "step1Title": "Choose a piece",
     "step1Text": "Pick a design from the collection as your starting point.",
     "step2Title": "Tell us your details",
     "step2Text": "Size, colours, where it will live, and when you need it. Add photos if they help.",
     "step3Title": "Confirm on WhatsApp",
-    "step3Text": "Your request is saved with us and sent to our WhatsApp, where we reply with the price and next steps.",
-    "customLabel": "Custom orders",
+    "step3Text": "We reply on WhatsApp with the price and timing. Nothing is made until you have agreed the design, size, colours and price.",
     "customLead": "Your flowers, your story.",
     "customAccent": "Kept in resin.",
     "customBody": "Tell us what you would like to preserve or create. We suggest the right piece and confirm the price with you on WhatsApp.",
@@ -55,7 +69,35 @@
   "shop": {
     "title": "Shop",
     "description": "Every Rivya Living Art design, by category: tables, wall art, keepsakes and more.",
-    "intro": "Each design is a starting point. Sizes, colours and details are agreed with you before anything is made."
+    "intro": "Each design is a starting point. Sizes, colours and details are agreed with you before anything is made.",
+    "search": "Search the shop",
+    "searchPlaceholder": "Name, material or reference",
+    "filters": "Filters",
+    "collection": "Collection",
+    "category": "Category",
+    "size": "Size",
+    "sizes": {
+      "small": "Small, under 30 cm",
+      "medium": "Medium, 30 to 100 cm",
+      "large": "Large, over 100 cm"
+    },
+    "sort": "Sort by",
+    "sorts": {
+      "recommended": "Our order",
+      "name": "Name, A to Z",
+      "name-desc": "Name, Z to A",
+      "price": "Price, low to high",
+      "price-desc": "Price, high to low"
+    },
+    "results": "{count} designs",
+    "resultsOne": "1 design",
+    "showResults": "Show {count}",
+    "clear": "Clear all",
+    "remove": "Remove filter: {name}",
+    "none": "No design matches.",
+    "noneHelp": "Try fewer words, or clear the filters.",
+    "allDesigns": "All designs",
+    "collections": "Collections"
   },
   "product": {
     "breadcrumb": "Breadcrumb",
@@ -67,12 +109,25 @@
     "priceFrom": "From {price}. Made to order.",
     "priceOnRequestNote": "Made to order. The price is confirmed with you once the size and details are agreed.",
     "whatsAppMessage": "Hello Rivya Living Art, I would like to ask about {name} ({reference}).",
-    "contactInstead": "Ask about this piece"
+    "contactInstead": "Ask about this piece",
+    "zoom": "See this picture larger",
+    "pictureOf": "Picture {number} of {total}",
+    "asked": "What we settle with you",
+    "askedIntro": "When you ask about this piece, these are the details we agree before anything is made.",
+    "similar": "More in {category}",
+    "delivery": "Usually ready to send in {days} days."
   },
   "contact": {
     "title": "Contact",
     "intro": "The fastest way to reach us is WhatsApp.",
     "chat": "Chat on WhatsApp",
     "whatsAppMessage": "Hello Rivya Living Art, I would like to know more."
+  },
+  "saved": {
+    "title": "Saved pieces",
+    "intro": "Kept in this browser only. Nothing is sent to us.",
+    "empty": "Nothing saved yet.",
+    "emptyHelp": "Press the heart on any piece to keep it here.",
+    "browse": "See the shop"
   }
 }

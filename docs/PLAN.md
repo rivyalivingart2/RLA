@@ -16,11 +16,13 @@ Where this plan differs from the original brief (`RLA build brief`), this plan w
 | Visual checks | `docs/VISUAL_QA.md` (procedure, scorecard, log) |
 | Other docs | `docs/HOSTING.md`, `docs/ORDER-FLOW.md`, `docs/TOOLS.md`, `README.md`, `SKILLS.md` |
 
-Built so far (phase 1, complete): project structure; the full token system (colour, status colours, type hierarchy, shape, space, elevation, layers, breakpoints, container widths) and four fonts; the shared interface parts in `src/components/ui`; the custom icons; the full database schema with migrations that keep the 120 products; addresses in three languages (`/en`, `/hi`, `/gu`) with a remembered language switcher and a phone menu; the home page, shop list, 120 product pages and contact page (older styling, redesigned in phase 2); a private style-guide page at `/en/style-guide`; a locked Studio shell; the WhatsApp message builder; database setup that runs with every build; 23 passing tests.
+Built so far (phase 1 complete, phase 2 begun; see section 14): project structure; the full token system (colour, status colours, type hierarchy, shape, space, elevation, layers, breakpoints, container widths) and four fonts; the shared interface parts in `src/components/ui`; the custom icons; the full database schema with migrations that keep the 120 products; addresses in three languages (`/en`, `/hi`, `/gu`) with a remembered language switcher and a phone menu; the home page, shop list, 120 product pages and contact page (older styling, since redesigned, see below); a private style-guide page at `/en/style-guide`; a locked Studio shell; the WhatsApp message builder; database setup that runs with every build.
 
-Nothing of phase 1 has been deployed. `main` and the live database are unchanged.
+Phase 2 so far: the home page redesigned (full-screen hero, the three collections, one piece from each category, how ordering works, custom order call); the shop with search, filters (collection, category, size), sorting, quick view and a page for each collection; the product page with picture zoom, "What we settle with you", similar pieces and a save button; saved pieces at `/saved`, kept in the visitor's browser; the round Ask on WhatsApp button on every page. 29 passing tests.
 
-First steps in a new chat: attach the repo, check out `phase-1-foundation`, read `AGENTS.md` and this plan, run `npm install`, `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`, then start phase 2.
+Nothing has been deployed. `main` and the live database are unchanged.
+
+First steps in a new chat: attach the repo, check out `phase-1-foundation`, read `AGENTS.md` and this plan, run `npm install`, `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`, then continue phase 2.
 
 ## 1. Standing rules from the owner
 
@@ -135,7 +137,7 @@ Public, each under `/en`, `/hi`, `/gu` (`/` goes to the saved language):
 
 Every page also has a floating Ask on WhatsApp button, a language switcher that remembers the choice, and a "Pause effects" control in the footer.
 
-Built today: `/`, `/shop`, `/shop/[product]`, `/contact`, plus `/style-guide` (private; it returns "Page not found" once `SITE_INDEXABLE=true`). The language switcher is in the header, the phone menu and the footer. A page that is not built yet does not exist and is not linked; there are no stand-in pages on the public site. Until the order form is built, a product's button opens a WhatsApp chat about that piece.
+Built today: `/`, `/shop`, `/shop/collection/[slug]`, `/shop/[product]`, `/saved`, `/contact`, plus `/style-guide` (private; it returns "Page not found" once `SITE_INDEXABLE=true`). The language switcher is in the header, the phone menu and the footer. A page that is not built yet does not exist and is not linked; there are no stand-in pages on the public site. Until the order form is built, a product's button opens a WhatsApp chat about that piece.
 
 Studio (English, private): login; dashboard (needs attention, new orders, due soon, follow-ups due, recent activity); orders (list and board, notes, assignment, printable order card, CSV export); products (edit, variants, images with drag-to-reorder, order-form questions, translations, draft / preview / publish); Excel import with preview and error report; collections and categories; reviews; creations; journal; testimonials; FAQs; Instagram; pages and home sections (Tiptap); media library; language review; redirects; SEO check; activity log; staff; settings. Ctrl K finds any Studio screen.
 
@@ -215,7 +217,7 @@ Design process (from the owner's CRAFT reference system; details in `docs/DESIGN
 5. **Full type hierarchy.** Hero, page and section headings, subheading, body, navigation, labels, buttons, captions, and for Studio: metrics and data tables.
 6. **Visual QA before "done".** Screenshots at 360, 390, 768, 1024, 1440 and 1920 px, the checklist and the 90-of-100 scorecard in `docs/VISUAL_QA.md`.
 
-The home page built so far still has three of the patterns in point 2 (equal step cards, category pills, repeated glows). It is redesigned in phase 2 after the reference research.
+The home page was redesigned on 31 December 2026 after the reference research: the three patterns of point 2 it had (equal step cards, category pills, repeated glows) are gone. Home sections that need content which does not exist yet (new creations, testimonials, Instagram, journal, the making film) are left out until that content exists.
 
 Layout and accessibility: mobile first; form fields use 16 px text so iPhones do not zoom; visible keyboard focus and a skip-to-content link; WCAG 2.1 AA contrast; every button's text is checked against its background.
 
@@ -271,17 +273,18 @@ At the start of each page's design: reference research, recorded in the matrix. 
 | Phase | Result | Status |
 |---|---|---|
 | 1. Foundation and design system | Tokens, fonts, icons, UI parts, full schema and migrations, language routes, style-guide page | Done on `phase-1-foundation`; not deployed |
-| 2. Public pages | Reference research, then home (redesigned), shop with search and quick view, product, creations, journal, testimonials, FAQ, information and policy pages, saved pieces | Not started |
+| 2. Public pages | Reference research, then home (redesigned), shop with search and quick view, product, creations, journal, testimonials, FAQ, information and policy pages, saved pieces | Home, shop, collections, product and saved pieces done. Still to build: creations, journal, testimonials, FAQ, information and policy pages (they wait for the owner's answers in section 15) |
 | 3. Order flow and reviews | Order and custom forms, photo upload and storage, receipt, WhatsApp, review form, rate limits | Message builder done |
 | 4. Studio | Login and roles, orders, products, import, content screens, media, staff, settings, history, activity log | Locked shell only |
 | 5. Languages and SEO | Hindi and Gujarati, sitemap, structured data, hreflang, redirects | Language addresses and switcher done; menus translated, page text still English |
-| 6. Polish and performance | Full motion set, pause control, Lighthouse and accessibility pass, final visual QA and scorecard | First CSS animations done |
+| 6. Polish and performance | Full motion set, pause control, Lighthouse and accessibility pass, final visual QA and scorecard | First CSS animations done, and the hero heading rises line by line |
 
 ## 15. Needed from the owner
 
 - An official light version of the logo, if one exists.
 - The hero film and other videos (they are still only on Google Drive; a zip upload is quickest).
 - Real photos of finished pieces for Creations; Instagram post links; real testimonials with permission.
-- Whether to bring the old site's journal articles, FAQs and information pages in once as drafts for review.
+- Whether to bring the old site's journal articles, FAQs and information pages in once as drafts for review. The rest of phase 2 (About, Process, Materials and care, FAQ, journal) cannot be written without either that or new text from the owner.
+- Whether the policy pages may be drafted from the terms in section 7 for the owner to review.
 - Review of the Hindi and Gujarati text. The first of it is written, in the menus only (`src/i18n/dictionaries/hi.json` and `gu.json`: Shop, Contact, Menu, Language, "Design visualization", "Price on request", "Ask on WhatsApp", "Page not found").
 - Email, phone and map link for the contact page.

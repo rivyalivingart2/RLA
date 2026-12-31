@@ -34,8 +34,10 @@ npm run dev                  # http://localhost:3000
 │   │   │   ├── layout.tsx          Outer frame of every public page
 │   │   │   └── (site)/             Header, footer and the pages
 │   │   │       ├── page.tsx        /en                  Home
-│   │   │       ├── shop/           /en/shop             Product list
+│   │   │       ├── shop/           /en/shop             Product list with search and filters
+│   │   │       │   ├── collection/ /en/shop/collection/<name>  One of the three collections
 │   │   │       │   └── [product]/  /en/shop/<name>      One product
+│   │   │       ├── saved/          /en/saved            Pieces saved in this browser
 │   │   │       ├── contact/        /en/contact
 │   │   │       ├── style-guide/    /en/style-guide      The design system, shown working (private)
 │   │   │       ├── [...rest]/      Any other address: "Page not found"
@@ -52,10 +54,11 @@ npm run dev                  # http://localhost:3000
 │   ├── components/
 │   │   ├── ui/                     Button, fields, dialog, accordion, messages (shared)
 │   │   ├── icons/                  The custom Rivya icons
-│   │   ├── site/                   Header, footer, language switcher, product card
+│   │   ├── site/                   Header, footer, language switcher, product card, shop list, gallery
 │   │   └── studio/                 Sidebar and other Studio parts
 │   ├── features/                   Business logic, one folder per topic
-│   │   ├── products/               Reading the catalogue from the database
+│   │   ├── products/               Reading the catalogue; search, filters and sorting
+│   │   ├── saved/                  Saved pieces, kept in the visitor's browser
 │   │   ├── orders/                 Order rules, statuses, WhatsApp message
 │   │   └── settings/               Contact details
 │   ├── db/                         schema.ts (all tables), migrate.ts, seed.ts, client.ts

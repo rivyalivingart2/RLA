@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
-import { ProductCard } from "@/components/site/product-card";
-import { getProducts } from "@/features/products/queries";
-import { groupByCategory } from "@/features/products/types";
+import Link from "next/link";
+import { Suspense } from "react";
+import { ShopBrowser } from "@/components/site/shop-browser";
+import { getShopData } from "@/features/products/shop-data";
 import { getText } from "@/i18n/server";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -11,34 +12,32 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function ShopPage() {
   const { locale, t, href } = await getText();
-  const groups = groupByCategory(await getProducts(locale));
+  const { products, prices, labels } = await getShopData(locale, t);
+  const collections = [...new Map(products.map((product) => [product.collection.slug, product.collection])).values()];
 
   return (
-    <div className="wrap py-14">
-      <h1>{t.shop.title}</h1>
-      <p className="mt-4 max-w-2xl text-muted">{t.shop.intro}</p>
-      <nav aria-label={t.common.categories} className="mt-8 flex flex-wrap gap-x-6 border-y border-line py-1 text-sm">
-        {groups.map((group) => (
-          <a key={group.category.slug} href={`#${group.category.slug}`} className="flex min-h-12 items-center gap-1.5 text-muted hover:text-accent-strong">
-            {group.category.name} <span className="text-xs font-medium text-accent">{group.products.length}</span>
-          </a>
-        ))}
-      </nav>
-      {groups.map((group, groupIndex) => (
-        <section key={group.category.slug} id={group.category.slug} className="scroll-mt-24 pt-14">
-          <h2>{group.category.name}</h2>
-          <div className="mt-8 grid gap-x-6 gap-y-12 sm:grid-cols-2 lg:grid-cols-3">
-            {group.products.map((product, index) => (
-              <ProductCard
-                key={product.id}
-                product={product}
-                href={href(`/shop/${product.slug}`)}
-                priority={groupIndex === 0 && index < 3}
-              />
-            ))}
+    <div className="section">
+      <div className="wrap">
+        <header className="grid items-end gap-x-12 gap-y-4 lg:grid-cols-[1fr_1fr]">
+          <div>
+            <h1>{t.shop.title}</h1>
+            <p className="type-lead mt-3 max-w-(--container-text) text-muted">{t.shop.intro}</p>
           </div>
-        </section>
-      ))}
+          <nav aria-label={t.shop.collections} className="type-nav flex flex-wrap gap-x-8 lg:justify-end">
+            {collections.map((collection) => (
+              <Link key={collection.slug} href={href(`/shop/collection/${collection.slug}`)} className="flex min-h-12 items-center text-foreground transition-colors duration-(--duration-micro) hover:text-accent-strong">
+                <span className="link-underline pb-1">{collection.name}</span>
+              </Link>
+            ))}
+          </nav>
+        </header>
+        <div className="mt-8">
+          {/* The list reads its filters from the address, which is only known in the browser. */}
+          <Suspense fallback={null}>
+            <ShopBrowser products={products} prices={prices} labels={labels} shopHref={href("/shop")} />
+          </Suspense>
+        </div>
+      </div>
     </div>
   );
 }

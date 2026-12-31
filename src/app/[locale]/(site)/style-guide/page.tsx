@@ -18,6 +18,7 @@ import { Input, Select, Textarea } from "@/components/ui/input";
 import { Notice, Skeleton, StatusLabel } from "@/components/ui/notice";
 import { orderStatusDisplay } from "@/features/orders/status";
 import { getProducts } from "@/features/products/queries";
+import { toSummary } from "@/features/products/summary";
 import { groupByCategory } from "@/features/products/types";
 import { getText } from "@/i18n/server";
 import { contrastRatio, passesAA } from "@/lib/contrast";
@@ -257,7 +258,7 @@ export default async function StyleGuidePage() {
               </TypeRow>
               <TypeRow spec={typeRoles[2]}>
                 <p className="type-h2">
-                  {t.home.collectionLead} <span className="accent-words">{t.home.collectionAccent}</span>
+                  {t.home.eachLead} <span className="accent-words">{t.home.eachAccent}</span>
                 </p>
               </TypeRow>
               <TypeRow spec={typeRoles[3]}>
@@ -608,14 +609,14 @@ export default async function StyleGuidePage() {
               <Part title="A product card" note="Hover: the card lifts, the picture grows by 5% and a pass of light crosses it.">
                 {sample ? (
                   <div className="max-w-64">
-                    <ProductCard product={sample} href={href(`/shop/${sample.slug}`)} />
+                    <ProductCard product={toSummary(sample)} href={href(`/shop/${sample.slug}`)} price={t.common.priceOnRequest} />
                   </div>
                 ) : null}
               </Part>
               <div className="flex flex-col gap-10">
                 <Part title="The golden shimmer" note="A slow metallic pass, 7 seconds, on the golden words only.">
                   <p className="type-h2">
-                    <span className="accent-words">{t.home.collectionAccent}</span>
+                    <span className="accent-words">{t.home.eachAccent}</span>
                   </p>
                 </Part>
                 <Part title="A link" note="A gold line grows from the left in 200 ms.">

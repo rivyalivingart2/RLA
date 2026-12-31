@@ -1,5 +1,6 @@
 import { SiteFooter } from "@/components/site/site-footer";
 import { SiteHeader } from "@/components/site/site-header";
+import { WhatsAppButton } from "@/components/site/whatsapp-button";
 import { getText } from "@/i18n/server";
 
 /** Public website frame: header, page, footer, on one continuous dark canvas. */
@@ -18,6 +19,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
         {children}
       </main>
       <SiteFooter />
+      <WhatsAppButton />
     </div>
   );
 }

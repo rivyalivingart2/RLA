@@ -1,25 +1,52 @@
 import Image from "next/image";
 import Link from "next/link";
-import type { Product } from "@/features/products/types";
+import type { ReactNode } from "react";
+import type { ProductSummary } from "@/features/products/summary";
+import { cn } from "@/lib/utils";
 
-export function ProductCard({ product, href, priority = false }: { product: Product; href: string; priority?: boolean }) {
-  const image = product.images[0];
+type ProductCardProps = {
+  product: ProductSummary;
+  href: string;
+  /** "Price on request", or the price. */
+  price: string;
+  priority?: boolean;
+  /** How wide the card is shown, for choosing the picture size. */
+  sizes?: string;
+  /** Buttons laid over the picture's corner: save, quick view. */
+  children?: ReactNode;
+  className?: string;
+};
+
+/** A piece in a list: its picture, name, what it is, and its price. The whole card is one link. */
+export function ProductCard({
+  product,
+  href,
+  price,
+  priority = false,
+  sizes = "(min-width: 1024px) 30vw, 46vw",
+  children,
+  className,
+}: ProductCardProps) {
   return (
-    <Link href={href} className="tilt-card reveal group block">
-      <div className="shine relative aspect-[4/5] overflow-hidden rounded-(--radius-image) border border-line bg-surface transition-colors duration-(--duration-hover) group-hover:border-gold">
-        {image ? (
-          <Image
-            src={image.src}
-            alt={image.alt}
-            fill
-            sizes="(min-width: 1024px) 30vw, (min-width: 640px) 45vw, 92vw"
-            priority={priority}
-            className="object-cover transition-transform duration-700 group-hover:scale-[1.05] motion-reduce:transition-none"
-          />
-        ) : null}
-      </div>
-      <h3 className="mt-4 group-hover:text-accent">{product.name}</h3>
-      <p className="mt-1 text-sm text-muted">{product.subtitle}</p>
-    </Link>
+    <article className={cn("group relative", className)}>
+      <Link href={href} className="tilt-card block">
+        <div className="shine relative aspect-[4/5] overflow-hidden rounded-(--radius-image) border border-line bg-surface transition-colors duration-(--duration-hover) group-hover:border-gold">
+          {product.image ? (
+            <Image
+              src={product.image.src}
+              alt={product.image.alt}
+              fill
+              sizes={sizes}
+              priority={priority}
+              className="object-cover transition-transform duration-700 ease-(--ease-luxury) group-hover:scale-[1.05] motion-reduce:transition-none"
+            />
+          ) : null}
+        </div>
+        <h3 className="mt-3 transition-colors duration-(--duration-micro) group-hover:text-accent-strong">{product.name}</h3>
+        <p className="type-caption mt-1">{product.subtitle}</p>
+        <p className="mt-1 text-(length:--text-small) text-accent">{price}</p>
+      </Link>
+      {children ? <div className="absolute right-2 top-2 flex flex-col gap-2">{children}</div> : null}
+    </article>
   );
 }

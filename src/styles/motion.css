@@ -162,3 +162,45 @@
     transform: none;
   }
 }
+
+/* The hero heading: each line rises from behind a mask, one after the other. */
+.rise-mask {
+  display: block;
+  overflow: hidden;
+  padding-bottom: 0.12em; /* room for letters that hang below the line */
+  margin-bottom: -0.12em;
+}
+.rise {
+  display: block;
+  animation: rise var(--duration-hero) var(--ease-luxury) both;
+  animation-delay: calc(var(--rise-order, 0) * 140ms + 100ms);
+}
+@keyframes rise {
+  from {
+    transform: translateY(105%);
+  }
+  to {
+    transform: none;
+  }
+}
+/* What follows the heading fades in after it. */
+.follow {
+  animation: follow var(--duration-reveal) var(--ease-luxury) both;
+  animation-delay: calc(var(--rise-order, 0) * 140ms + 500ms);
+}
+@keyframes follow {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rise,
+  .follow {
+    animation: none !important;
+  }
+}
