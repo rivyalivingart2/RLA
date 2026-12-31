@@ -23,7 +23,9 @@ TypeScript 7.1.2 is the newest release, but Next.js's lint tooling supports Type
 
 ## Added when the feature is built
 
-Each is installed at its newest version at that time: GSAP with ScrollTrigger for animation, Tiptap for the Studio text editor, Sharp for image processing, Playwright for browser tests, an Excel reader for imports.
+Each is installed at its newest version at that time: GSAP with ScrollTrigger for animation, Tiptap for the Studio text editor, Playwright for browser tests, an Excel reader for imports.
+
+Sharp (0.35.6) was added in phase 3. It checks, shrinks and re-saves customers' reference photos on the server.
 
 ## Services (all on free plans)
 

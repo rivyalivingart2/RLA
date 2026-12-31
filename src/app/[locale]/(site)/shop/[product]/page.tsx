@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ProductCard } from "@/components/site/product-card";
 import { ProductGallery } from "@/components/site/product-gallery";
+import { ProductReviews } from "@/components/site/product-reviews";
 import { SaveButton } from "@/components/site/save-button";
 import { buttonVariants } from "@/components/ui/button";
 import { priceText } from "@/features/products/price";
@@ -94,18 +95,17 @@ export default async function ProductPage({ params }: Props) {
             <p className="mt-5 text-muted">{product.story}</p>
 
             <div className="mt-6 flex items-center gap-3">
-              {/* The order form arrives in phase 3. Until then a question on WhatsApp is the way to order. */}
-              {whatsapp ? (
-                <a href={whatsapp} target="_blank" rel="noopener noreferrer" className={buttonVariants({ wide: true })}>
-                  <MessageCircle aria-hidden="true" /> {t.common.askOnWhatsApp}
-                </a>
-              ) : (
-                <Link href={href("/contact")} className={buttonVariants({ wide: true })}>
-                  {t.product.contactInstead}
-                </Link>
-              )}
+              <Link href={href(`/shop/${product.slug}/order`)} className={buttonVariants({ wide: true })}>
+                {t.order.action}
+              </Link>
               <SaveButton productId={product.id} labels={saveLabels} className="shrink-0 border border-line-strong bg-transparent" />
             </div>
+            {whatsapp ? (
+              <a href={whatsapp} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex min-h-11 items-center gap-2 text-(length:--text-small) text-muted transition-colors duration-(--duration-micro) hover:text-accent-strong">
+                <MessageCircle className="size-4" aria-hidden="true" />
+                <span className="link-underline pb-0.5">{t.order.askInstead}</span>
+              </a>
+            ) : null}
             <p className="type-caption mt-3">
               {product.deliveryDays ? `${format(t.product.delivery, { days: product.deliveryDays })} ` : null}
               {t.product.priceOnRequestNote}
@@ -142,6 +142,8 @@ export default async function ProductPage({ params }: Props) {
             </ul>
           </section>
         ) : null}
+
+        <ProductReviews productId={product.id} productSlug={product.slug} />
 
         {similar.length > 0 ? (
           <section aria-labelledby="similar" className="mt-(--section-space)">

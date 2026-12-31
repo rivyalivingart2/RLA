@@ -4,20 +4,30 @@ What happens when a customer orders, and where the code for each step lives.
 
 | Step | What happens | Code | Status |
 |---|---|---|---|
-| 1 | Customer opens a product and presses Order | `src/app/[locale]/(site)/shop/[product]/` | Page built; until the form exists its button opens a WhatsApp chat about the piece |
-| 2 | Customer fills the form: customization, reference photos, date needed, name, phone, address | `src/app/[locale]/(site)/shop/[product]/order/` | To build (phase 3) |
-| 3 | The server checks every field | `src/features/orders/schema.ts` | Draft, done |
-| 4 | Reference photos are saved to private storage | `src/features/media/` | To build |
-| 5 | The order is saved to the database with a short order code and the product name and price at that moment | `src/features/orders/` | To build |
-| 6 | The customer lands on the receipt page | `src/app/[locale]/(site)/order/[orderId]/` | To build (phase 3) |
-| 7 | A button opens WhatsApp with the full order typed in, addressed to the shop's number | `src/features/orders/whatsapp.ts` | Done, tested |
-| 8 | The order appears in Studio with its photos and a status | `src/app/studio/(panel)/orders/` | Placeholder |
+| 1 | Customer opens a product and presses "Order this piece" (or "Start a custom order" on the home page) | `src/app/[locale]/(site)/shop/[product]/` | Done |
+| 2 | Customer fills the form in three steps: the piece (the product's own questions, notes, up to 3 photos), delivery (date needed, address), their details (name, phone, email, consent) | `src/components/site/order-form.tsx`, pages `shop/[product]/order/` and `custom-order/` | Done |
+| 3 | The server checks every field again, whatever the browser sent | `src/features/orders/schema.ts`, `src/features/orders/actions.ts` | Done, tested |
+| 4 | Each photo is checked by its contents, shrunk to 1,800 px at most, re-saved as WebP and stored privately | `src/features/media/images.ts`, `src/lib/storage/` | Done, tested |
+| 5 | The order, its photos and its first history line are saved together, with a random order ID and the product's name and price at that moment | `src/features/orders/save.ts` | Done, tested |
+| 6 | The customer lands on the receipt page | `src/app/[locale]/(site)/order/[orderId]/` | Done |
+| 7 | A button opens WhatsApp with the full order typed in, addressed to the shop's number; another copies the same text | `src/features/orders/whatsapp.ts` | Done, tested |
+| 8 | The order appears in Studio with its photos and a status | `src/app/studio/(panel)/orders/` | To build (phase 4) |
 
-The tables for all of this exist (`orders`, `order_photos`, `order_notes`, `order_events`, `stored_files`, `rate_limits` in `src/db/schema.ts`). The exact rules for each field are in section 6 of `docs/PLAN.md`; `src/features/orders/schema.ts` is an early draft and is rewritten to those rules in phase 3.
+The rules for each field are in section 6 of `docs/PLAN.md` and live in one place in the code: `orderLimits` and `checkOrder` in `src/features/orders/schema.ts`.
+
+## Details worth knowing
+
+- **Questions.** A product's own questions come from `product_fields`. Two of them, "Delivery city" and "Preferred timing", are not shown, because the delivery step already asks for the full address and the date needed. A custom order uses a fixed set of questions (`src/features/orders/custom.ts`).
+- **Answers** are saved in English, in the order they were asked, so Studio and the WhatsApp message read the same in every language.
+- **Photos.** The browser makes each photo smaller before sending, because hosts refuse requests much above 4 MB. The server never trusts that: it checks and shrinks every photo itself. All private files together are capped at 300 MB.
+- **Attempts.** At most 6 orders an hour from one visitor. The visitor is counted by a hash of their network address mixed with a secret, never by the address itself.
+- **Order ID.** `RLA-` and ten random characters, for example `RLA-7KQ4M-X2PDB`.
+- **Receipt.** Its address holds the order ID. For 24 hours it shows what the customer sent; after that only the piece and the status. It is never listed by search engines and never cached.
+- **A long order.** Some phones cut a very long chat link. Above 1,500 characters the link carries a short message (order ID, piece, name, phone); the full text is in Studio and on the Copy button.
 
 ## What the WhatsApp message contains
 
-Order code, product, price, customization, date needed, customer name, phone, address, number of photos, and a link to the order in Studio.
+Order ID, product, price or "To be confirmed", quantity, each question and answer, notes, date needed, customer name, phone, address, number of photos, and a link to the order in Studio.
 
 ## Limits of the free WhatsApp method
 
@@ -28,7 +38,15 @@ The site uses a normal `wa.me` chat link, which costs nothing.
 
 So Studio is the complete record, and WhatsApp is the alert. Sending the message with no action from the customer needs the WhatsApp Business API, which is a separate setup from Meta.
 
+## Reviews
+
+A visitor writes a review from a product page (`src/components/site/review-form.tsx`, `src/features/reviews/`). It is saved as "pending" with an optional photo in private storage, and nothing shows until staff approve it in Studio (phase 4). A product with no approved review shows no heading, stars or count, only the "Write a review" button. At most 6 reviews an hour from one visitor.
+
+## Trying it without the live database
+
+`npm run db:local` starts a throwaway database on this computer that answers the way Neon does (`scripts/local-db.ts`). Run the site with `DATABASE_URL=postgres://local:local@localhost:4444/rla` and every order, photo and review goes there and is gone when it stops. The unit tests use the same stand-in, through Neon's own driver.
+
 ## Privacy
 
 - Reference photos go to private storage, never to `public/`. They are shown only inside Studio, after login.
-- The confirmation page address contains the order code, so order codes must be random and hard to guess.
+- The receipt's address contains the order ID, so order IDs are random and cannot be guessed, and the receipt hides personal details after 24 hours.

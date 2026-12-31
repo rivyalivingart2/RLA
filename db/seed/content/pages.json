@@ -114,7 +114,7 @@
    {
     "heading": "Reference images and temporary files",
     "paragraphs": [
-     "Customer reference images are deleted 90 days after order closure unless needed for an active complaint, agreed warranty work or another documented retention requirement. Temporary, unsubmitted uploads are removed after 24 hours through cleanup that excludes active uploads and references linked to saved orders."
+     "Customer reference images are deleted 90 days after order closure unless needed for an active complaint, agreed warranty work or another documented retention requirement. Photos are sent only together with an order, so nothing is kept from a form that was not sent. Each photo is saved again in a smaller size, which also removes hidden details such as where it was taken."
     ]
    },
    {
@@ -133,7 +133,8 @@
     "heading": "Cookies and browser storage",
     "paragraphs": [
      "One cookie remembers the language you chose, for up to a year. It holds only the language.",
-     "Pieces you save with the heart are kept in your own browser as a list of product references. The list is not sent to us, and clearing your browser data removes it. No customer account is created, and contact details and reference images are not stored in your browser."
+     "Pieces you save with the heart are kept in your own browser as a list of product references. The list is not sent to us, and clearing your browser data removes it. No customer account is created, and contact details and reference images are not stored in your browser.",
+     "After you order, your receipt is at an address that contains your order ID, which cannot be guessed. For 24 hours it shows the details you sent, so you can copy them or open WhatsApp. After that it shows only the piece and the order’s status."
     ]
    },
    {

@@ -35,6 +35,11 @@ export async function getProductBySlug(slug: string, locale: Locale): Promise<Pr
   return product ? localizeProduct(product, locale) : undefined;
 }
 
+/** One published product with its text in every language, for saving an order against it. */
+export async function getCatalogueProduct(slug: string): Promise<CatalogueProduct | undefined> {
+  return (await getCatalogue()).find((item) => item.slug === slug);
+}
+
 /** The addresses of all products, for the sitemap and for building the pages ahead of time. */
 export async function getProductSlugs(): Promise<string[]> {
   return (await getCatalogue()).map((product) => product.slug);

@@ -41,6 +41,8 @@ export type FieldOption = { value: string; label: LocalizedText };
 
 /** Show a question only when another answer has this value. */
 export type FieldCondition = { field: string; value: string };
+/** One question of an order form with the customer's answer, both in English. */
+export type OrderAnswer = { question: string; answer: string };
 
 export const productStatuses = ["draft", "published", "hidden"] as const;
 export const contentStatuses = ["draft", "published", "hidden"] as const;
@@ -385,8 +387,8 @@ export const orders = pgTable(
     /** Whole rupees at the time of ordering. Empty means the price is still to be confirmed. */
     priceInr: integer("price_inr"),
     quantity: integer("quantity").notNull().default(1),
-    /** Answers to the product's own questions: { question label: answer }. */
-    answers: jsonb("answers").$type<Record<string, string>>().notNull().default({}),
+    /** Answers to the product's own questions, in the order they were asked. */
+    answers: jsonb("answers").$type<OrderAnswer[]>().notNull().default([]),
     /** The customer's own notes about what they want. */
     customization: text("customization").notNull().default(""),
     neededBy: date("needed_by"),

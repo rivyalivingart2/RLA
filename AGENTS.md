@@ -24,7 +24,7 @@ One Next.js project: the public website under `src/app/[locale]/(site)` (address
 - Prices are "Price on request", arranged on WhatsApp, unless a product has a price set.
 - The site stays private (host login lock) until the owner says all work is complete. Do not remove that lock.
 - Follow the phases in `docs/PLAN.md`. At the end of a phase, give a short summary and how to test it, and ask the owner before deploying.
-- Never put test orders or test data in the live database. Use a Neon branch or the in-memory test database.
+- Never put test orders or test data in the live database. Use the throwaway local database (`npm run db:local`, see `docs/ORDER-FLOW.md`), a Neon branch, or the in-memory test database.
 - Only one AI tool changes the code at a time. Work on a branch; a code change never deletes existing data, addresses, prices or images.
 - Secrets (passwords, connection strings, keys) never go in code, chat or GitHub.
 - Out of scope: online payments, customer accounts, PDF quotations, newsletter, copying products or prices from other websites.

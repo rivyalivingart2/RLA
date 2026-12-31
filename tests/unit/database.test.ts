@@ -44,7 +44,7 @@ async function insertProductsInTheOldShape(executor: ReturnType<typeof createTes
 
 test("a new database: migrations apply, the catalogue loads once, and reads back unchanged", async () => {
   const { executor, db } = createTestDatabase();
-  assert.equal(await applyMigrations(executor, { migrationsFolder }), 6);
+  assert.equal(await applyMigrations(executor, { migrationsFolder }), 7);
   assert.equal(await applyMigrations(executor, { migrationsFolder }), 0, "a second run applies nothing");
 
   assert.equal(await seedProductsIfEmpty(executor, snapshot), snapshot.length);
@@ -62,7 +62,7 @@ test("the live database: migrations 0001 and 0002 keep every product, picture an
   const total = await insertProductsInTheOldShape(executor);
   assert.equal(total, 120);
 
-  assert.equal(await applyMigrations(executor, { migrationsFolder }), 5);
+  assert.equal(await applyMigrations(executor, { migrationsFolder }), 6);
   assert.equal(await seedProductsIfEmpty(executor, snapshot), 0, "existing products are never reloaded");
 
   const read = await loadCatalogue(db);
@@ -165,4 +165,20 @@ test("draft content loads once, keeps its order, and never overwrites what is al
   await seedContentIfMissing(executor, seed);
   const [later] = await executor.query(`SELECT "social", "hours" FROM "site_settings" WHERE "id" = 1`);
   assert.deepEqual(later, { social: { instagram: "https://www.instagram.com/another/" }, hours: { en: "Closed on Sunday" } });
+});
+
+test("answers saved as one object become a list, and nothing is lost", async () => {
+  const { executor } = createTestDatabase();
+  await applyMigrations(executor, { migrationsFolder, limit: 6 });
+  const order = (code: string, answers: string) =>
+    `INSERT INTO "orders" ("order_code", "product_name", "answers", "customer_name", "phone", "address_line1", "city", "state", "pincode") VALUES ('${code}', 'Custom piece', '${answers}', 'A', '919876543210', 'x', 'Surat', 'Gujarat', '395007')`;
+  await executor.query(order("RLA-AAAAA-AAAAA", '{"Colour direction": "Deep green"}'));
+  await executor.query(order("RLA-BBBBB-BBBBB", "{}"));
+
+  assert.equal(await applyMigrations(executor, { migrationsFolder }), 1);
+  const rows = await executor.query(`SELECT "order_code", "answers" FROM "orders" ORDER BY "order_code"`);
+  assert.deepEqual(rows, [
+    { order_code: "RLA-AAAAA-AAAAA", answers: [{ question: "Colour direction", answer: "Deep green" }] },
+    { order_code: "RLA-BBBBB-BBBBB", answers: [] },
+  ]);
 });

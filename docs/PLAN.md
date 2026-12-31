@@ -18,13 +18,15 @@ Where this plan differs from the original brief (`RLA build brief`), this plan w
 
 Built so far (phase 1 complete, phase 2 begun; see section 14): project structure; the full token system (colour, status colours, type hierarchy, shape, space, elevation, layers, breakpoints, container widths) and four fonts; the shared interface parts in `src/components/ui`; the custom icons; the full database schema with migrations that keep the 120 products; addresses in three languages (`/en`, `/hi`, `/gu`) with a remembered language switcher and a phone menu; the home page, shop list, 120 product pages and contact page (older styling, since redesigned, see below); a private style-guide page at `/en/style-guide`; a locked Studio shell; the WhatsApp message builder; database setup that runs with every build.
 
-Phase 2 so far: the home page redesigned (full-screen hero, the three collections, one piece from each category, how ordering works, custom order call); the shop with search, filters (collection, category, size), sorting, quick view and a page for each collection; the product page with picture zoom, "What we settle with you", similar pieces and a save button; saved pieces at `/saved`, kept in the visitor's browser; the round Ask on WhatsApp button on every page; the journal and the questions (each a searchable list, 24 at a time, plus a page per item); the four policy pages; the contact page with phone, email, WhatsApp, Instagram, address, visiting hours, reply time and a map; Our story, Process and Materials and care. 36 passing tests.
+Phase 2 so far: the home page redesigned (full-screen hero, the three collections, one piece from each category, how ordering works, custom order call); the shop with search, filters (collection, category, size), sorting, quick view and a page for each collection; the product page with picture zoom, "What we settle with you", similar pieces and a save button; saved pieces at `/saved`, kept in the visitor's browser; the round Ask on WhatsApp button on every page; the journal and the questions (each a searchable list, 24 at a time, plus a page per item); the four policy pages; the contact page with phone, email, WhatsApp, Instagram, address, visiting hours, reply time and a map; Our story, Process and Materials and care.
+
+Phase 3: the order form for every product and the custom order form (three steps, up to 3 reference photos), the receipt with Open WhatsApp and Copy, product reviews saved as pending, and the hourly limits. 45 passing tests. Orders and reviews have been tried only on a throwaway local database (`npm run db:local`), never on Neon or a host.
 
 The journal (120 articles), the questions (120), the policies and the three information pages are **drafts** brought over from the previous website's repository (its files, not its database). They are visible, marked as drafts, only while the site is private, and need the owner's approval. Their text lives in the database, where Studio (phase 4) will edit and publish them.
 
 Nothing has been deployed. `main` and the live database are unchanged.
 
-First steps in a new chat: attach the repo, check out `phase-1-foundation`, read `AGENTS.md` and this plan, run `npm install`, `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`, then continue phase 2.
+First steps in a new chat: attach the repo, check out `phase-1-foundation`, read `AGENTS.md` and this plan, run `npm install`, `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`, then continue with phase 4 (Studio).
 
 ## 1. Standing rules from the owner
 
@@ -87,7 +89,7 @@ Visitor-facing text is stored per language as `{ en, hi, gu }`. Editable records
 | `product_fields` | The customization questions for a product's order form |
 | `media` | Every image and video: where stored, alt text (required), size, type |
 | `stored_files` | Private files themselves (customer photos, Studio uploads), so they do not depend on the host |
-| `orders` | Order ID, status, product and variant (name and price copied in), answers, notes, quantity, date needed, name, phone, email, address, consent time, language |
+| `orders` | Order ID, status, product and variant (name and price copied in), answers (in question order), notes, quantity, date needed, name, phone, email, address, consent time, language |
 | `order_photos` | Up to 3 private reference photos per order |
 | `order_notes` | Staff notes and follow-up dates. The customer's original brief is never edited; changes are added as notes |
 | `order_events` | Status history; closing or moving an order back needs a written reason |
@@ -108,13 +110,14 @@ Visitor-facing text is stored per language as `{ en, hi, gu }`. Editable records
 
 The six existing tables are changed by migrations; the 120 products are kept. `npm run build` applies migrations on any host.
 
-State on 31 December 2026: all tables above are defined in `src/db/schema.ts`. Five migrations wait for the next deploy:
+State on 31 December 2026: all tables above are defined in `src/db/schema.ts`. Six migrations wait for the next deploy:
 
 - `0001_full_schema` creates the new tables and moves each product's category, pictures and order-form questions into `categories`, `media`, `product_images` and `product_fields`. It deletes nothing.
 - `0002_drop_moved_product_columns` first checks that every category, picture and question arrived, and only then removes the old columns.
 - `0003_contact_map_place` adds one column to `site_settings` for the place the contact page's map is drawn for.
 - `0004_contact_address_hours` adds the address and the opening hours to `site_settings`.
 - `0005_contact_reply_time` adds the usual reply time to `site_settings`.
+- `0006_order_answers_in_order` keeps an order's answers as a list, in the order the questions were asked.
 
 After the migrations, the same build step loads the draft journal, questions, policy pages and contact details from `db/seed/content`, only where the database has nothing (see `db/seed/README.md`).
 
@@ -144,7 +147,7 @@ Public, each under `/en`, `/hi`, `/gu` (`/` goes to the saved language):
 
 Every page also has a floating Ask on WhatsApp button, a language switcher that remembers the choice, and a "Pause effects" control in the footer.
 
-Built today: `/`, `/shop`, `/shop/collection/[slug]`, `/shop/[product]`, `/saved`, `/journal`, `/journal/[slug]`, `/faq`, `/faq/[slug]`, `/policies/[slug]`, `/about`, `/process`, `/materials-care`, `/contact`, plus `/style-guide` (private; it returns "Page not found" once `SITE_INDEXABLE=true`). The language switcher is in the header, the phone menu and the footer. A page that is not built yet does not exist and is not linked; there are no stand-in pages on the public site. Until the order form is built, a product's button opens a WhatsApp chat about that piece.
+Built today: `/`, `/shop`, `/shop/collection/[slug]`, `/shop/[product]`, `/saved`, `/journal`, `/journal/[slug]`, `/faq`, `/faq/[slug]`, `/policies/[slug]`, `/about`, `/process`, `/materials-care`, `/contact`, `/shop/[product]/order`, `/custom-order`, `/order/[orderId]`, plus `/style-guide` (private; it returns "Page not found" once `SITE_INDEXABLE=true`). The language switcher is in the header, the phone menu and the footer. A page that is not built yet does not exist and is not linked; there are no stand-in pages on the public site. A product's main button opens its order form; a smaller link still opens a WhatsApp chat about the piece.
 
 Studio (English, private): login; dashboard (needs attention, new orders, due soon, follow-ups due, recent activity); orders (list and board, notes, assignment, printable order card, CSV export); products (edit, variants, images with drag-to-reorder, order-form questions, translations, draft / preview / publish); Excel import with preview and error report; collections and categories; reviews; creations; journal; testimonials; FAQs; Instagram; pages and home sections (Tiptap); media library; language review; redirects; SEO check; activity log; staff; settings. Ctrl K finds any Studio screen.
 
@@ -181,7 +184,7 @@ Reviews: a visitor's review is saved as pending and shown only after staff appro
 | Damaged or wrong pieces | A suitable remedy, including a refund. Report preferably within 7 days, with photos. Approved refunds start within 7 business days |
 | Privacy: inquiry that did not become an order | Deleted 90 days after last contact |
 | Privacy: completed or cancelled order | Deleted 12 months after closing |
-| Privacy: customer photos | Deleted 90 days after closing; photos never submitted, after 24 hours |
+| Privacy: customer photos | Deleted 90 days after closing. Photos are sent only with an order, so there are none from unsent forms |
 | Privacy requests | Acknowledged within 2 business days, 30-day target |
 
 Deletion is run by the owner from Studio, not automatically; an open order or a recorded hold stops it. The privacy page names the services actually used (the host, Neon, Instagram embeds). Each policy shows its effective date.
@@ -281,7 +284,7 @@ At the start of each page's design: reference research, recorded in the matrix. 
 |---|---|---|
 | 1. Foundation and design system | Tokens, fonts, icons, UI parts, full schema and migrations, language routes, style-guide page | Done on `phase-1-foundation`; not deployed |
 | 2. Public pages | Reference research, then home (redesigned), shop with search and quick view, product, creations, journal, testimonials, FAQ, information and policy pages, saved pieces | Home, shop, collections, product, saved pieces, journal, questions, policies, contact, Our story, Process and Materials and care done. Still to build: creations and testimonials pages (they start empty, so they appear when the first real entry exists) |
-| 3. Order flow and reviews | Order and custom forms, photo upload and storage, receipt, WhatsApp, review form, rate limits | Message builder done |
+| 3. Order flow and reviews | Order and custom forms, photo upload and storage, receipt, WhatsApp, review form, rate limits | Done on `phase-1-foundation`; tried on a local stand-in database only. Reviews cannot appear until Studio can approve them (phase 4). Automated browser tests are not written yet |
 | 4. Studio | Login and roles, orders, products, import, content screens, media, staff, settings, history, activity log | Locked shell only |
 | 5. Languages and SEO | Hindi and Gujarati, sitemap, structured data, hreflang, redirects | Language addresses and switcher done; menus translated, page text still English |
 | 6. Polish and performance | Full motion set, pause control, Lighthouse and accessibility pass, final visual QA and scorecard | First CSS animations done, and the hero heading rises line by line |
@@ -291,7 +294,7 @@ At the start of each page's design: reference research, recorded in the matrix. 
 - An official light version of the logo, if one exists.
 - The hero film and other videos (they are still only on Google Drive; a zip upload is quickest).
 - Real photos of finished pieces for Creations; Instagram post links; real testimonials with permission.
-- Approval of the drafts: 120 journal articles, 120 questions, four policy pages and three information pages (answered 31 December 2026: bring them in as drafts, editable from Studio). The privacy draft was corrected for this site. It and the Process page (which describes the order form) must be read again when the order form is built.
+- Approval of the drafts: 120 journal articles, 120 questions, four policy pages and three information pages (answered 31 December 2026: bring them in as drafts, editable from Studio). The privacy draft was corrected for this site. When the order form was built the privacy draft was corrected again (photos travel only with an order; the receipt shows details for 24 hours); the owner should read it once more before publishing.
 - The Google listing behind the map link is still named "Resin Riva" and shows the old phone number (+91 95108 91776); the owner confirmed +91 8320404132 is the right one. The listing is the owner's to update. The contact page prints the listing's address under the name Rivya Living Art.
 - Settled by the owner on 31 December 2026 and in use: "Studio visits by appointment only" in place of the listing's "Open 24 hours"; "We usually reply within 24 hours."; the official Instagram account is @resinriva (linked on the contact page and in the footer).
 - Review of the Hindi and Gujarati text. The first of it is written, in the menus only (`src/i18n/dictionaries/hi.json` and `gu.json`: Shop, Contact, Menu, Language, "Design visualization", "Price on request", "Ask on WhatsApp", "Page not found").

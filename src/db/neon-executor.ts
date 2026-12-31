@@ -1,4 +1,5 @@
 import { neon } from "@neondatabase/serverless";
+import { pointAtLocalDatabase } from "./local";
 import type { SqlExecutor } from "./migrate";
 
 /**
@@ -6,6 +7,7 @@ import type { SqlExecutor } from "./migrate";
  * sends all the statements in one request and runs them as one transaction.
  */
 export function neonExecutor(url: string): SqlExecutor {
+  pointAtLocalDatabase(url);
   const sql = neon(url);
   return {
     query: (text) => sql.query(text) as Promise<Record<string, unknown>[]>,

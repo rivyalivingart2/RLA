@@ -216,7 +216,7 @@ export default async function HomePage() {
             {t.home.customLead} <span className="accent-words">{t.home.customAccent}</span>
           </h2>
           <p className="type-lead mt-4 max-w-xl">{t.home.customBody}</p>
-          <Link href={href("/contact")} className={`${buttonVariants()} mt-7`}>
+          <Link href={href("/custom-order")} className={`${buttonVariants()} mt-7`}>
             {t.home.customAction} <ArrowRight className="nudge" aria-hidden="true" />
           </Link>
           {closing ? (

@@ -23,6 +23,7 @@ npm run dev                  # http://localhost:3000
 | `npm test` | Run the unit tests |
 | `npm run db:generate` | Create a migration after changing `src/db/schema.ts` |
 | `npm run db:setup` | Apply migrations, each one completely or not at all, and load the starting catalogue if the database is empty (part of `npm run build`) |
+| `npm run db:local` | Start a throwaway database on this computer for trying orders and reviews. Run the site beside it with `DATABASE_URL=postgres://local:local@localhost:4444/rla`. Nothing in it is kept |
 
 ## Folder map
 
@@ -41,6 +42,9 @@ npm run dev                  # http://localhost:3000
 │   │   │       ├── journal/        /en/journal          Articles, and one page per article
 │   │   │       ├── faq/            /en/faq              Questions, and one page per question
 │   │   │       ├── policies/       /en/policies/<name>  Delivery, returns, privacy, terms
+│   │   │       ├── shop/[product]/order/                 Order form for one product
+│   │   │       ├── custom-order/   /en/custom-order     Order form for an idea not in the catalogue
+│   │   │       ├── order/[orderId]/ /en/order/RLA-…     Receipt: Open WhatsApp, Copy
 │   │   │       ├── about/          /en/about            Our story
 │   │   │       ├── process/        /en/process          How ordering works, step by step
 │   │   │       ├── materials-care/ /en/materials-care   Materials and care
