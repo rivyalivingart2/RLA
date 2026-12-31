@@ -54,7 +54,7 @@
   --radius-image: 8px;
 
   /* Layout */
-  --section-space: clamp(4rem, 2.5rem + 6vw, 8rem);
+  --section-space: clamp(2.5rem, 1.75rem + 3vw, 4.5rem); /* kept tight: little empty space */
   --content-width: 80rem;
 }
 
@@ -70,4 +70,38 @@
 }
 .band-black {
   background: var(--brand-obsidian);
+}
+
+/*
+ * Section blending. Sections have no background of their own and no hard
+ * edges: the page is one continuous dark canvas, and each section adds a soft
+ * glow that spills past its top and bottom into its neighbours.
+ */
+.canvas {
+  isolation: isolate;
+  overflow-x: clip;
+  background: linear-gradient(180deg, #071c17 0%, #050908 22%, #06150f 48%, #050908 72%, #071c17 100%);
+}
+.section {
+  position: relative;
+  padding-block: var(--section-space);
+}
+.section::before {
+  content: "";
+  position: absolute;
+  inset: -30% 0;
+  z-index: -1;
+  pointer-events: none;
+}
+.glow-emerald::before {
+  background: radial-gradient(55% 45% at 12% 50%, rgb(18 61 50 / 0.55), transparent 70%);
+}
+.glow-emerald-right::before {
+  background: radial-gradient(55% 45% at 88% 45%, rgb(18 61 50 / 0.5), transparent 70%);
+}
+.glow-navy::before {
+  background: radial-gradient(50% 45% at 85% 50%, rgb(20 43 73 / 0.5), transparent 70%);
+}
+.glow-gold::before {
+  background: radial-gradient(40% 35% at 50% 50%, rgb(201 168 121 / 0.1), transparent 70%);
 }

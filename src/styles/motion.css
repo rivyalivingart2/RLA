@@ -6,6 +6,86 @@
   --duration-hero: 1300ms;
 }
 
+/* Slow metallic shimmer across the golden heading words. */
+.accent-words {
+  background-size: 220% 100%;
+  animation: gold-shimmer 7s linear infinite;
+}
+@keyframes gold-shimmer {
+  from {
+    background-position: 0% 50%;
+  }
+  to {
+    background-position: -220% 50%;
+  }
+}
+
+/* Slow drift of the hero's colour. */
+.drift {
+  animation: drift 18s var(--ease-luxury) infinite alternate;
+}
+@keyframes drift {
+  from {
+    transform: translate3d(-3%, -2%, 0) scale(1);
+  }
+  to {
+    transform: translate3d(3%, 2%, 0) scale(1.08);
+  }
+}
+
+/*
+ * Scroll reveal, blur to clear, driven by the scroll position itself
+ * (CSS scroll-driven animations). No script, and browsers without support
+ * simply show the content.
+ */
+@supports (animation-timeline: view()) {
+  .reveal {
+    animation: reveal linear both;
+    animation-timeline: view();
+    animation-range: entry 0% entry 45%;
+  }
+}
+@keyframes reveal {
+  from {
+    opacity: 0;
+    transform: translateY(28px);
+    filter: blur(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+
+/* Product card: lift, slow zoom and a pass of light. */
+.tilt-card {
+  transition: transform var(--duration-reveal) var(--ease-luxury);
+}
+.tilt-card:hover {
+  transform: translateY(-6px);
+}
+.tilt-card .shine::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg, transparent 35%, rgb(232 211 168 / 0.22) 50%, transparent 65%);
+  transform: translateX(-120%);
+  transition: transform 900ms var(--ease-luxury);
+  pointer-events: none;
+}
+.tilt-card:hover .shine::after {
+  transform: translateX(120%);
+}
+
+/* The arrow in a button moves forward on hover. */
+.button .nudge {
+  transition: transform var(--duration-hover) var(--ease-luxury);
+}
+.button:hover .nudge {
+  transform: translateX(4px);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -14,5 +94,13 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+  .reveal,
+  .drift,
+  .accent-words {
+    animation: none !important;
+  }
+  .tilt-card:hover {
+    transform: none;
   }
 }

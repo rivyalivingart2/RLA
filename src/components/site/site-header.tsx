@@ -4,7 +4,7 @@ import { siteConfig, siteNav } from "@/lib/site-config";
 
 export function SiteHeader() {
   return (
-    <header className="border-b border-line">
+    <header className="sticky top-0 z-40 bg-[rgb(5_9_8/0.72)] backdrop-blur-md">
       <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-x-8 gap-y-2 px-5 py-3 sm:px-8">
         <Link href="/" aria-label={`${siteConfig.name}, home`}>
           <Image

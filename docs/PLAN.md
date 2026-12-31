@@ -163,6 +163,13 @@ Wording: slogan "Preserving Moments. Creating Art.", hero heading "Memories, Mad
 
 Motion (phase 6, GSAP with ScrollTrigger): masked upward heading reveal 1.2 to 1.5 s with a 40 ms letter stagger, slow shimmer on gold words, slow emerald and navy drift in the hero, image reveal and parallax 0.8 to 1.2 s, gold-fill and magnetic button hover 0.3 s, page transitions 0.5 s, blur-to-clear section headings 0.8 s. One easing, `cubic-bezier(0.16, 1, 0.3, 1)`. With reduced motion on, content appears with no movement. SplitText, Motion and Lenis are added only if they stay free and the phone performance target holds.
 
+Design rules from the owner (applied to every public page):
+
+1. **Sections blend** into the sections above and below: one continuous dark canvas with soft colour glows that cross section edges, and no divider lines or boxed bands.
+2. **Little blank space**: tight section padding, and a gradient or darkened image background wherever it suits.
+3. **Current animation and design techniques**: scroll-driven reveals, hover lift and shine on product cards, gold shimmer on heading words, a glass header, and GSAP for the larger hero and scroll scenes in phase 6.
+4. **Icons**: Lucide for interface actions plus custom Rivya icons (resin drop, preserved flower, botanical leaf, resin piece, keepsake frame).
+
 ## 5. Phases
 
 One merge to `main` per phase, so each phase costs one Netlify deploy.

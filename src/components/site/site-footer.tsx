@@ -3,8 +3,8 @@ import { siteConfig, siteNav } from "@/lib/site-config";
 
 export function SiteFooter() {
   return (
-    <footer className="band-forest mt-auto border-t border-line">
-      <div className="mx-auto flex w-full max-w-7xl flex-wrap items-end justify-between gap-6 px-5 py-10 sm:px-8">
+    <footer className="section glow-emerald mt-auto pb-10">
+      <div className="mx-auto flex w-full max-w-7xl flex-wrap items-end justify-between gap-6 px-5 sm:px-8">
         <div>
           <p className="font-serif text-2xl">{siteConfig.name}</p>
           <p className="eyebrow mt-3">{siteConfig.slogan}</p>

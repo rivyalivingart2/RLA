@@ -13,6 +13,11 @@ One Next.js project: the public website under `src/app/(site)` and the private a
 - Product images are design visualizations. Keep that caption wherever they appear, and never present them as photographs of finished customer work.
 - `Resin_Products_Database.xlsx` and the resin guide PDF list other companies' products and prices. They are market reference only and are never imported as Rivya products.
 - The brand is Rivya Living Art (RLA is only the short form). All design follows the updated brand guide, `docs/brand/brand-guidelines-dark.md` (Dark Botanical Luxury): black and dark green backgrounds lead, midnight navy only in gradients, champagne gold accents, Pearl Ivory text; Bodoni Moda headings, Cormorant Garamond italic accent words, Manrope for everything else. The earlier light board is reference only. Tokens are in `src/styles/tokens.css`; never hard-code a colour or font in a component.
+- Design rules from the owner, for every public page:
+  - Sections blend into the sections above and below. No hard edges, divider lines or boxed colour bands between sections; use the `.canvas`, `.section` and `.glow-*` classes in `src/styles/tokens.css`.
+  - Little blank space. Keep section padding at `--section-space`, and give a section a gradient or a darkened image background where it suits, never a flat empty area.
+  - Use current techniques: CSS scroll-driven reveals (`.reveal`), hover lift and shine on cards (`.tilt-card`), the gold shimmer on accent words, a blurred glass header; GSAP for the larger hero and scroll scenes. Every animation must respect reduced motion and never hide content when unsupported.
+  - Icons: Lucide for ordinary interface actions, and the custom Rivya icons in `src/components/icons` (resin drop, preserved flower, botanical leaf, resin piece, keepsake frame) for anything about the craft. Draw new custom icons on the same 24 px grid with a 1.5 stroke.
 - Prices are "Price on request", arranged on WhatsApp, unless a product has a price set.
 - The site stays private (Netlify team login) until the owner says all work is complete. Do not remove that lock.
 - `docs/PLAN.md` is the approved plan: follow its phases, and merge to `main` at most once per phase.
