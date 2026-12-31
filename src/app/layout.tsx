@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { siteConfig } from "@/lib/site-config";
-import { body, display } from "./fonts";
+import { accent, body, display } from "./fonts";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -17,11 +17,11 @@ export const metadata: Metadata = {
   },
 };
 
-export const viewport: Viewport = { themeColor: "#1F3B2E" };
+export const viewport: Viewport = { themeColor: "#050908" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${display.variable} ${body.variable} h-full`}>
+    <html lang="en" className={`${display.variable} ${accent.variable} ${body.variable} h-full`}>
       <body className="flex min-h-full flex-col">{children}</body>
     </html>
   );

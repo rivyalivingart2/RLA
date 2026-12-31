@@ -12,11 +12,13 @@
   --color-accent-strong: var(--accent-strong);
   --color-line: var(--line);
   --color-control: var(--control);
-  --color-forest: var(--brand-forest);
+  --color-forest: var(--brand-primary);
+  --color-emerald: var(--brand-emerald);
   --color-gold: var(--brand-gold);
   --color-danger: var(--danger);
   --font-sans: var(--font-body), system-ui, sans-serif;
   --font-serif: var(--font-display), Georgia, serif;
+  --font-accent: var(--font-accent-italic), Georgia, serif;
 }
 
 body {
@@ -24,7 +26,8 @@ body {
   color: var(--foreground);
   font-family: var(--font-sans);
   font-size: var(--text-body);
-  line-height: 1.65;
+  line-height: 1.7;
+  color-scheme: dark;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -33,8 +36,8 @@ h2,
 h3 {
   font-family: var(--font-serif);
   font-weight: 400;
-  letter-spacing: -0.01em;
-  line-height: 1.12;
+  letter-spacing: -0.015em;
+  line-height: 1.08;
   text-wrap: balance;
 }
 h1 {
@@ -55,9 +58,22 @@ p {
   text-wrap: pretty;
 }
 
+/* The italic, golden words inside a heading. */
+.accent-words {
+  font-family: var(--font-accent);
+  font-style: italic;
+  font-weight: 500;
+  letter-spacing: 0;
+  background: var(--gradient-gold);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  padding-right: 0.08em;
+}
+
 ::selection {
-  background: var(--brand-forest);
-  color: var(--brand-beige);
+  background: var(--brand-gold);
+  color: var(--brand-primary);
 }
 
 :focus-visible {
@@ -69,8 +85,8 @@ p {
 .eyebrow {
   font-family: var(--font-sans);
   font-size: var(--text-label);
-  font-weight: 500;
-  letter-spacing: 0.24em;
+  font-weight: 600;
+  letter-spacing: 0.28em;
   text-transform: uppercase;
   color: var(--accent);
 }
@@ -83,10 +99,10 @@ p {
   gap: 0.75rem;
   padding: 0.75rem 1.6rem;
   font-size: var(--text-small);
-  font-weight: 500;
-  letter-spacing: 0.04em;
+  font-weight: 600;
+  letter-spacing: 0.06em;
   border: 1px solid transparent;
-  border-radius: 2px;
+  border-radius: var(--radius-button);
   transition:
     background-color var(--duration-hover),
     border-color var(--duration-hover),
@@ -100,9 +116,17 @@ p {
   background: var(--button-hover);
 }
 .button-outline {
-  border-color: var(--foreground);
+  border-color: var(--brand-gold);
+  color: var(--foreground);
 }
 .button-outline:hover {
-  background: var(--foreground);
-  color: var(--background);
+  background: var(--brand-gold);
+  color: var(--brand-primary);
+}
+
+/* Dark matte card with a faint gold edge. */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
 }

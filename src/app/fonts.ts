@@ -1,22 +1,28 @@
 import localFont from "next/font/local";
 
 /**
- * The two typefaces of the brand guide, served from src/fonts
- * (both are open source; their licences are beside the files).
- * Playfair Display for headings, Montserrat for everything else.
+ * The brand typefaces, served from src/fonts (all open source; licences are beside the files).
+ * Bodoni Moda for headings, Cormorant Garamond italic for the golden accent words,
+ * Manrope for body text, navigation, buttons and labels.
  */
 export const display = localFont({
-  src: [
-    { path: "../fonts/playfair-display-latin-wght-normal.woff2", weight: "400 900", style: "normal" },
-    { path: "../fonts/playfair-display-latin-wght-italic.woff2", weight: "400 900", style: "italic" },
-  ],
+  src: "../fonts/bodoni-moda-latin-wght-normal.woff2",
+  weight: "400 900",
   variable: "--font-display",
   display: "swap",
 });
 
+export const accent = localFont({
+  src: "../fonts/cormorant-garamond-latin-wght-italic.woff2",
+  weight: "300 700",
+  style: "italic",
+  variable: "--font-accent-italic",
+  display: "swap",
+});
+
 export const body = localFont({
-  src: "../fonts/montserrat-latin-wght-normal.woff2",
-  weight: "100 900",
+  src: "../fonts/manrope-latin-wght-normal.woff2",
+  weight: "200 800",
   variable: "--font-body",
   display: "swap",
 });

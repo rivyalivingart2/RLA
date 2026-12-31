@@ -12,7 +12,7 @@ One Next.js project: the public website under `src/app/(site)` and the private a
 - Customers' photos are stored in Netlify Blobs, which belongs to this site's own Netlify project.
 - Product images are design visualizations. Keep that caption wherever they appear, and never present them as photographs of finished customer work.
 - `Resin_Products_Database.xlsx` and the resin guide PDF list other companies' products and prices. They are market reference only and are never imported as Rivya products.
-- The brand is Rivya Living Art (RLA is only the short form). All design follows the brand guide in `docs/brand/brand-guidelines.jpg`: Forest Green, Champagne Gold, Soft Beige, Warm Taupe, Playfair Display and Montserrat. Tokens are in `src/styles/tokens.css`; never hard-code a colour or font in a component.
+- The brand is Rivya Living Art (RLA is only the short form). All design follows the updated brand guide, `docs/brand/brand-guidelines-dark.md` (Dark Botanical Luxury): black and dark green backgrounds lead, midnight navy only in gradients, champagne gold accents, Pearl Ivory text; Bodoni Moda headings, Cormorant Garamond italic accent words, Manrope for everything else. The earlier light board is reference only. Tokens are in `src/styles/tokens.css`; never hard-code a colour or font in a component.
 - Prices are "Price on request", arranged on WhatsApp, unless a product has a price set.
 - The site stays private (Netlify team login) until the owner says all work is complete. Do not remove that lock.
 - `docs/PLAN.md` is the approved plan: follow its phases, and merge to `main` at most once per phase.

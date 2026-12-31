@@ -1,6 +1,6 @@
 # Rivya Living Art build plan (final)
 
-Status: final. Approved by the owner on 31 December 2026, with the brand guide as the design source and with reviews, blog, new creations, testimonials and Instagram posts added, all managed in Studio. Phase 1 is in progress.
+Status: final. Approved by the owner on 31 December 2026, with the updated dark brand guide as the design source and with reviews, blog, new creations, testimonials and Instagram posts added, all managed in Studio. Phase 1 is in progress.
 Already in place: the repo, the `rla-website` Neon database with 120 products, the `rla2` Netlify site, and a first version of the home, shop and product pages.
 
 ## 1. Folder structure
@@ -117,36 +117,51 @@ The current `/products` addresses will redirect to `/shop`.
 
 ## 4. Design tokens
 
-Source: the owner's brand guide, `docs/brand/brand-guidelines.jpg`. The tokens live in `src/styles/tokens.css` and `src/styles/motion.css`.
+Direction: **Dark Botanical Luxury**. Source: the owner's updated brand guide, `docs/brand/brand-guidelines-dark.md` (its written colours, fonts and tokens are the specification; `docs/brand/brand-board-dark.png` is the mood). The first, light brand board is kept as `docs/brand/brand-board-light-original.jpg` for reference only. Tokens live in `src/styles/tokens.css` and `src/styles/motion.css`.
 
-| Token | Value | Use |
+Black and dark green lead, as the owner asked. Midnight navy appears only inside gradients. Gold is an accent, about 5% of a page.
+
+| Colour | Value | Use |
 |---|---|---|
-| Forest Green | `#1F3B2E` | Text, buttons, dark bands, footer |
-| Champagne Gold | `#C9A879` | Accent on forest green, lines, decoration |
-| Soft Beige | `#F7F3EB` | Page background |
-| Warm Taupe | `#A89B8C` | Borders and decoration |
-| Gold ink (derived) | `#85673B` | Gold for text on beige (contrast 4.7) |
-| Taupe ink (derived) | `#685E54` | Secondary text on beige (contrast 5.7) |
-| Paper (derived) | `#FFFDF9` | Cards and form fields |
-| Danger | `#9C2F22` | Errors |
+| Obsidian Black | `#050908` | Page background |
+| Deep Forest Green | `#071C17` | Hero and footer, start of gradients |
+| Royal Emerald | `#123D32` | Feature bands |
+| Surface | `#10251F` | Cards and form fields |
+| Midnight Navy | `#080F24` | End of the hero gradient |
+| Deep Ocean Blue | `#142B49` | Occasional section gradient |
+| Champagne Gold | `#C9A879` | Accents, primary buttons, labels |
+| Gold light | `#E8D3A8` | Hover, metallic gradient |
+| Antique Gold | `#987445` | Borders and details only (too dim for text on green) |
+| Pearl Ivory | `#F5F0E6` | Main text |
+| Muted Sage | `#A4B5AC` | Secondary text |
 
-Champagne Gold and Warm Taupe are too pale to read as text on Soft Beige (contrast 2.0 and 2.5; WCAG AA needs 4.5), so the two darker "ink" shades carry text and the brand colours carry decoration.
+Gradients: Emerald Midnight (`#071C17` to `#080F24`) for the hero, Botanical Luxury (`#050908` to `#123D32`) for feature bands, Forest (`#050908` to `#071C17`) for the footer, Metallic Champagne (`#987445`, `#E8D3A8`, `#C9A879`) for the golden accent words.
+All text colours pass WCAG AA on the backgrounds they are used on (ivory 17.6, sage 9.3, gold 8.9 on black; gold 5.4 on emerald).
 
-Type: Playfair Display for headings, Montserrat for body text and for the small spaced-capital labels, as on the brand guide. Both are open source and served from `src/fonts`. This replaces the Instrument Serif / Inter / JetBrains Mono set named in the original brief.
+Type, three families as the guide recommends for production, all open source and served from `src/fonts`:
+
+| Font | Use |
+|---|---|
+| Bodoni Moda | All headings |
+| Cormorant Garamond italic | The golden accent words inside a heading |
+| Manrope | Body text, navigation, buttons, prices, labels |
+| Geist | Studio only (added in phase 4) |
 
 | Step | Size (phone to desktop) | Use |
 |---|---|---|
-| display | 44 to 88 px | Hero |
-| h1 | 36 to 60 px | Page titles |
-| h2 | 28 to 44 px | Sections |
-| h3 | 22 to 28 px | Cards |
-| body | 16 to 18 px | Text |
-| small | 14 px | Notes |
-| label | 12 px capitals, wide spacing | Eyebrows |
+| display | 44 to 120 px | Hero heading |
+| h1 | 36 to 72 px | Page titles |
+| h2 | 32 to 60 px | Section headings |
+| h3 | 20 to 26 px | Product titles |
+| body | 15 to 17 px | Text |
+| small | 13 px | Buttons, notes |
+| label | 11 px capitals, wide spacing | Eyebrows |
 
-Spacing: 4 px base (4, 8, 12, 16, 24, 32, 48, 64, 96, 128). Section padding 64 px on phones, 128 px on desktop. Content width 1280 px; text width 65 characters.
-Shape: square corners on images, 2 px radius on controls, minimum 48 px touch targets.
-Motion: 200 ms for hovers, 500 ms for reveals, 900 ms for the hero; one "pour" easing `cubic-bezier(0.22, 1, 0.36, 1)`. With reduced motion on, content appears with no movement.
+Shape: buttons 6 px radius, cards 12 px, images 8 px; faint gold borders; minimum 48 px touch targets.
+Logo: the owner's logo with its dark green ink changed to Pearl Ivory, so it reads on dark (`public/brand/*-on-dark.png`). It is a stand-in until an official light version is supplied.
+Wording: slogan "Preserving Moments. Creating Art.", hero heading "Memories, Made Eternal.", creations heading "Personal stories. Artful forms."
+
+Motion (phase 6, GSAP with ScrollTrigger): masked upward heading reveal 1.2 to 1.5 s with a 40 ms letter stagger, slow shimmer on gold words, slow emerald and navy drift in the hero, image reveal and parallax 0.8 to 1.2 s, gold-fill and magnetic button hover 0.3 s, page transitions 0.5 s, blur-to-clear section headings 0.8 s. One easing, `cubic-bezier(0.16, 1, 0.3, 1)`. With reduced motion on, content appears with no movement. SplitText, Motion and Lenis are added only if they stay free and the phone performance target holds.
 
 ## 5. Phases
 

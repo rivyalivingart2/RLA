@@ -1,65 +1,73 @@
 /*
- * Rivya Living Art design tokens.
- * Source: docs/brand/brand-guidelines.jpg (the owner's brand guide).
+ * Rivya Living Art design tokens: "Dark Botanical Luxury".
+ * Source: docs/brand/brand-guidelines-dark.md (the written colours, fonts and
+ * tokens there are the specification; docs/brand/brand-board-dark.png is the mood).
  *
- * The four brand colours are used exactly as given. Two darker "ink" shades
- * are derived from them, because champagne gold and warm taupe are too pale
- * to read as text on the beige background (WCAG AA needs 4.5:1).
+ * Black and dark green lead. Midnight navy appears only inside gradients,
+ * and gold is kept for accents: roughly 5% of any page.
  */
 :root {
   /* Brand palette */
-  --brand-forest: #1f3b2e; /* Forest Green */
+  --brand-obsidian: #050908; /* Obsidian Black: page background */
+  --brand-primary: #071c17; /* Deep Forest Green */
+  --brand-emerald: #123d32; /* Royal Emerald */
+  --brand-secondary: #080f24; /* Midnight Navy */
+  --brand-ocean: #142b49; /* Deep Ocean Blue */
   --brand-gold: #c9a879; /* Champagne Gold */
-  --brand-beige: #f7f3eb; /* Soft Beige */
-  --brand-taupe: #a89b8c; /* Warm Taupe */
-
-  /* Derived shades */
-  --forest-deep: #162b21;
-  --paper: #fffdf9;
-  --gold-ink: #85673b; /* gold for text on beige, 4.7:1 */
-  --taupe-ink: #685e54; /* taupe for text on beige, 5.7:1 */
-  --taupe-line: #e3dbcf;
-  --danger: #9c2f22;
+  --brand-gold-light: #e8d3a8;
+  --brand-gold-dark: #987445; /* Antique Gold: borders and details only, too dim for text on green */
+  --brand-ivory: #f5f0e6; /* Pearl Ivory */
+  --brand-sage: #a4b5ac; /* Muted Sage */
+  --danger: #f2ac9e;
 
   /* Roles, as used by the pages */
-  --background: var(--brand-beige);
-  --surface: var(--paper);
-  --foreground: var(--brand-forest);
-  --muted: var(--taupe-ink);
-  --accent: var(--gold-ink);
-  --accent-strong: var(--brand-forest);
-  --line: var(--taupe-line);
-  --control: var(--brand-taupe);
-  --button: var(--brand-forest);
-  --button-hover: var(--forest-deep);
-  --button-text: var(--brand-beige);
+  --background: var(--brand-obsidian);
+  --surface: #10251f;
+  --foreground: var(--brand-ivory);
+  --muted: var(--brand-sage);
+  --accent: var(--brand-gold);
+  --accent-strong: var(--brand-gold-light);
+  --line: rgb(201 168 121 / 0.15);
+  --control: var(--brand-gold-dark);
+  --button: var(--brand-gold);
+  --button-hover: var(--brand-gold-light);
+  --button-text: var(--brand-primary);
+
+  /* Signature gradients */
+  --gradient-hero: linear-gradient(135deg, #071c17 0%, #080f24 100%); /* Emerald Midnight */
+  --gradient-botanical: linear-gradient(160deg, #050908 0%, #123d32 100%); /* Botanical Luxury */
+  --gradient-forest: linear-gradient(180deg, #050908 0%, #071c17 100%);
+  --gradient-gold: linear-gradient(110deg, #987445, #e8d3a8, #c9a879); /* Metallic Champagne */
 
   /* Type scale, phone to desktop */
-  --text-display: clamp(2.75rem, 1.6rem + 5.2vw, 5.5rem);
-  --text-h1: clamp(2.25rem, 1.6rem + 3vw, 3.75rem);
-  --text-h2: clamp(1.75rem, 1.35rem + 2vw, 2.75rem);
-  --text-h3: clamp(1.375rem, 1.25rem + 0.6vw, 1.75rem);
-  --text-body: clamp(1rem, 0.96rem + 0.2vw, 1.125rem);
-  --text-small: 0.875rem;
-  --text-label: 0.75rem;
+  --text-display: clamp(2.75rem, 1.2rem + 7vw, 7.5rem);
+  --text-h1: clamp(2.25rem, 1.5rem + 3.4vw, 4.5rem);
+  --text-h2: clamp(2rem, 1.5rem + 2.4vw, 3.75rem);
+  --text-h3: clamp(1.25rem, 1.15rem + 0.5vw, 1.625rem);
+  --text-body: clamp(0.9375rem, 0.9rem + 0.2vw, 1.0625rem);
+  --text-small: 0.8125rem;
+  --text-label: 0.6875rem;
+
+  /* Shape */
+  --radius-button: 6px;
+  --radius-card: 12px;
+  --radius-image: 8px;
 
   /* Layout */
   --section-space: clamp(4rem, 2.5rem + 6vw, 8rem);
   --content-width: 80rem;
 }
 
-/* A forest-green band: the same roles, flipped for a dark background. */
+/* Section backgrounds. Text roles stay the same on all of them. */
+.band-hero {
+  background: var(--gradient-hero);
+}
 .band-forest {
-  --background: var(--brand-forest);
-  --surface: var(--forest-deep);
-  --foreground: var(--brand-beige);
-  --muted: #d8cfc2;
-  --accent: var(--brand-gold);
-  --accent-strong: var(--brand-beige);
-  --line: rgb(247 243 235 / 0.18);
-  --button: var(--brand-gold);
-  --button-hover: #d8bc93;
-  --button-text: var(--brand-forest);
-  background: var(--background);
-  color: var(--foreground);
+  background: var(--gradient-forest);
+}
+.band-emerald {
+  background: var(--gradient-botanical);
+}
+.band-black {
+  background: var(--brand-obsidian);
 }

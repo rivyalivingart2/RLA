@@ -46,7 +46,7 @@ export default async function ProductPage({ params }: Props) {
         <div className="grid gap-4 sm:grid-cols-2">
           {pictures.map((picture, index) => (
             <figure key={picture.src} className={index === 0 ? "sm:col-span-2" : undefined}>
-              <div className={`relative overflow-hidden bg-surface ${index === 0 ? "aspect-[4/5] sm:aspect-[5/4]" : "aspect-[4/5]"}`}>
+              <div className={`relative overflow-hidden rounded-[var(--radius-image)] border border-line bg-surface ${index === 0 ? "aspect-[4/5] sm:aspect-[5/4]" : "aspect-[4/5]"}`}>
                 <Image
                   src={picture.src}
                   alt={picture.alt}

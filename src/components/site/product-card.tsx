@@ -5,7 +5,7 @@ import type { Product } from "@/features/products/types";
 export function ProductCard({ product, priority = false }: { product: Product; priority?: boolean }) {
   return (
     <Link href={`/products/${product.slug}`} className="group block">
-      <div className="relative aspect-[4/5] overflow-hidden bg-surface">
+      <div className="relative aspect-[4/5] overflow-hidden rounded-[var(--radius-image)] border border-line bg-surface transition-colors duration-300 group-hover:border-gold">
         <Image
           src={product.image}
           alt={product.gallery[0]?.alt ?? product.name}

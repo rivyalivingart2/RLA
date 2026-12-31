@@ -8,7 +8,7 @@ export function SiteHeader() {
       <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-x-8 gap-y-2 px-5 py-3 sm:px-8">
         <Link href="/" aria-label={`${siteConfig.name}, home`}>
           <Image
-            src="/brand/rivyalivingart-logo-horizontal-transparent.png"
+            src="/brand/rivyalivingart-logo-horizontal-on-dark.png"
             alt={siteConfig.name}
             width={2172}
             height={724}
@@ -17,7 +17,7 @@ export function SiteHeader() {
             className="h-14 w-auto sm:h-16"
           />
         </Link>
-        <nav aria-label="Main" className="flex flex-wrap items-center gap-x-7 gap-y-1 text-sm font-medium tracking-wide">
+        <nav aria-label="Main" className="flex flex-wrap items-center gap-x-7 gap-y-1 text-[0.8125rem] font-semibold tracking-wider">
           {siteNav.map((item) => (
             <Link key={item.href} href={item.href} className="py-2 text-muted hover:text-accent-strong">
               {item.label}
