@@ -29,6 +29,13 @@
       "when": 1798702815346,
       "tag": "0003_contact_map_place",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798705152047,
+      "tag": "0004_contact_address_hours",
+      "breakpoints": true
     }
   ]
 }

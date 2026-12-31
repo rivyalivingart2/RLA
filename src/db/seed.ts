@@ -3,7 +3,7 @@ import { drizzle } from "drizzle-orm/pg-proxy";
 import { faqsFromSeed, pagesFromSeed, postsFromSeed } from "../features/content/types";
 import { catalogueFromSeed } from "../features/products/types";
 import type { SqlExecutor, Statement } from "./migrate";
-import { blogPosts, categories, faqs, media, pages, productFields, productImages, products, siteSettings } from "./schema";
+import { type LocalizedText, blogPosts, categories, faqs, media, pages, productFields, productImages, products, siteSettings } from "./schema";
 
 /** Builds SQL only; it is never asked to run a query. */
 const build = drizzle(async () => {
@@ -135,7 +135,7 @@ export type ContentSeed = {
   faqs: Parameters<typeof faqsFromSeed>[0];
   journal: Parameters<typeof postsFromSeed>[0];
   pages: Parameters<typeof pagesFromSeed>[0];
-  settings: { email: string; phone: string; whatsapp: string; mapUrl: string; mapPlace: string };
+  settings: { email: string; phone: string; whatsapp: string; mapUrl: string; mapPlace: string; address: string; hours: LocalizedText };
 };
 
 /**
@@ -185,12 +185,12 @@ export async function seedContentIfMissing(executor: SqlExecutor, seed: ContentS
     const { sql, params } = query.toSQL();
     return { text: sql, params };
   });
-  const { email, phone, whatsapp, mapUrl, mapPlace } = seed.settings;
+  const { email, phone, whatsapp, mapUrl, mapPlace, address, hours } = seed.settings;
   await executor.transaction([
     ...inserts,
     {
-      text: `UPDATE "site_settings" SET "email" = COALESCE("email", $1), "phone" = COALESCE("phone", $2), "whatsapp" = COALESCE("whatsapp", $3), "map_url" = COALESCE("map_url", $4), "map_place" = COALESCE("map_place", $5) WHERE "id" = 1`,
-      params: [email, phone, whatsapp, mapUrl, mapPlace],
+      text: `UPDATE "site_settings" SET "email" = COALESCE("email", $1), "phone" = COALESCE("phone", $2), "whatsapp" = COALESCE("whatsapp", $3), "map_url" = COALESCE("map_url", $4), "map_place" = COALESCE("map_place", $5), "address" = COALESCE("address", $6), "hours" = COALESCE("hours", $7::jsonb) WHERE "id" = 1`,
+      params: [email, phone, whatsapp, mapUrl, mapPlace, address, JSON.stringify(hours)],
     },
   ]);
   return { faqs: faqRows.length, posts: postRows.length, pages: pageRows.length };

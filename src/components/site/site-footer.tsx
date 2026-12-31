@@ -3,12 +3,15 @@ import { Suspense } from "react";
 import { getPages } from "@/features/content/queries";
 import { pick } from "@/i18n/localized";
 import { getText } from "@/i18n/server";
-import { siteConfig, siteNav } from "@/lib/site-config";
+import { footerNav, siteConfig, siteNav } from "@/lib/site-config";
 import { LanguageSwitcher } from "./language-switcher";
 
 export async function SiteFooter() {
   const { locale, t, href } = await getText();
-  const policies = (await getPages()).filter((page) => page.kind === "policy");
+  const pages = await getPages();
+  const slugs = new Set(pages.map((page) => page.slug));
+  const policies = pages.filter((page) => page.kind === "policy");
+  const more = footerNav.filter((item) => slugs.has(item.page));
 
   return (
     <footer className="section glow-emerald mt-auto pb-8">
@@ -19,14 +22,21 @@ export async function SiteFooter() {
         </div>
         <div className="flex flex-col gap-1 lg:items-end">
           <nav aria-label={t.nav.footer} className="type-nav flex flex-wrap gap-x-8">
-            {siteNav.map((item) => (
+            {siteNav
+              .filter((item) => !item.page || slugs.has(item.page))
+              .map((item) => (
               <Link key={item.path} href={href(item.path)} className="flex min-h-12 items-center text-foreground transition-colors duration-(--duration-micro) hover:text-accent-strong">
                 <span className="link-underline pb-1">{t.nav[item.key]}</span>
               </Link>
-            ))}
+              ))}
           </nav>
-          {policies.length > 0 ? (
-            <nav aria-label={t.nav.policies} className="flex flex-wrap gap-x-6 text-(length:--text-small) text-muted">
+          {more.length + policies.length > 0 ? (
+            <nav aria-label={t.nav.information} className="flex flex-wrap gap-x-6 text-(length:--text-small) text-muted lg:justify-end">
+              {more.map((item) => (
+                <Link key={item.path} href={href(item.path)} className="flex min-h-11 items-center transition-colors duration-(--duration-micro) hover:text-accent-strong">
+                  <span className="link-underline pb-0.5">{t.nav[item.key]}</span>
+                </Link>
+              ))}
               {policies.map((page) => (
                 <Link key={page.slug} href={href(`/policies/${page.slug}`)} className="flex min-h-11 items-center transition-colors duration-(--duration-micro) hover:text-accent-strong">
                   <span className="link-underline pb-0.5">{pick(page.title, locale)}</span>

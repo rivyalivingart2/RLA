@@ -181,5 +181,121 @@
     ]
    }
   ]
+ },
+ {
+  "slug": "about",
+  "kind": "info",
+  "title": "Art for the way you live.",
+  "lead": "Furniture, resin art and personal expression. Discover how your space, references and story give a piece its direction.",
+  "sections": [
+   {
+    "heading": "Objects with a point of view",
+    "paragraphs": [
+     "RivyaLivingArt brings furniture, resin art and personal expression into one conversation. A dining table can anchor a room. A preserved flower can hold a memory. A small object can say something that a conventional gift cannot."
+    ]
+   },
+   {
+    "heading": "A starting point, not a fixed answer",
+    "paragraphs": [
+     "The collection helps you articulate what you like. Each piece opens a conversation about proportion, colour and purpose. We develop the final details with you."
+    ]
+   },
+   {
+    "heading": "The personal part matters",
+    "paragraphs": [
+     "Your references, the space around a piece and the story behind it give the design its direction. Every order is finalized in a direct WhatsApp conversation with the studio."
+    ]
+   }
+  ]
+ },
+ {
+  "slug": "process",
+  "kind": "info",
+  "title": "A piece, shaped together.",
+  "lead": "Find a starting point, prepare your brief and send the saved order details. The final design is agreed with you.",
+  "sections": [
+   {
+    "heading": "Discover",
+    "paragraphs": [
+     "Explore the collection and choose a starting point. Look at the shape, the material direction and how it could belong in your space or story."
+    ]
+   },
+   {
+    "heading": "Personalize",
+    "paragraphs": [
+     "Complete the piece’s form with your preferred dimensions, colours, personalization and reference images. Share your name and phone number so the studio can respond."
+    ]
+   },
+   {
+    "heading": "Place your inquiry",
+    "paragraphs": [
+     "Place Order saves your requirements and private references in our Studio. The saved receipt prepares your order message. Choose Open WhatsApp or Copy when you are ready. You press Send yourself."
+    ]
+   },
+   {
+    "heading": "Agree the details",
+    "paragraphs": [
+     "Discuss feasibility, the final design, quotation, payment and delivery directly on WhatsApp. Submitting a website inquiry does not confirm an order or collect payment."
+    ]
+   }
+  ]
+ },
+ {
+  "slug": "materials-care",
+  "kind": "info",
+  "title": "Materials and care",
+  "lead": "Explore the visual relationship between timber, resin, colour and the room around your piece. Care begins with the materials and finish agreed for your individual piece.",
+  "sections": [
+   {
+    "heading": "Texture meets depth.",
+    "paragraphs": []
+   },
+   {
+    "heading": "Timber and resin",
+    "level": 3,
+    "paragraphs": [
+     "Natural grain gives an object movement and variation. Resin introduces a contrasting depth and a way to work with colour and transparency. The balance between them begins with your brief."
+    ]
+   },
+   {
+    "heading": "Colour in context",
+    "level": 3,
+    "paragraphs": [
+     "Consider the surrounding finishes and the light in your room. Share photographs and references so we can discuss the colour direction together. Screen images are useful references, but they cannot guarantee the appearance of a finished material."
+    ]
+   },
+   {
+    "heading": "A finish for your setting",
+    "level": 3,
+    "paragraphs": [
+     "Tell us how the piece will be used. The studio will discuss a suitable surface direction and any care considerations as part of the final specification."
+    ]
+   },
+   {
+    "heading": "Live with it, thoughtfully.",
+    "paragraphs": []
+   },
+   {
+    "heading": "Follow the guidance for your piece",
+    "level": 3,
+    "paragraphs": [
+     "Different finishes and preserved materials need different care. Ask the studio for the instructions that apply to your final specification."
+    ]
+   },
+   {
+    "heading": "Begin gently",
+    "level": 3,
+    "paragraphs": [
+     "Use a soft cloth and avoid abrasive tools, harsh solvents and direct contact with hot cookware. Confirm any cleaning product with the studio before applying it to a resin surface."
+    ]
+   },
+   {
+    "heading": "Mind the setting",
+    "level": 3,
+    "paragraphs": [
+     "Discuss exposure to sunlight, heat and moisture when placing your order. If a piece changes or is accidentally damaged, share photographs with the studio before attempting a repair."
+    ]
+   }
+  ]
  }
 ]

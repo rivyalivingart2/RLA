@@ -41,6 +41,9 @@ npm run dev                  # http://localhost:3000
 │   │   │       ├── journal/        /en/journal          Articles, and one page per article
 │   │   │       ├── faq/            /en/faq              Questions, and one page per question
 │   │   │       ├── policies/       /en/policies/<name>  Delivery, returns, privacy, terms
+│   │   │       ├── about/          /en/about            Our story
+│   │   │       ├── process/        /en/process          How ordering works, step by step
+│   │   │       ├── materials-care/ /en/materials-care   Materials and care
 │   │   │       ├── contact/        /en/contact
 │   │   │       ├── style-guide/    /en/style-guide      The design system, shown working (private)
 │   │   │       ├── [...rest]/      Any other address: "Page not found"

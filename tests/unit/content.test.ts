@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { docFromSections, excerptOf, isVisible } from "../../src/features/content/types";
+import { infoPages } from "../../src/features/content/info-pages";
+import { docFromSections, excerptOf, isVisible, pagesFromSeed, partsOf } from "../../src/features/content/types";
 
 const read = (name: string) => JSON.parse(readFileSync(`db/seed/content/${name}.json`, "utf8"));
 
@@ -35,4 +36,22 @@ test("sections become a document of headings and paragraphs", () => {
 test("an excerpt is cut at a word", () => {
   assert.equal(excerptOf("short"), "short");
   assert.equal(excerptOf("one two three four", 9), "one two…");
+});
+
+test("a document is cut at its headings, and each information page has the parts its layout shows", () => {
+  const doc = docFromSections([{ heading: "Big", paragraphs: [] }, { heading: "Small", level: 3, paragraphs: ["a"] }, { heading: "Next", paragraphs: ["b"] }], "Lead");
+  const { before, parts } = partsOf(doc.content, 2);
+  assert.equal(before.length, 1);
+  assert.deepEqual(parts.map((part) => part.nodes.length), [2, 1]);
+  assert.equal(partsOf(parts[0].nodes, 3).parts.length, 1);
+
+  const pages = pagesFromSeed(read("pages"));
+  const expected = { about: 3, process: 4, "materials-care": 2 };
+  for (const [slug, count] of Object.entries(expected)) {
+    const page = pages.find((candidate) => candidate.slug === slug);
+    assert.ok(page && page.kind === "info" && slug in infoPages, slug);
+    assert.equal(partsOf(page.body.content, 2).parts.length, count, slug);
+  }
+  const care = pages.find((page) => page.slug === "materials-care")!;
+  assert.deepEqual(partsOf(care.body.content, 2).parts.map((part) => partsOf(part.nodes, 3).parts.length), [3, 3]);
 });

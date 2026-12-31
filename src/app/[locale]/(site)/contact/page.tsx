@@ -1,20 +1,23 @@
-import { Mail, MapPin, MessageCircle, Phone } from "lucide-react";
+import { Clock, Mail, MapPin, MessageCircle, Phone } from "lucide-react";
 import type { Metadata } from "next";
 import { buttonVariants } from "@/components/ui/button";
 import { getContactDetails, whatsappChatUrl } from "@/features/settings/queries";
+import { pick } from "@/i18n/localized";
 import { getText } from "@/i18n/server";
+import { siteConfig } from "@/lib/site-config";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getText()).t.contact.title };
 }
 
 export default async function ContactPage() {
-  const { t } = await getText();
+  const { locale, t } = await getText();
   const contact = await getContactDetails();
   const whatsapp = whatsappChatUrl(contact.whatsapp, t.contact.whatsAppMessage);
   const phoneHref = contact.phone ? `tel:${contact.phone.replace(/[^\d+]/g, "")}` : undefined;
   // Google's own embeddable map of a place. It needs no key and costs nothing.
   const mapSrc = contact.mapPlace ? `https://www.google.com/maps?q=${encodeURIComponent(contact.mapPlace)}&z=16&output=embed` : undefined;
+  const hours = contact.hours ? pick(contact.hours, locale) : undefined;
   const row = "flex min-h-12 items-center gap-4 border-b border-line py-3 transition-colors duration-(--duration-micro) hover:text-accent-strong";
 
   return (
@@ -54,12 +57,30 @@ export default async function ContactPage() {
             {contact.mapUrl ? (
               <li>
                 <a href={contact.mapUrl} target="_blank" rel="noopener noreferrer" className={row}>
-                  <MapPin className="size-5 shrink-0 text-accent" aria-hidden="true" />
-                  <span>
-                    <span className="type-caption block">{t.contact.findUs}</span>
-                    {t.contact.openMap}
-                  </span>
+                  <MapPin className="size-5 shrink-0 self-start text-accent" aria-hidden="true" />
+                  {contact.address ? (
+                    <span>
+                      <span className="type-caption block">{t.contact.address}</span>
+                      <span className="block">{siteConfig.name}</span>
+                      <span className="block text-muted">{contact.address}</span>
+                      <span className="link-underline mt-1 inline-block text-(length:--text-small) text-accent-strong">{t.contact.openMap}</span>
+                    </span>
+                  ) : (
+                    <span>
+                      <span className="type-caption block">{t.contact.findUs}</span>
+                      {t.contact.openMap}
+                    </span>
+                  )}
                 </a>
+              </li>
+            ) : null}
+            {hours ? (
+              <li className="flex min-h-12 items-center gap-4 border-b border-line py-3">
+                <Clock className="size-5 shrink-0 text-accent" aria-hidden="true" />
+                <span>
+                  <span className="type-caption block">{t.contact.hours}</span>
+                  {hours}
+                </span>
               </li>
             ) : null}
           </ul>

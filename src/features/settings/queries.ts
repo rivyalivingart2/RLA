@@ -2,10 +2,18 @@ import "server-only";
 import { eq } from "drizzle-orm";
 import { cacheLife, cacheTag } from "next/cache";
 import { getDb } from "@/db/client";
-import { siteSettings } from "@/db/schema";
+import { type LocalizedText, siteSettings } from "@/db/schema";
 import seed from "../../../db/seed/content/settings.json";
 
-export type ContactDetails = { whatsapp?: string; phone?: string; email?: string; mapUrl?: string; mapPlace?: string };
+export type ContactDetails = {
+  whatsapp?: string;
+  phone?: string;
+  email?: string;
+  mapUrl?: string;
+  mapPlace?: string;
+  address?: string;
+  hours?: LocalizedText;
+};
 
 /**
  * The shop's contact details. Settings saved in Studio (in the database) win;
@@ -27,6 +35,8 @@ export async function getContactDetails(): Promise<ContactDetails> {
     email: row?.email || fallback.email,
     mapUrl: row?.mapUrl || fallback.mapUrl,
     mapPlace: row?.mapPlace || fallback.mapPlace,
+    address: row?.address || fallback.address,
+    hours: row?.hours || fallback.hours,
   };
 }
 

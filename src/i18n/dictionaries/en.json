@@ -16,7 +16,11 @@
     "saved": "Saved",
     "journal": "Journal",
     "faq": "Questions",
-    "policies": "Policies"
+    "policies": "Policies",
+    "about": "Our story",
+    "process": "Process",
+    "materialsCare": "Materials and care",
+    "information": "Information"
   },
   "common": {
     "visualization": "Design visualization",
@@ -130,7 +134,9 @@
     "whatsapp": "WhatsApp",
     "mapTitle": "Map of where Rivya Living Art is",
     "openMap": "Open in Google Maps",
-    "findUs": "Find us"
+    "findUs": "Find us",
+    "address": "Address",
+    "hours": "Hours"
   },
   "saved": {
     "title": "Saved pieces",
@@ -170,5 +176,19 @@
   "policies": {
     "effective": "In effect from {date}.",
     "notInEffect": "Not yet in effect."
+  },
+  "info": {
+    "toProcess": "Follow the process",
+    "toMaterials": "Read about materials and care",
+    "toShop": "See the shop",
+    "toContact": "Ask about your piece",
+    "toStory": "Read our story",
+    "images": {
+      "table": "A long timber dining table with a river of blue resin, in a dining room by the sea",
+      "garland": "A flower garland kept in resin inside a dark frame, on a blue wall",
+      "coffeeTable": "A round timber and blue resin coffee table in a living room",
+      "coasters": "A stack of round timber and blue resin coasters on a wooden table",
+      "cube": "A clear blue resin cube with a gold lattice inside, on a wooden table"
+    }
   }
 }

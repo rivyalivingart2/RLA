@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { Suspense } from "react";
+import { getPages } from "@/features/content/queries";
 import { getText } from "@/i18n/server";
 import { siteConfig, siteNav } from "@/lib/site-config";
 import { LanguageSwitcher } from "./language-switcher";
@@ -8,7 +9,8 @@ import { MobileMenu } from "./mobile-menu";
 
 export async function SiteHeader() {
   const { locale, t, href } = await getText();
-  const links = siteNav.map((item) => ({ href: href(item.path), label: t.nav[item.key] }));
+  const pages = new Set((await getPages()).map((page) => page.slug));
+  const links = siteNav.filter((item) => !item.page || pages.has(item.page)).map((item) => ({ href: href(item.path), label: t.nav[item.key] }));
 
   return (
     <header className="sticky top-0 z-(--z-header) bg-scrim backdrop-blur-md">

@@ -43,7 +43,7 @@ export type Page = {
 };
 
 /** Headed sections of plain paragraphs: how the seed files hold an article or a policy. */
-export type SeedSection = { heading: string; paragraphs: string[] };
+export type SeedSection = { heading: string; paragraphs: string[]; /** 3 for a heading inside a larger part; 2 when left out. */ level?: 2 | 3 };
 
 export function docFromSections(sections: SeedSection[], lead?: string | null): RichDoc {
   const text = (value: string): RichText[] => [{ type: "text", text: value }];
@@ -52,7 +52,7 @@ export function docFromSections(sections: SeedSection[], lead?: string | null): 
     content: [
       ...(lead ? [{ type: "paragraph" as const, content: text(lead) }] : []),
       ...sections.flatMap((section): RichNode[] => [
-        ...(section.heading ? [{ type: "heading" as const, attrs: { level: 2 as const }, content: text(section.heading) }] : []),
+        ...(section.heading ? [{ type: "heading" as const, attrs: { level: section.level ?? (2 as const) }, content: text(section.heading) }] : []),
         ...section.paragraphs.map((paragraph) => ({ type: "paragraph" as const, content: text(paragraph) })),
       ]),
     ],
@@ -61,7 +61,7 @@ export function docFromSections(sections: SeedSection[], lead?: string | null): 
 
 type SeedFaq = { slug: string; question: string; answer: string; topic?: string; policySlug?: string | null };
 type SeedPost = { slug: string; title: string; excerpt: string; topics: string[]; sections: SeedSection[] };
-type SeedPage = { slug: string; kind: string; title: string; lead?: string | null; sections: SeedSection[] };
+type SeedPage = { slug: string; kind: string; title: string; lead?: string | null; sections: (Omit<SeedSection, "level"> & { level?: number })[] };
 
 /** Everything in db/seed/content starts as a draft: nothing is public until the owner publishes it. */
 export function faqsFromSeed(rows: SeedFaq[]): Faq[] {
@@ -89,10 +89,26 @@ export function pagesFromSeed(rows: SeedPage[]): Page[] {
     slug: row.slug,
     kind: row.kind === "policy" ? "policy" : "info",
     title: { en: row.title },
-    body: docFromSections(row.sections, row.lead),
+    body: docFromSections(row.sections.map((section) => ({ ...section, level: section.level === 3 ? 3 : 2 })), row.lead),
     effectiveOn: undefined,
     status: "draft",
   }));
+}
+
+export type DocPart = { heading: RichText[]; nodes: RichNode[] };
+
+/**
+ * Cuts a document at its headings of one level: what comes before the first
+ * such heading, then each heading with everything up to the next one.
+ */
+export function partsOf(nodes: RichNode[], level: 2 | 3): { before: RichNode[]; parts: DocPart[] } {
+  const before: RichNode[] = [];
+  const parts: DocPart[] = [];
+  for (const node of nodes) {
+    if (node.type === "heading" && node.attrs.level === level) parts.push({ heading: node.content, nodes: [] });
+    else (parts.at(-1)?.nodes ?? before).push(node);
+  }
+  return { before, parts };
 }
 
 /**

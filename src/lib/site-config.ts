@@ -10,13 +10,24 @@ export const siteConfig = {
   indexable: process.env.SITE_INDEXABLE === "true",
 } as const;
 
-/** Links shown in the public site's header and footer. `key` names the label in the dictionaries. */
+/**
+ * Links shown in the public site's header and footer. `key` names the label in
+ * the dictionaries. A link with a `page` is shown only while that page (its
+ * address in the `pages` table) may be seen by visitors.
+ */
 export const siteNav = [
-  { path: "/shop", key: "shop" },
-  { path: "/journal", key: "journal" },
-  { path: "/faq", key: "faq" },
-  { path: "/saved", key: "saved" },
-  { path: "/contact", key: "contact" },
+  { path: "/shop", key: "shop", page: null },
+  { path: "/about", key: "about", page: "about" },
+  { path: "/journal", key: "journal", page: null },
+  { path: "/faq", key: "faq", page: null },
+  { path: "/saved", key: "saved", page: null },
+  { path: "/contact", key: "contact", page: null },
+] as const;
+
+/** Smaller links in the footer, before the policies. */
+export const footerNav = [
+  { path: "/process", key: "process", page: "process" },
+  { path: "/materials-care", key: "materialsCare", page: "materials-care" },
 ] as const;
 
 /** Links shown in the Studio sidebar. */

@@ -728,6 +728,10 @@ export const siteSettings = pgTable("site_settings", {
   mapUrl: text("map_url"),
   /** The address or plus code the contact page's map is drawn for. */
   mapPlace: text("map_place"),
+  /** The postal address printed on the contact page. */
+  address: text("address"),
+  /** Opening hours as visitors read them, for example "Open 24 hours". */
+  hours: localized("hours"),
   /** { instagram, facebook, youtube, pinterest }: full links. */
   social: jsonb("social").$type<Record<string, string>>().notNull().default({}),
   /** The bar above the header. Hidden unless `announcementActive` is true. */

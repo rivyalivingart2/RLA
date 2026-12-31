@@ -39,6 +39,11 @@ function renderNode(node: RichNode, key: number): ReactNode {
   }
 }
 
+/** One line of a document (a heading, say) with its bold, italic and link marks. */
+export function RichLine({ parts }: { parts: Text[] }) {
+  return <>{renderText(parts)}</>;
+}
+
 function renderText(parts: Text[]): ReactNode {
   return parts.map((part, index) => {
     let content: ReactNode = part.text;
