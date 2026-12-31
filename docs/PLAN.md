@@ -104,14 +104,17 @@ Visitor-facing text is stored per language as `{ en, hi, gu }`. Editable records
 | `activity_log` | Who changed what, and when |
 | `staff`, `staff_sessions`, `login_attempts`, `staff_requests` | Studio users, logins, rate limiting, account and password-reset requests |
 | `rate_limits` | Order and review attempts per visitor |
-| `site_settings` | WhatsApp number, phone, email, map link, social links, announcement bar |
+| `site_settings` | WhatsApp number, phone, email, map link and map place, social links, announcement bar |
 
 The six existing tables are changed by migrations; the 120 products are kept. `npm run build` applies migrations on any host.
 
-State on 31 December 2026: all tables above are defined in `src/db/schema.ts`. Two migrations wait for the next deploy:
+State on 31 December 2026: all tables above are defined in `src/db/schema.ts`. Three migrations wait for the next deploy:
 
 - `0001_full_schema` creates the new tables and moves each product's category, pictures and order-form questions into `categories`, `media`, `product_images` and `product_fields`. It deletes nothing.
 - `0002_drop_moved_product_columns` first checks that every category, picture and question arrived, and only then removes the old columns.
+- `0003_contact_map_place` adds one column to `site_settings` for the place the contact page's map is drawn for.
+
+After the migrations, the same build step loads the draft journal, questions, policy pages and contact details from `db/seed/content`, only where the database has nothing (see `db/seed/README.md`).
 
 Each migration runs as one transaction (`src/db/migrate.ts`): it finishes completely or leaves the database exactly as it was. The tests run both migrations on a copy of the data in its old shape and compare the result, product by product, with the seed file. The live data was compared with the seed file on this date (read only) and is identical, so the test covers what the live database holds.
 
