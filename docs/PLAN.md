@@ -296,6 +296,35 @@ At the start of each page's design: reference research, recorded in the matrix. 
 | 5. Languages and SEO | Hindi and Gujarati, sitemap, structured data, hreflang, redirects | Language addresses and switcher done; menus translated, page text still English |
 | 6. Polish and performance | Full motion set, pause control, Lighthouse and accessibility pass, final visual QA and scorecard | First CSS animations done, and the hero heading rises line by line |
 
+### Build list for the remaining work
+
+Given by the owner on 31 December 2026. Built in this order, one batch at a time. A box is ticked only when the batch is finished: lint, typecheck, tests and build pass; new logic has unit tests; it works in a browser on the throwaway local database; every new page is checked at the six widths and logged in `docs/VISUAL_QA.md`; this plan and `README.md` are updated; the work is committed and pushed. Nothing here is deployed until the owner writes "deploy".
+
+Phase 4, the rest of Studio:
+
+- [ ] **A. Products.** List with search and filters; edit text, size, material, price, delivery days, featured, order; variants; pictures with drag-to-reorder and required alt text; the order-form questions; collections and categories; draft, preview, publish; edit history (latest 20); a warning when two people edit the same record.
+- [ ] **B. Photo and video library**, with the upload rules of section 8.
+- [ ] **C. Editor** (Tiptap) for pages and journal articles; add and delete questions; home page sections; announcement bar.
+- [ ] **D. Creations, testimonials and Instagram posts.** Studio screens and the public pages. They start empty and stay hidden until a real entry exists. No sample entries.
+- [ ] **E. Orders.** Board view, printable order card, manual orders, CSV export (5,000 rows at most, logged), deleting a customer's data under the rules of section 7 (owner only; an open order or a hold stops it).
+- [ ] **F. Excel import** of Rivya's own products, with a preview and an error report. Never `Resin_Products_Database.xlsx` or the resin guide.
+- [ ] **G. Redirects, SEO check, language review screen, Ctrl K search**, and the dashboard's "needs attention" list.
+- [ ] **H. Playwright tests** in `tests/e2e` for the order flow and Studio login.
+
+Phase 5, languages and SEO:
+
+- [ ] Hindi and Gujarati for all fixed text, with matching Noto fonts.
+- [ ] Hindi and Gujarati for all database text, each translation marked "needs review" in Studio until the owner has checked it.
+- [ ] Sitemap, per-page metadata, Open Graph images, hreflang.
+- [ ] Product and Organization structured data. Star ratings only from real approved reviews. Nothing is listed until `SITE_INDEXABLE=true`.
+
+Phase 6, polish:
+
+- [ ] The full motion set of section 10.
+- [ ] The "Pause effects" control, reduced motion, and heavy effects off on phones and slow connections.
+- [ ] Lighthouse 90+ on mobile for Performance, SEO and Accessibility; WCAG AA.
+- [ ] Final visual check of every page, and the scorecard in `docs/VISUAL_QA.md`.
+
 ## 15. Needed from the owner
 
 - An official light version of the logo, if one exists.
