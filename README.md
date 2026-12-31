@@ -15,7 +15,7 @@ npm run dev                  # http://localhost:3000
 | Command | What it does |
 |---|---|
 | `npm run dev` | Start the site on your computer |
-| `npm run build` | Build the site the way Netlify does |
+| `npm run build` | Update the database (if `DATABASE_URL` is set), then build. Netlify and Vercel both run this |
 | `npm run lint` | Find code mistakes |
 | `npm run typecheck` | Check types |
 | `npm test` | Run the unit tests |
@@ -74,7 +74,7 @@ npm run dev                  # http://localhost:3000
 │   ├── seed/                       Starting catalogue, loaded by `npm run db:setup`
 │   └── legacy/                     Old-site exports (never committed)
 ├── tests/{unit,e2e}/
-├── docs/                           ORDER-FLOW.md, TOOLS.md
+├── docs/                           PLAN.md, HOSTING.md, ORDER-FLOW.md, TOOLS.md
 ├── .claude/skills/                 Design and development skills (see SKILLS.md)
 └── .env.example                    The settings the site needs
 ```

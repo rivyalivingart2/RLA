@@ -48,9 +48,10 @@ Text shown to visitors is stored per language as `{ en, hi, gu }`.
 | `product_variants` | Sizes and options | product, label, price, sort order, active |
 | `product_images` | Product photos, ordered | product, media, sort order |
 | `product_fields` | Customization questions on the order form | product, label (3 languages), type, options, required |
-| `media` | Every image and video | where it is stored (public file or private blob), alt text, width, height, size, type |
+| `media` | Every image and video | where it is stored (public file or private stored file), alt text, width, height, size, type |
 | `orders` | One row per order | order ID, status, product + variant (name and price copied in), customization, answers, date needed, customer name, phone, address, language |
-| `order_photos` | Customer reference photos | order, private blob key, type, size |
+| `order_photos` | Customer reference photos | order, stored file, type, size |
+| `stored_files` | Private files themselves (resized photos, Studio uploads), so they do not depend on the host | key, content, type, size |
 | `order_notes` | Staff notes on an order | order, staff, text |
 | `order_events` | Status history and recent activity | order, staff, from status, to status, time |
 | `pages` | About, FAQ, policy pages | slug, title and Tiptap body (3 languages), published |
@@ -67,7 +68,7 @@ Text shown to visitors is stored per language as `{ en, hi, gu }`.
 | `site_settings` | One row | WhatsApp number, social links, announcement bar (3 languages) |
 
 Order statuses: new, confirmed, making, shipped, delivered, cancelled.
-22 tables in all. The six that exist today are changed with migrations; the 120 products are kept.
+23 tables in all. The six that exist today are changed with migrations; the 120 products are kept.
 
 How the new parts work:
 
@@ -172,7 +173,7 @@ Design rules from the owner (applied to every public page):
 
 ## 5. Phases
 
-One merge to `main` per phase, so each phase costs one Netlify deploy.
+Nothing is deployed without the owner's permission. Work is saved on branches; at the end of a phase the owner is asked, and only then is `main` updated, which is what triggers the host to deploy. The site runs on Netlify or Vercel with the same code (`docs/HOSTING.md`).
 
 | Phase | Result | How you test it |
 |---|---|---|
@@ -193,4 +194,5 @@ One merge to `main` per phase, so each phase costs one Netlify deploy.
 - **Policy pages**: the actual shipping, return and payment terms are needed; they will not be invented.
 - **Lighthouse 90+** is a target that is measured in phase 6, not a promise made in advance. Scroll-pinned video and GSAP are the main risk on mid-range phones.
 - **TypeScript** is 6.0.3, the newest version Next.js supports.
-- **Private until launch**: the site stays behind the Netlify team login while it is being built. It goes public on a new domain when all work is complete.
+- **Vercel cost**: Vercel's free plan does not allow commercial sites, so a live shop there needs its paid plan. Netlify stays the free option.
+- **Private until launch**: the site stays behind the host's login lock while it is being built. It goes public on a new domain when all work is complete.

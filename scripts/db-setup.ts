@@ -1,7 +1,7 @@
 /**
  * Brings this site's database up to date: applies new migrations, then loads
  * the starting catalogue if the products table is empty. Safe to run again.
- * Netlify runs it before every build. Without DATABASE_URL it does nothing.
+ * `npm run build` runs it first, on any host. Without DATABASE_URL it does nothing.
  *
  *   npm run db:setup
  */
