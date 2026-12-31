@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { InstagramIcon } from "@/components/icons";
 import { getPages } from "@/features/content/queries";
+import { getContactDetails } from "@/features/settings/queries";
 import { pick } from "@/i18n/localized";
 import { getText } from "@/i18n/server";
 import { footerNav, siteConfig, siteNav } from "@/lib/site-config";
@@ -9,6 +11,7 @@ import { LanguageSwitcher } from "./language-switcher";
 export async function SiteFooter() {
   const { locale, t, href } = await getText();
   const pages = await getPages();
+  const { instagram } = await getContactDetails();
   const slugs = new Set(pages.map((page) => page.slug));
   const policies = pages.filter((page) => page.kind === "policy");
   const more = footerNav.filter((item) => slugs.has(item.page));
@@ -19,6 +22,12 @@ export async function SiteFooter() {
         <div>
           <p className="font-serif text-2xl">{siteConfig.name}</p>
           <p className="eyebrow mt-3">{t.site.slogan}</p>
+          {instagram ? (
+            <a href={instagram} target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex min-h-11 items-center gap-2 text-(length:--text-small) text-muted transition-colors duration-(--duration-micro) hover:text-accent-strong">
+              <InstagramIcon className="size-5" />
+              <span className="link-underline pb-0.5">{t.contact.instagram}</span>
+            </a>
+          ) : null}
         </div>
         <div className="flex flex-col gap-1 lg:items-end">
           <nav aria-label={t.nav.footer} className="type-nav flex flex-wrap gap-x-8">

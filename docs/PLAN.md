@@ -18,7 +18,7 @@ Where this plan differs from the original brief (`RLA build brief`), this plan w
 
 Built so far (phase 1 complete, phase 2 begun; see section 14): project structure; the full token system (colour, status colours, type hierarchy, shape, space, elevation, layers, breakpoints, container widths) and four fonts; the shared interface parts in `src/components/ui`; the custom icons; the full database schema with migrations that keep the 120 products; addresses in three languages (`/en`, `/hi`, `/gu`) with a remembered language switcher and a phone menu; the home page, shop list, 120 product pages and contact page (older styling, since redesigned, see below); a private style-guide page at `/en/style-guide`; a locked Studio shell; the WhatsApp message builder; database setup that runs with every build.
 
-Phase 2 so far: the home page redesigned (full-screen hero, the three collections, one piece from each category, how ordering works, custom order call); the shop with search, filters (collection, category, size), sorting, quick view and a page for each collection; the product page with picture zoom, "What we settle with you", similar pieces and a save button; saved pieces at `/saved`, kept in the visitor's browser; the round Ask on WhatsApp button on every page; the journal and the questions (each a searchable list, 24 at a time, plus a page per item); the four policy pages; the contact page with phone, email, WhatsApp, address, hours and a map; Our story, Process and Materials and care. 36 passing tests.
+Phase 2 so far: the home page redesigned (full-screen hero, the three collections, one piece from each category, how ordering works, custom order call); the shop with search, filters (collection, category, size), sorting, quick view and a page for each collection; the product page with picture zoom, "What we settle with you", similar pieces and a save button; saved pieces at `/saved`, kept in the visitor's browser; the round Ask on WhatsApp button on every page; the journal and the questions (each a searchable list, 24 at a time, plus a page per item); the four policy pages; the contact page with phone, email, WhatsApp, Instagram, address, visiting hours, reply time and a map; Our story, Process and Materials and care. 36 passing tests.
 
 The journal (120 articles), the questions (120), the policies and the three information pages are **drafts** brought over from the previous website's repository (its files, not its database). They are visible, marked as drafts, only while the site is private, and need the owner's approval. Their text lives in the database, where Studio (phase 4) will edit and publish them.
 
@@ -104,16 +104,17 @@ Visitor-facing text is stored per language as `{ en, hi, gu }`. Editable records
 | `activity_log` | Who changed what, and when |
 | `staff`, `staff_sessions`, `login_attempts`, `staff_requests` | Studio users, logins, rate limiting, account and password-reset requests |
 | `rate_limits` | Order and review attempts per visitor |
-| `site_settings` | WhatsApp number, phone, email, address, opening hours, map link and map place, social links, announcement bar |
+| `site_settings` | WhatsApp number, phone, email, address, visiting hours, usual reply time, map link and map place, social links, announcement bar |
 
 The six existing tables are changed by migrations; the 120 products are kept. `npm run build` applies migrations on any host.
 
-State on 31 December 2026: all tables above are defined in `src/db/schema.ts`. Four migrations wait for the next deploy:
+State on 31 December 2026: all tables above are defined in `src/db/schema.ts`. Five migrations wait for the next deploy:
 
 - `0001_full_schema` creates the new tables and moves each product's category, pictures and order-form questions into `categories`, `media`, `product_images` and `product_fields`. It deletes nothing.
 - `0002_drop_moved_product_columns` first checks that every category, picture and question arrived, and only then removes the old columns.
 - `0003_contact_map_place` adds one column to `site_settings` for the place the contact page's map is drawn for.
 - `0004_contact_address_hours` adds the address and the opening hours to `site_settings`.
+- `0005_contact_reply_time` adds the usual reply time to `site_settings`.
 
 After the migrations, the same build step loads the draft journal, questions, policy pages and contact details from `db/seed/content`, only where the database has nothing (see `db/seed/README.md`).
 
@@ -291,7 +292,7 @@ At the start of each page's design: reference research, recorded in the matrix. 
 - The hero film and other videos (they are still only on Google Drive; a zip upload is quickest).
 - Real photos of finished pieces for Creations; Instagram post links; real testimonials with permission.
 - Approval of the drafts: 120 journal articles, 120 questions, four policy pages and three information pages (answered 31 December 2026: bring them in as drafts, editable from Studio). The privacy draft was corrected for this site. It and the Process page (which describes the order form) must be read again when the order form is built.
-- The Google listing behind the map link is still named "Resin Riva" and shows the old phone number (+91 95108 91776); the owner confirmed +91 8320404132 is the right one. The listing is the owner's to update. The contact page prints the listing's address and hours ("Open 24 hours") under the name Rivya Living Art.
-- How soon a message is usually answered (the listing does not say, so the site does not either), and the Instagram account to link (the listing links @resinriva).
+- The Google listing behind the map link is still named "Resin Riva" and shows the old phone number (+91 95108 91776); the owner confirmed +91 8320404132 is the right one. The listing is the owner's to update. The contact page prints the listing's address under the name Rivya Living Art.
+- Settled by the owner on 31 December 2026 and in use: "Studio visits by appointment only" in place of the listing's "Open 24 hours"; "We usually reply within 24 hours."; the official Instagram account is @resinriva (linked on the contact page and in the footer).
 - Review of the Hindi and Gujarati text. The first of it is written, in the menus only (`src/i18n/dictionaries/hi.json` and `gu.json`: Shop, Contact, Menu, Language, "Design visualization", "Price on request", "Ask on WhatsApp", "Page not found").
 - Email, phone and map link for the contact page: given 31 December 2026 and in use.

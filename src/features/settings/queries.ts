@@ -13,6 +13,9 @@ export type ContactDetails = {
   mapPlace?: string;
   address?: string;
   hours?: LocalizedText;
+  replyTime?: LocalizedText;
+  /** Full link to the Instagram account. */
+  instagram?: string;
 };
 
 /**
@@ -25,7 +28,8 @@ export async function getContactDetails(): Promise<ContactDetails> {
   cacheTag("settings");
 
   // The owner's starting details (db/seed/content/settings.json) are used wherever Studio has saved nothing.
-  const fallback: ContactDetails = { ...seed, whatsapp: process.env.WHATSAPP_NUMBER || seed.whatsapp };
+  const { social, ...details } = seed;
+  const fallback: ContactDetails = { ...details, instagram: social.instagram, whatsapp: process.env.WHATSAPP_NUMBER || seed.whatsapp };
   if (!process.env.DATABASE_URL) return fallback;
 
   const [row] = await getDb().select().from(siteSettings).where(eq(siteSettings.id, 1)).limit(1);
@@ -37,6 +41,8 @@ export async function getContactDetails(): Promise<ContactDetails> {
     mapPlace: row?.mapPlace || fallback.mapPlace,
     address: row?.address || fallback.address,
     hours: row?.hours || fallback.hours,
+    replyTime: row?.replyTime || fallback.replyTime,
+    instagram: row?.social.instagram || fallback.instagram,
   };
 }
 

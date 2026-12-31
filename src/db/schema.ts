@@ -730,8 +730,10 @@ export const siteSettings = pgTable("site_settings", {
   mapPlace: text("map_place"),
   /** The postal address printed on the contact page. */
   address: text("address"),
-  /** Opening hours as visitors read them, for example "Open 24 hours". */
+  /** When the studio can be visited, as visitors read it. */
   hours: localized("hours"),
+  /** How soon a message is usually answered, as visitors read it. */
+  replyTime: localized("reply_time"),
   /** { instagram, facebook, youtube, pinterest }: full links. */
   social: jsonb("social").$type<Record<string, string>>().notNull().default({}),
   /** The bar above the header. Hidden unless `announcementActive` is true. */

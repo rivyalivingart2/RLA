@@ -135,7 +135,7 @@ export type ContentSeed = {
   faqs: Parameters<typeof faqsFromSeed>[0];
   journal: Parameters<typeof postsFromSeed>[0];
   pages: Parameters<typeof pagesFromSeed>[0];
-  settings: { email: string; phone: string; whatsapp: string; mapUrl: string; mapPlace: string; address: string; hours: LocalizedText };
+  settings: { email: string; phone: string; whatsapp: string; mapUrl: string; mapPlace: string; address: string; hours: LocalizedText; replyTime: LocalizedText; social: Record<string, string> };
 };
 
 /**
@@ -185,12 +185,12 @@ export async function seedContentIfMissing(executor: SqlExecutor, seed: ContentS
     const { sql, params } = query.toSQL();
     return { text: sql, params };
   });
-  const { email, phone, whatsapp, mapUrl, mapPlace, address, hours } = seed.settings;
+  const { email, phone, whatsapp, mapUrl, mapPlace, address, hours, replyTime, social } = seed.settings;
   await executor.transaction([
     ...inserts,
     {
-      text: `UPDATE "site_settings" SET "email" = COALESCE("email", $1), "phone" = COALESCE("phone", $2), "whatsapp" = COALESCE("whatsapp", $3), "map_url" = COALESCE("map_url", $4), "map_place" = COALESCE("map_place", $5), "address" = COALESCE("address", $6), "hours" = COALESCE("hours", $7::jsonb) WHERE "id" = 1`,
-      params: [email, phone, whatsapp, mapUrl, mapPlace, address, JSON.stringify(hours)],
+      text: `UPDATE "site_settings" SET "email" = COALESCE("email", $1), "phone" = COALESCE("phone", $2), "whatsapp" = COALESCE("whatsapp", $3), "map_url" = COALESCE("map_url", $4), "map_place" = COALESCE("map_place", $5), "address" = COALESCE("address", $6), "hours" = COALESCE("hours", $7::jsonb), "reply_time" = COALESCE("reply_time", $8::jsonb), "social" = CASE WHEN "social" = '{}'::jsonb THEN $9::jsonb ELSE "social" END WHERE "id" = 1`,
+      params: [email, phone, whatsapp, mapUrl, mapPlace, address, JSON.stringify(hours), JSON.stringify(replyTime), JSON.stringify(social)],
     },
   ]);
   return { faqs: faqRows.length, posts: postRows.length, pages: pageRows.length };

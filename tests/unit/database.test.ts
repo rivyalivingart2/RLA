@@ -44,7 +44,7 @@ async function insertProductsInTheOldShape(executor: ReturnType<typeof createTes
 
 test("a new database: migrations apply, the catalogue loads once, and reads back unchanged", async () => {
   const { executor, db } = createTestDatabase();
-  assert.equal(await applyMigrations(executor, { migrationsFolder }), 5);
+  assert.equal(await applyMigrations(executor, { migrationsFolder }), 6);
   assert.equal(await applyMigrations(executor, { migrationsFolder }), 0, "a second run applies nothing");
 
   assert.equal(await seedProductsIfEmpty(executor, snapshot), snapshot.length);
@@ -62,7 +62,7 @@ test("the live database: migrations 0001 and 0002 keep every product, picture an
   const total = await insertProductsInTheOldShape(executor);
   assert.equal(total, 120);
 
-  assert.equal(await applyMigrations(executor, { migrationsFolder }), 4);
+  assert.equal(await applyMigrations(executor, { migrationsFolder }), 5);
   assert.equal(await seedProductsIfEmpty(executor, snapshot), 0, "existing products are never reloaded");
 
   const read = await loadCatalogue(db);
@@ -149,12 +149,20 @@ test("draft content loads once, keeps its order, and never overwrites what is al
   assert.deepEqual(pages.find((page) => page.slug === "delivery"), pagesFromSeed(seed.pages).find((page) => page.slug === "delivery"));
   assert.ok([...(await loadFaqs(db)), ...(await loadPosts(db))].every((row) => row.status === "draft"), "everything arrives as a draft");
 
-  const [settings] = await executor.query(`SELECT "email", "phone", "map_place", "address", "hours" FROM "site_settings" WHERE "id" = 1`);
+  const [settings] = await executor.query(`SELECT "email", "phone", "map_place", "address", "hours", "reply_time", "social" FROM "site_settings" WHERE "id" = 1`);
   assert.deepEqual(settings, {
     email: "owner@example.com",
     phone: seed.settings.phone,
     map_place: seed.settings.mapPlace,
     address: seed.settings.address,
     hours: seed.settings.hours,
+    reply_time: seed.settings.replyTime,
+    social: seed.settings.social,
   });
+
+  // Links and hours changed later (as in Studio) survive the next build.
+  await executor.query(`UPDATE "site_settings" SET "social" = '{"instagram": "https://www.instagram.com/another/"}', "hours" = '{"en": "Closed on Sunday"}' WHERE "id" = 1`);
+  await seedContentIfMissing(executor, seed);
+  const [later] = await executor.query(`SELECT "social", "hours" FROM "site_settings" WHERE "id" = 1`);
+  assert.deepEqual(later, { social: { instagram: "https://www.instagram.com/another/" }, hours: { en: "Closed on Sunday" } });
 });

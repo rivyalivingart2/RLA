@@ -5,5 +5,7 @@
  "mapUrl": "https://maps.app.goo.gl/C2tggdCKJQAsQXYa9",
  "mapPlace": "7W38+RQ Valak, Gujarat, India",
  "address": "Oculus Residency, 67, Gam Road, Valak, Surat, Gujarat 395013, India",
- "hours": { "en": "Open 24 hours" }
+ "hours": { "en": "Studio visits by appointment only. You can send an enquiry anytime." },
+ "replyTime": { "en": "We usually reply within 24 hours." },
+ "social": { "instagram": "https://www.instagram.com/resinriva/" }
 }

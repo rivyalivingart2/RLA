@@ -81,3 +81,14 @@ export function KeepsakeFrameIcon(props: SVGProps<SVGSVGElement>) {
     </Icon>
   );
 }
+
+/** The usual outline for an Instagram link: a rounded square, a lens and a dot. Lucide no longer carries one. */
+export function InstagramIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <Icon {...props}>
+      <rect x="3" y="3" width="18" height="18" rx="5" />
+      <circle cx="12" cy="12" r="4" />
+      <path d="M17.25 6.75h.01" />
+    </Icon>
+  );
+}
