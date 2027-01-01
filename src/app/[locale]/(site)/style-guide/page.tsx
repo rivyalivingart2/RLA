@@ -94,8 +94,7 @@ const durations = [
 const layers = [
   { token: "--z-cursor", name: "Cursor light" },
   { token: "--z-toast", name: "Short confirmations" },
-  { token: "--z-dialog", name: "Dialogs, the phone menu, quick view" },
-  { token: "--z-overlay", name: "The dimmed page behind a dialog" },
+  { token: "--z-dialog", name: "Dialogs, the phone menu, quick view, and the dimmed page behind them" },
   { token: "--z-floating", name: "Ask on WhatsApp button" },
   { token: "--z-header", name: "Sticky header" },
   { token: "--z-raised", name: "A card lifted on hover" },
@@ -283,7 +282,7 @@ export default async function StyleGuidePage() {
               </TypeRow>
               <TypeRow spec={typeRoles[8]}>
                 <p className="type-caption">
-                  {sample?.name}. {t.common.visualization}.
+                  {sample?.images[0]?.visualization ? `${sample.name}. ${t.common.visualization}.` : sample?.name}
                 </p>
               </TypeRow>
             </div>

@@ -1,12 +1,13 @@
 import { ArrowRight, MessageCircle } from "lucide-react";
-import Image, { getImageProps } from "next/image";
 import Link from "next/link";
+import { HeroPicture, SitePicture } from "@/components/site/picture";
 import { ProductCard } from "@/components/site/product-card";
 import { buttonVariants } from "@/components/ui/button";
 import { homePicks } from "@/features/products/home";
 import { priceLine } from "@/features/products/price";
 import { getCollectionDescriptions, getProducts } from "@/features/products/queries";
 import { toSummary } from "@/features/products/summary";
+import type { Product } from "@/features/products/types";
 import { format } from "@/i18n/dictionaries";
 import { getText } from "@/i18n/server";
 
@@ -20,6 +21,8 @@ export default async function HomePage() {
 
   const heroWide = hero?.images.find((image) => image.role === "scene") ?? hero?.images[0];
   const heroTall = hero?.images[0];
+  /** The name of a piece under its picture. A design visualization says so; a photograph of a finished piece does not. */
+  const captionOf = (piece: Product) => (piece.images[0]?.visualization ? `${piece.name}. ${t.common.visualization}.` : piece.name);
 
   const steps = [
     { title: t.home.step1Title, text: t.home.step1Text },
@@ -27,22 +30,14 @@ export default async function HomePage() {
     { title: t.home.step3Title, text: t.home.step3Text },
   ];
 
-  const picture = heroWide && heroTall ? heroPicture(heroWide.src, heroTall.src) : null;
-
   return (
     <>
       {/* Hero: one picture across the whole screen, fading into the page below it. */}
       <section className="relative isolate flex min-h-[min(92svh,60rem)] flex-col justify-end overflow-hidden">
         {/* The picture and its shading fade out together at the bottom, so the page beneath shows through with no edge. */}
         <div aria-hidden="true" className="absolute inset-0 -z-10 [mask-image:linear-gradient(to_bottom,black_72%,transparent)]">
-          {picture ? (
-            <picture>
-              <source media="(min-width: 768px)" srcSet={picture.wide} sizes="100vw" />
-              <source srcSet={picture.tall} sizes="100vw" />
-              {/* A plain img, built by getImageProps: this is how next/image offers two crops of one picture. */}
-              <img {...picture.img} alt="" fetchPriority="high" className="absolute inset-0 size-full object-cover" />
-            </picture>
-          ) : null}
+          {/* The wide room scene from tablets up, the main picture on a phone. */}
+          {heroWide && heroTall ? <HeroPicture wide={heroWide} tall={heroTall} /> : null}
           <div className="absolute inset-0 bg-linear-to-t from-background/95 from-15% via-background/65 via-50% to-background/10" />
           <div className="absolute inset-0 bg-linear-to-r from-background/70 to-transparent to-60%" />
         </div>
@@ -75,7 +70,12 @@ export default async function HomePage() {
               <Link href={href(`/shop/${hero.slug}`)} className="link-underline pb-0.5 hover:text-accent-strong">
                 {hero.name}
               </Link>
-              . {t.common.visualization}.
+              {/* The two crops can be of different kinds: each screen is told about the one it shows. */}
+              {heroWide?.visualization ? (
+                <span className={heroTall?.visualization ? undefined : "hidden md:inline"}>. {t.common.visualization}.</span>
+              ) : heroTall?.visualization ? (
+                <span className="md:hidden">. {t.common.visualization}.</span>
+              ) : null}
             </p>
           ) : null}
         </div>
@@ -97,12 +97,12 @@ export default async function HomePage() {
                     aria-hidden="true"
                     className={`reveal group relative block aspect-[5/4] overflow-hidden rounded-(--radius-card) border border-line bg-surface lg:col-span-6 lg:aspect-[4/3] ${collection.flip ? "lg:order-2 lg:col-start-7" : ""}`}
                   >
-                    <Image
-                      src={collection.face.images[0].src}
+                    <SitePicture
+                      picture={collection.face.images[0]}
                       alt=""
-                      fill
                       sizes="(min-width: 1024px) 46vw, 92vw"
-                      className="object-cover transition-transform duration-700 ease-(--ease-luxury) group-hover:scale-[1.03] motion-reduce:transition-none"
+                      frame={5 / 4}
+                      className="transition-transform duration-700 ease-(--ease-luxury) group-hover:scale-[1.03] motion-reduce:transition-none"
                     />
                   </Link>
                 ) : null}
@@ -127,7 +127,7 @@ export default async function HomePage() {
                   </Link>
                   {collection.face ? (
                     <p className="type-caption mt-4">
-                      {collection.face.name}. {t.common.visualization}.
+                      {captionOf(collection.face)}
                     </p>
                   ) : null}
                 </div>
@@ -196,7 +196,7 @@ export default async function HomePage() {
       <section aria-labelledby="custom" className="relative isolate overflow-hidden py-[calc(var(--section-space)*1.75)]">
         {closing?.images[0] ? (
           <div aria-hidden="true" className="absolute inset-0 -z-10 [mask-image:linear-gradient(to_bottom,transparent,black_22%,black_78%,transparent)]">
-            <Image src={closing.images[0].src} alt="" fill sizes="100vw" className="object-cover" />
+            <SitePicture picture={closing.images[0]} alt="" sizes="100vw" frame={1 / 2} />
             <div className="absolute inset-0 bg-linear-to-r from-background/95 from-20% via-background/75 via-55% to-background/30" />
           </div>
         ) : null}
@@ -210,19 +210,11 @@ export default async function HomePage() {
           </Link>
           {closing ? (
             <p className="type-caption mt-8">
-              {closing.name}. {t.common.visualization}.
+              {captionOf(closing)}
             </p>
           ) : null}
         </div>
       </section>
     </>
   );
-}
-
-/** One picture in two crops: the wide room scene from tablets up, the tall crop on a phone. */
-function heroPicture(wideSrc: string, tallSrc: string) {
-  const common = { alt: "", fill: true, sizes: "100vw", priority: true } as const;
-  const wide = getImageProps({ ...common, src: wideSrc }).props;
-  const { srcSet: tall, ...img } = getImageProps({ ...common, src: tallSrc }).props;
-  return { wide: wide.srcSet, tall, img };
 }

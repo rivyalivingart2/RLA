@@ -36,6 +36,7 @@ export function picturesFromDoc(doc: ProductDoc, pictures: Record<string, Studio
     const picture = pictures[image.mediaId];
     return {
       src: picture?.src ?? null,
+      ...(picture?.srcSet ? { srcSet: picture.srcSet, width: picture.width ?? undefined, height: picture.height ?? undefined } : {}),
       alt: pick(image.alt, locale),
       role: image.role,
       visualization: picture?.visualization ?? false,

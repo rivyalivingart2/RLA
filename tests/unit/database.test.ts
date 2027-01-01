@@ -2,10 +2,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import snapshot from "../../db/seed/catalogue.json" with { type: "json" };
 import { applyMigrations } from "../../src/db/migrate";
+import { neonExecutor } from "../../src/db/neon-executor";
 import { seedProductsIfEmpty } from "../../src/db/seed";
 import { loadCatalogue } from "../../src/features/products/catalogue";
 import { catalogueFromSeed, parseSeedProducts } from "../../src/features/products/types";
+import { readFile, readFileRange, storedBytes } from "../../src/lib/storage";
 import { createTestDatabase } from "../helpers/database";
+import { createNeonTestDatabase, url } from "../helpers/neon-database";
 
 const migrationsFolder = "db/migrations";
 
@@ -44,7 +47,7 @@ async function insertProductsInTheOldShape(executor: ReturnType<typeof createTes
 
 test("a new database: migrations apply, the catalogue loads once, and reads back unchanged", async () => {
   const { executor, db } = createTestDatabase();
-  assert.equal(await applyMigrations(executor, { migrationsFolder }), 7);
+  assert.equal(await applyMigrations(executor, { migrationsFolder }), 8);
   assert.equal(await applyMigrations(executor, { migrationsFolder }), 0, "a second run applies nothing");
 
   assert.equal(await seedProductsIfEmpty(executor, snapshot), snapshot.length);
@@ -62,7 +65,7 @@ test("the live database: migrations 0001 and 0002 keep every product, picture an
   const total = await insertProductsInTheOldShape(executor);
   assert.equal(total, 120);
 
-  assert.equal(await applyMigrations(executor, { migrationsFolder }), 6);
+  assert.equal(await applyMigrations(executor, { migrationsFolder }), 7);
   assert.equal(await seedProductsIfEmpty(executor, snapshot), 0, "existing products are never reloaded");
 
   const read = await loadCatalogue(db);
@@ -175,10 +178,29 @@ test("answers saved as one object become a list, and nothing is lost", async () 
   await executor.query(order("RLA-AAAAA-AAAAA", '{"Colour direction": "Deep green"}'));
   await executor.query(order("RLA-BBBBB-BBBBB", "{}"));
 
-  assert.equal(await applyMigrations(executor, { migrationsFolder }), 1);
+  assert.equal(await applyMigrations(executor, { migrationsFolder, limit: 7 }), 1);
   const rows = await executor.query(`SELECT "order_code", "answers" FROM "orders" ORDER BY "order_code"`);
   assert.deepEqual(rows, [
     { order_code: "RLA-AAAAA-AAAAA", answers: [{ question: "Colour direction", answer: "Deep green" }] },
     { order_code: "RLA-BBBBB-BBBBB", answers: [] },
   ]);
+});
+
+test("files stored whole before large files were kept in parts read back byte for byte", async () => {
+  const { db } = await createNeonTestDatabase({ limit: 7 });
+  const executor = neonExecutor(url);
+  // Every possible byte, as an order photo was stored until then.
+  const bytes = Buffer.from(Array.from({ length: 1024 }, (_, index) => index % 256));
+  await executor.query(`INSERT INTO "stored_files" ("key", "content_type", "bytes", "data", "created_at") VALUES ('orders/1/a.webp', 'image/webp', ${bytes.length}, '\\x${bytes.toString("hex")}', '2026-12-31T10:00:00Z')`);
+  await executor.query(`INSERT INTO "media" ("storage_key", "alt", "content_type") VALUES ('orders/1/a.webp', '{"en": "A file that a row points at"}', 'image/webp')`);
+
+  assert.equal(await applyMigrations(executor, { migrationsFolder, limit: 8 }), 1);
+
+  const file = await readFile(db, "orders/1/a.webp");
+  assert.ok(file && file.data.equals(bytes));
+  assert.equal(file.contentType, "image/webp");
+  assert.ok((await readFileRange(db, "orders/1/a.webp", 250, 260))?.equals(bytes.subarray(250, 260)));
+  assert.equal(await storedBytes(db), bytes.length);
+  const [row] = await executor.query(`SELECT "chunks", "created_at" = '2026-12-31T10:00:00Z' AS same_time, (SELECT count(*)::int FROM "stored_file_chunks") AS parts, (SELECT count(*)::int FROM "media") AS media FROM "stored_files"`);
+  assert.deepEqual(row, { chunks: 0, same_time: true, parts: 0, media: 1 });
 });

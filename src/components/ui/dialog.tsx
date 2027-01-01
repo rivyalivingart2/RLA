@@ -60,7 +60,8 @@ type DialogContentProps = Omit<ComponentProps<typeof RadixDialog.Content>, "titl
 export function DialogContent({ title, description, hideTitle = false, closeLabel, placement, className, children, ...props }: DialogContentProps) {
   return (
     <RadixDialog.Portal>
-      <RadixDialog.Overlay className="fixed inset-0 z-(--z-overlay) bg-scrim backdrop-blur-sm duration-(--duration-component) data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=open]:fade-in-0 data-[state=closed]:fade-out-0" />
+      {/* On the same layer as the windows, so that a question asked over an open window dims that window as well. */}
+      <RadixDialog.Overlay className="fixed inset-0 z-(--z-dialog) bg-scrim backdrop-blur-sm duration-(--duration-component) data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=open]:fade-in-0 data-[state=closed]:fade-out-0" />
       <RadixDialog.Content
         className={cn(contentVariants({ placement }), className)}
         {...(description ? {} : { "aria-describedby": undefined })}

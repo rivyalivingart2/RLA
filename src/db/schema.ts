@@ -174,10 +174,28 @@ export const storedFiles = pgTable("stored_files", {
   /** Random path-like name, for example `orders/<order id>/<random>.webp`. */
   key: text("key").primaryKey(),
   contentType: text("content_type").notNull(),
+  /** The size of the whole file. While its parts are still arriving, the size it will have. */
   bytes: integer("bytes").notNull(),
+  /** The file itself when `chunks` is 0. Empty for a file kept in parts. */
   data: bytea("data").notNull(),
+  /** How many parts a large file is kept in (stored_file_chunks). 0 when it is small and all in `data`. */
+  chunks: integer("chunks").notNull().default(0),
   createdAt: createdAt(),
 });
+
+/** The parts of a large file, such as a video. All are of the same size except the last. */
+export const storedFileChunks = pgTable(
+  "stored_file_chunks",
+  {
+    fileKey: text("file_key")
+      .notNull()
+      .references(() => storedFiles.key, { onDelete: "cascade", onUpdate: "cascade" }),
+    /** Counted from 0. */
+    position: integer("position").notNull(),
+    data: bytea("data").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.fileKey, table.position] })],
+);
 
 /** Every image and video the site shows. */
 export const media = pgTable(

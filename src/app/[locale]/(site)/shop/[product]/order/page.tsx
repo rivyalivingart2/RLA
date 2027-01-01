@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import Image from "next/image";
 import Link from "next/link";
 import { notFound, permanentRedirect, redirect } from "next/navigation";
 import { OrderForm } from "@/components/site/order-form";
+import { SitePicture } from "@/components/site/picture";
 import { getPage } from "@/features/content/queries";
 import { orderQuestions, variantField } from "@/features/orders/schema";
 import { priceText, variantPrice } from "@/features/products/price";
@@ -78,13 +78,13 @@ export default async function ProductOrderPage({ params }: Props) {
           <figure className="flex items-center gap-4 lg:block">
             {image ? (
               <div className="relative aspect-[4/5] w-24 shrink-0 overflow-hidden rounded-(--radius-image) border border-line bg-surface lg:w-full">
-                <Image src={image.src} alt={image.alt} fill sizes="(min-width: 1024px) 384px, 96px" className="object-cover" />
+                <SitePicture picture={image} alt={image.alt} sizes="(min-width: 1024px) 384px, 96px" frame={4 / 5} />
               </div>
             ) : null}
             <figcaption className="lg:mt-3">
               <span className="block font-serif text-xl">{product.name}</span>
               <span className="type-caption block">{product.id}</span>
-              <span className="type-caption mt-1 block">{t.common.visualization}</span>
+              {image?.visualization ? <span className="type-caption mt-1 block">{t.common.visualization}</span> : null}
             </figcaption>
           </figure>
         </aside>

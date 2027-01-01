@@ -141,8 +141,7 @@
   --z-raised: 10; /* a card lifted on hover */
   --z-header: 40; /* the sticky header */
   --z-floating: 50; /* the Ask on WhatsApp button */
-  --z-overlay: 60; /* the dimmed page behind a dialog */
-  --z-dialog: 70; /* dialogs, the phone menu, quick view */
+  --z-dialog: 70; /* dialogs, the phone menu, quick view, and the dimmed page behind them */
   --z-toast: 80; /* short confirmations */
   --z-cursor: 90; /* the cursor light */
 }

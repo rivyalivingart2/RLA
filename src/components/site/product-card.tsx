@@ -1,8 +1,8 @@
-import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import type { ProductSummary } from "@/features/products/summary";
 import { cn } from "@/lib/utils";
+import { SitePicture } from "./picture";
 
 type ProductCardProps = {
   product: ProductSummary;
@@ -32,13 +32,13 @@ export function ProductCard({
       <Link href={href} className="tilt-card block">
         <div className="shine relative aspect-[4/5] overflow-hidden rounded-(--radius-image) border border-line bg-surface transition-colors duration-(--duration-hover) group-hover:border-gold">
           {product.image ? (
-            <Image
-              src={product.image.src}
+            <SitePicture
+              picture={product.image}
               alt={product.image.alt}
-              fill
               sizes={sizes}
+              frame={4 / 5}
               priority={priority}
-              className="object-cover transition-transform duration-700 ease-(--ease-luxury) group-hover:scale-[1.05] motion-reduce:transition-none"
+              className="transition-transform duration-700 ease-(--ease-luxury) group-hover:scale-[1.05] motion-reduce:transition-none"
             />
           ) : null}
         </div>

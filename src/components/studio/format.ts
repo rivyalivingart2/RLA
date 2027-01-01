@@ -12,3 +12,7 @@ export const calendarDate = (value: string) => dateFormat.format(new Date(`${val
 
 /** A number with its noun: counted(1, "product", "products") is "1 product", counted(40, "product", "products") is "40 products". */
 export const counted = (count: number, one: string, many: string) => `${count.toLocaleString("en-IN")} ${count === 1 ? one : many}`;
+
+export const MB = 1024 * 1024;
+/** A file's size in words: "640 KB", "2.4 MB", "24 MB". */
+export const fileSize = (bytes: number) => (bytes < MB ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${bytes < 10 * MB ? Number((bytes / MB).toFixed(1)) : Math.round(bytes / MB)} MB`);

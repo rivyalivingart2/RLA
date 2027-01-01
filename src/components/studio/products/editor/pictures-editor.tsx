@@ -62,7 +62,7 @@ export const PicturesEditor = memo(function PicturesEditor({ id, images, onChang
   };
 
   const add = (chosen: StudioMedia[]) => {
-    setPicked((before) => ({ ...before, ...Object.fromEntries(chosen.map((picture) => [picture.id, { src: picture.src, visualization: picture.visualization }])) }));
+    setPicked((before) => ({ ...before, ...Object.fromEntries(chosen.map((picture) => [picture.id, picture])) }));
     onChange([...images, ...chosen.map((picture): PictureRow => ({ uid: newUid(), mediaId: picture.id, role: "gallery", alt: picture.alt, libraryAlt: picture.alt }))]);
     setNote(`${counted(chosen.length, "picture", "pictures")} added at the end of the list. Check ${chosen.length === 1 ? "its description" : "their descriptions"}.`);
   };
@@ -86,7 +86,7 @@ export const PicturesEditor = memo(function PicturesEditor({ id, images, onChang
     <Section
       id={id}
       title="Pictures"
-      note="The first picture is the main one. Product pictures are design visualizations and keep that caption on the website. A description is kept with its picture in the library, so it changes wherever the picture is used."
+      note="The first picture is the main one. A design visualization says so on the product's page; a photo of a real finished piece does not. A description is kept with its picture in the library, so it changes wherever the picture is used."
     >
       {listProblems
         .filter((problem) => shown.includes(problem))
@@ -154,7 +154,7 @@ function PictureCard({ image, index, picture, controls, problems, onChange, onRo
               <RemoveButton name={nameOf(image, index)} onClick={onRemove} />
             </div>
           </div>
-          {picture?.visualization ? <p className="type-caption">Design visualization</p> : null}
+          {picture ? <p className="type-caption">{picture.visualization ? "Design visualization" : "Photo of a real finished piece"}</p> : null}
           {picture && !picture.src ? <Hint tone="warning">This picture cannot be shown yet, so visitors will not see it.</Hint> : null}
           {gone || !picture ? <Hint tone="warning">{gone ?? "This picture is no longer in the library. Remove it from the product."}</Hint> : null}
         </div>

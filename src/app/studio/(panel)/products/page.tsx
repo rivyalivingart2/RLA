@@ -64,6 +64,7 @@ async function Content() {
     changed: dateTime(product.updatedAt),
     changedAt: product.updatedAt.getTime(),
     picture: product.image?.src,
+    visualization: product.image?.visualization,
   }));
 
   return (

@@ -1,5 +1,5 @@
 import { startingPrice } from "./price";
-import type { Product } from "./types";
+import type { Product, ProductImage } from "./types";
 
 /**
  * How big a piece is, from its largest side: small under 30 cm, medium up to
@@ -27,7 +27,8 @@ export type ProductSummary = {
   subtitle: string;
   material: string;
   dimensions: string;
-  image?: { src: string; alt: string; visualization: boolean };
+  /** The main picture. */
+  image?: ProductImage;
   category: Product["category"];
   collection: Product["collection"];
   size?: SizeClass;
@@ -38,7 +39,6 @@ export type ProductSummary = {
 };
 
 export function toSummary(product: Product): ProductSummary {
-  const image = product.images[0];
   return {
     id: product.id,
     slug: product.slug,
@@ -46,7 +46,7 @@ export function toSummary(product: Product): ProductSummary {
     subtitle: product.subtitle,
     material: product.material,
     dimensions: product.dimensions,
-    image: image ? { src: image.src, alt: image.alt, visualization: image.visualization } : undefined,
+    image: product.images[0],
     category: product.category,
     collection: product.collection,
     size: product.size,

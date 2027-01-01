@@ -1,39 +1,272 @@
-import { and, asc, desc, eq, ilike, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, ilike, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { type LocalizedText, media } from "@/db/schema";
+import { blogPosts, collections, creationImages, creations, type LocalizedText, media, productImages, products, staff as staffTable, testimonials } from "@/db/schema";
 import type { Staff } from "@/features/staff/store";
+import { isUuid } from "@/features/products/doc";
+import { deleteFolder, privateStorageCapBytes, storedBytes, wasStopped } from "@/lib/storage";
+import { mediaSrc, mediaSrcSet, mediaVideoSrc } from "./address";
+import type { MediaKind } from "./rules";
 
-/** A picture of the library as Studio shows it. `src` is null for a picture that cannot be shown yet. */
-export type StudioMedia = { id: string; src: string | null; alt: LocalizedText; width: number | null; height: number | null; visualization: boolean };
+/* -------------------------------------------------------------------------- */
+/* What the screens are given.                                                 */
+/* -------------------------------------------------------------------------- */
 
-/** The most pictures one search returns. */
+/** A picture of the library for the picture picker. `src` is null for a picture that cannot be shown. */
+export type StudioMedia = Pick<MediaItem, "id" | "src" | "srcSet" | "alt" | "width" | "height" | "visualization" | "focalX" | "focalY">;
+
+/** One picture or video of the library. */
+export type MediaItem = {
+  id: string;
+  kind: MediaKind;
+  /** The picture, or a video's still. Null for a video without one. */
+  src: string | null;
+  srcSet?: string;
+  /** The address a video is played from. */
+  videoSrc?: string;
+  alt: LocalizedText;
+  caption: LocalizedText | null;
+  visualization: boolean;
+  width: number | null;
+  height: number | null;
+  /** What its copies, or the video itself, take up. Not known for the site's own files. */
+  bytes: number | null;
+  contentType: string;
+  /** The point that stays in view when it is cropped, in percent. */
+  focalX: number;
+  focalY: number;
+  /** `upload`: added here. `site`: one of the website's own files, which cannot be deleted here. */
+  source: "upload" | "site";
+  createdAt: Date;
+  /** Who added it. Null for the site's own files. */
+  createdByName: string | null;
+  /** In how many places it is used. */
+  useCount: number;
+};
+
+export type MediaPlace = "product" | "collection" | "creation" | "post" | "testimonial";
+/** One place where a picture is used. `href` is its page in Studio, when there is one. `draftOnly`: only a saved draft uses it, so visitors do not see it there yet. */
+export type MediaUse = { type: MediaPlace; id: string; label: string; href: string | null; draftOnly: boolean };
+
+export type MediaFilters = { search?: string; kind?: MediaKind; source?: "upload" | "site"; use?: "used" | "unused"; visualization?: boolean; page?: number; perPage?: number };
+
+/** The most pictures one search of the picker returns. */
 export const mediaSearchLimit = 60;
+/** How many items the library shows on a page. */
+export const mediaPerPage = 48;
+
+/** Where an upload's files are kept. Nothing outside this folder is ever shown as the item, or removed with it. */
+export const mediaFolder = (id: string) => `media/${id}/`;
+
+/* -------------------------------------------------------------------------- */
+/* Where pictures are used.                                                    */
+/* -------------------------------------------------------------------------- */
 
 /**
- * The address a picture is shown from. Pictures kept in the repository have
- * one; an upload gets one when the photo library is built.
+ * Every place that uses a picture or video of the library, one row each:
+ * media_id, type, id, label (in English), draft_only. A new place that can
+ * hold one goes in this list and nowhere else: the counts, the filters, "Used
+ * in" and the check before deleting all read it. A saved draft counts as a
+ * use: its line says true for `draft`. If the place is shown to visitors, its
+ * cached tag goes in `pictureTags` as well.
  */
-export function mediaSrc(row: { url: string | null }): string | null {
-  return row.url;
+function mediaUses(): SQL {
+  // A product that was never published is called what its draft calls it, as in the product list.
+  const productName = sql`case when ${products.publishedAt} is null then coalesce(nullif(${products.draft}->'doc'->'name'->>'en', ''), ${products.name}->>'en') else ${products.name}->>'en' end`;
+  const draftImages = sql`${products.draft}->'doc'->'images'`;
+  return sql`
+    select media_id, type, id, label, bool_and(draft) as draft_only from (
+      select ${productImages.mediaId}::text as media_id, 'product' as type, ${products.id} as id, ${productName} as label, false as draft
+        from ${productImages} inner join ${products} on ${products.id} = ${productImages.productId}
+      union select lower(image->>'mediaId'), 'product', ${products.id}, ${productName}, true
+        from ${products}, jsonb_array_elements(case when jsonb_typeof(${draftImages}) = 'array' then ${draftImages} else '[]'::jsonb end) as image
+        where image->>'mediaId' is not null
+      union select ${collections.imageId}::text, 'collection', ${collections.id}::text, ${collections.name}->>'en', false from ${collections} where ${collections.imageId} is not null
+      union select ${creationImages.mediaId}::text, 'creation', ${creations.id}::text, ${creations.title}->>'en', false
+        from ${creationImages} inner join ${creations} on ${creations.id} = ${creationImages.creationId}
+      union select ${testimonials.photoId}::text, 'testimonial', ${testimonials.id}::text, ${testimonials.authorName}, false from ${testimonials} where ${testimonials.photoId} is not null
+      union select ${blogPosts.coverId}::text, 'post', ${blogPosts.id}::text, ${blogPosts.title}->>'en', false from ${blogPosts} where ${blogPosts.coverId} is not null
+    ) as every_use group by media_id, type, id, label`;
 }
+
+/** The cached parts of the public site that show library pictures with their description, caption or point to keep in view. */
+export const pictureTags = ["catalogue"] as const;
+
+/** The Studio page of a place, where there is one. */
+const studioPage: Record<MediaPlace, (id: string) => string | null> = {
+  product: (id) => `/studio/products/${encodeURIComponent(id)}`,
+  collection: () => "/studio/products/categories",
+  creation: () => null,
+  post: () => null,
+  testimonial: () => null,
+};
+
+/* -------------------------------------------------------------------------- */
+/* Reading                                                                     */
+/* -------------------------------------------------------------------------- */
 
 /** Makes typed text safe inside a LIKE pattern, where % and _ have a meaning. */
 const likeText = (text: string) => text.replace(/[\\%_]/g, "\\$&");
 
+/** Matches what was typed: every word must be in the description or caption (in any language) or the file address. */
+function matching(search: string | undefined): SQL[] {
+  const words = (search ?? "").trim().split(/\s+/).filter(Boolean).slice(0, 8);
+  const text = sql`concat_ws(' ', ${media.alt}->>'en', ${media.alt}->>'hi', ${media.alt}->>'gu', ${media.caption}->>'en', ${media.caption}->>'hi', ${media.caption}->>'gu', ${media.url})`;
+  return words.map((word) => ilike(text, `%${likeText(word)}%`));
+}
+
+const newestFirst = [desc(media.createdAt), asc(media.url), asc(media.id)];
+
+/** A whole number from `low` to `high`, or `otherwise` for anything that is not a number. */
+const within = (value: number | undefined, low: number, high: number, otherwise: number) => (typeof value === "number" && Number.isFinite(value) ? Math.min(Math.max(Math.trunc(value), low), high) : otherwise);
+
 /**
- * The library's pictures, newest first. With `search`, only those whose
- * description (in any language) or file address contains every word typed.
- * Every signed-in staff member may look through the library.
+ * The library's pictures for the picker, newest first. With `search`, only
+ * those that match every word typed. Every signed-in staff member may look
+ * through the library.
  */
 export async function searchMedia(db: Db, staff: Staff, { search, limit }: { search?: string; limit?: number } = {}): Promise<StudioMedia[]> {
   void staff;
-  const words = (search ?? "").trim().split(/\s+/).filter(Boolean).slice(0, 8);
-  const text = sql`concat_ws(' ', ${media.alt}->>'en', ${media.alt}->>'hi', ${media.alt}->>'gu', ${media.url})`;
   const rows = await db
-    .select({ id: media.id, url: media.url, alt: media.alt, width: media.width, height: media.height, visualization: media.visualization })
+    .select()
     .from(media)
-    .where(and(eq(media.kind, "image"), ...words.map((word) => ilike(text, `%${likeText(word)}%`))))
-    .orderBy(desc(media.createdAt), asc(media.url), asc(media.id))
-    .limit(typeof limit === "number" && Number.isFinite(limit) ? Math.min(Math.max(Math.trunc(limit), 1), mediaSearchLimit) : mediaSearchLimit);
-  return rows.map((row) => ({ id: row.id, src: mediaSrc(row), alt: row.alt, width: row.width, height: row.height, visualization: row.visualization }));
+    .where(and(eq(media.kind, "image"), ...matching(search)))
+    .orderBy(...newestFirst)
+    .limit(within(limit, 1, mediaSearchLimit, mediaSearchLimit));
+  return rows.map((row) => ({ id: row.id, src: mediaSrc(row), srcSet: mediaSrcSet(row), alt: row.alt, width: row.width, height: row.height, visualization: row.visualization, focalX: row.focalX, focalY: row.focalY }));
+}
+
+/** How often each picture is used, counted once for a whole list. A picture that is used nowhere has no row. */
+const countedUses = (db: Db) =>
+  db
+    .select({ mediaId: sql<string>`media_id`.as("used_id"), total: sql<number>`count(*)::integer`.as("used_total") })
+    .from(sql`(${mediaUses()}) as places`)
+    .groupBy(sql`media_id`)
+    .as("uses");
+
+function toItem(row: typeof media.$inferSelect, createdByName: string | null, useCount: number): MediaItem {
+  const videoSrc = mediaVideoSrc(row);
+  return {
+    id: row.id,
+    kind: row.kind,
+    src: mediaSrc(row),
+    srcSet: mediaSrcSet(row),
+    ...(videoSrc ? { videoSrc } : {}),
+    alt: row.alt,
+    caption: row.caption,
+    visualization: row.visualization,
+    width: row.width,
+    height: row.height,
+    bytes: row.bytes,
+    contentType: row.contentType,
+    focalX: row.focalX,
+    focalY: row.focalY,
+    source: row.storageKey === null ? "site" : "upload",
+    createdAt: row.createdAt,
+    createdByName,
+    useCount,
+  };
+}
+
+/** One page of the library, newest first, and how many items match on all pages together. Every signed-in staff member may see it. */
+export async function listMedia(db: Db, staff: Staff, filters: MediaFilters = {}): Promise<{ items: MediaItem[]; total: number }> {
+  void staff;
+  const perPage = within(filters.perPage, 1, 100, mediaPerPage);
+  const page = within(filters.page, 1, 100_000, 1);
+  const uses = countedUses(db);
+  const useCount = sql<number>`coalesce(${uses.total}, 0)`;
+  const where = and(
+    ...matching(filters.search),
+    filters.kind && eq(media.kind, filters.kind),
+    filters.source && (filters.source === "site" ? isNull(media.storageKey) : isNotNull(media.storageKey)),
+    filters.use && (filters.use === "used" ? isNotNull(uses.total) : isNull(uses.total)),
+    filters.visualization === undefined ? undefined : eq(media.visualization, filters.visualization),
+  );
+  const ofItem = eq(uses.mediaId, sql`${media.id}::text`);
+  const [rows, [found]] = await db.batch([
+    db
+      .select({ row: media, createdByName: staffTable.name, useCount })
+      .from(media)
+      .leftJoin(staffTable, eq(media.createdBy, staffTable.id))
+      .leftJoin(uses, ofItem)
+      .where(where)
+      .orderBy(...newestFirst)
+      .limit(perPage)
+      .offset((page - 1) * perPage),
+    db.select({ total: count() }).from(media).leftJoin(uses, ofItem).where(where),
+  ]);
+  return { items: rows.map(({ row, createdByName, useCount: total }) => toItem(row, createdByName, total)), total: found?.total ?? 0 };
+}
+
+/** One item with the places that use it, or nothing when it is not in the library. Every signed-in staff member may see it. */
+export async function getMedia(db: Db, staff: Staff, id: string): Promise<(MediaItem & { usedIn: MediaUse[] }) | undefined> {
+  void staff;
+  if (!isUuid(id)) return undefined;
+  const [[found], places] = await db.batch([
+    db.select({ row: media, createdByName: staffTable.name }).from(media).leftJoin(staffTable, eq(media.createdBy, staffTable.id)).where(eq(media.id, id)).limit(1),
+    db
+      .select({ type: sql<MediaPlace>`type`, id: sql<string>`id`, label: sql<string | null>`label`, draftOnly: sql<boolean>`draft_only` })
+      .from(sql`(${mediaUses()}) as places`)
+      .where(sql`media_id = ${id.toLowerCase()}`)
+      .orderBy(sql`type, label, id`),
+  ]);
+  if (!found) return undefined;
+  const usedIn = places.map((place): MediaUse => ({ type: place.type, id: place.id, label: place.label || place.id, href: studioPage[place.type](place.id), draftOnly: place.draftOnly }));
+  return { ...toItem(found.row, found.createdByName, usedIn.length), usedIn };
+}
+
+/** How much of the room for files is used, in bytes: by uploads, by customers' photos, and by uploads that are still on their way. */
+export async function storageUse(db: Db, staff: Staff): Promise<{ usedBytes: number; capBytes: number }> {
+  void staff;
+  return { usedBytes: await storedBytes(db), capBytes: privateStorageCapBytes };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Changing                                                                    */
+/* -------------------------------------------------------------------------- */
+
+export type MediaDetails = { alt: LocalizedText; caption: LocalizedText | null; focalX: number; focalY: number; visualization?: boolean };
+
+/**
+ * Saves the description, the caption and the point to keep in view. They show
+ * at once wherever the picture is used, because they belong to the picture.
+ * Only the owner may say whether it is a design visualization: leave
+ * `visualization` out for staff.
+ */
+export async function updateMedia(db: Db, staff: Staff, id: string, details: MediaDetails): Promise<{ ok: true } | { ok: false; reason: "unknown" | "forbidden" }> {
+  if (details.visualization !== undefined && staff.role !== "owner") return { ok: false, reason: "forbidden" };
+  if (!isUuid(id)) return { ok: false, reason: "unknown" };
+  const [saved] = await db
+    .update(media)
+    .set({ alt: details.alt, caption: details.caption, focalX: details.focalX, focalY: details.focalY, ...(details.visualization === undefined ? {} : { visualization: details.visualization }) })
+    .where(eq(media.id, id))
+    .returning({ id: media.id });
+  return saved ? { ok: true } : { ok: false, reason: "unknown" };
+}
+
+/**
+ * Deletes an upload with its stored files. Only the owner may, never a file
+ * the website brought itself (`site`), and only when it is used nowhere
+ * (`used`). The last is checked again while deleting, in the same transaction
+ * and after the row is held: a product published in between keeps its
+ * picture, and a collection or an article can never lose one unnoticed.
+ */
+export async function deleteMedia(db: Db, staff: Staff, id: string): Promise<{ ok: true; alt: string } | { ok: false; reason: "forbidden" | "unknown" | "site" | "used" }> {
+  if (staff.role !== "owner") return { ok: false, reason: "forbidden" };
+  const item = await getMedia(db, staff, id);
+  if (!item) return { ok: false, reason: "unknown" };
+  if (item.source === "site") return { ok: false, reason: "site" };
+  if (item.useCount > 0) return { ok: false, reason: "used" };
+  try {
+    const [, , removed] = await db.batch([
+      db.execute(sql`select 1 from ${media} where ${media.id} = ${item.id} for update`),
+      // Stops the whole batch (a division by zero) when something uses it by now.
+      db.execute(sql`select 1 / (case when count(*) = 0 then 1 else 0 end) as unused from (${mediaUses()}) as places where media_id = ${item.id}`),
+      db.delete(media).where(eq(media.id, item.id)).returning({ id: media.id }),
+      deleteFolder(db, mediaFolder(item.id)),
+    ]);
+    return removed.length > 0 ? { ok: true, alt: item.alt.en } : { ok: false, reason: "unknown" };
+  } catch (error) {
+    if (wasStopped(error)) return { ok: false, reason: "used" };
+    throw error;
+  }
 }

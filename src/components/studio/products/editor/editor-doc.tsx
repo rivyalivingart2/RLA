@@ -10,8 +10,8 @@ import { draftDocSchema, type DocField, type DocImage, type DocVariant, type Pro
 /* What the page hands to the editor: plain data, dates already written out.   */
 /* -------------------------------------------------------------------------- */
 
-/** A library picture as the editor shows it. `src` is null for a picture that cannot be shown yet. */
-export type EditorPicture = { src: string | null; visualization: boolean };
+/** A library picture as the editor shows it. `src` is null for a picture that cannot be shown yet; `srcSet` names the ready copies of an upload. */
+export type EditorPicture = { src: string | null; srcSet?: string; focalX?: number; focalY?: number; visualization: boolean };
 
 export type EditorProduct = {
   /** The reference, such as DP001. */

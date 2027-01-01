@@ -4,7 +4,7 @@ import type { BatchItem } from "drizzle-orm/batch";
 import { z } from "zod";
 import type { Db } from "@/db/client";
 import { categories, collections, media, productFields, productImages, productVariants, products, redirects, revisions, staff as staffTable, type LocalizedText, type ProductStatus } from "@/db/schema";
-import { mediaSrc } from "@/features/media/studio";
+import { mediaSrc, mediaSrcSet, mediaThumbSrc } from "@/features/media/address";
 import type { Staff } from "@/features/staff/store";
 import { changedParts, draftDocSchema, draftEnvelopeSchema, isUuid, productReferencePattern, publishProblems, reservedSlugs, type DocField, type DocImage, type DraftEnvelope, type ProductDoc } from "./doc";
 import { slugify } from "./types";
@@ -34,12 +34,12 @@ export type StudioProductRow = {
   featured: boolean;
   sortOrder: number;
   updatedAt: Date;
-  /** The main picture, when it can be shown. */
-  image?: { src: string; alt: string };
+  /** The main picture, when it can be shown. `src` is its smallest copy, because the list shows it small. */
+  image?: { src: string; alt: string; visualization: boolean };
 };
 
-/** A library picture that a product uses. `src` is null for a picture that cannot be shown yet. */
-export type StudioPicture = { src: string | null; width: number | null; height: number | null; visualization: boolean; focalX: number; focalY: number };
+/** A library picture that a product uses. `src` is null for a picture that cannot be shown yet; `srcSet` names the ready copies of an upload. */
+export type StudioPicture = { src: string | null; srcSet?: string; width: number | null; height: number | null; visualization: boolean; focalX: number; focalY: number };
 
 /** One product, for the editor. */
 export type StudioProduct = {
@@ -170,7 +170,7 @@ export async function listStudioProducts(db: Db, staff: Staff): Promise<StudioPr
       .from(categories)
       .innerJoin(collections, eq(categories.collectionId, collections.id)),
     db
-      .select({ productId: productImages.productId, mediaId: media.id, url: media.url, alt: media.alt })
+      .select({ productId: productImages.productId, id: media.id, url: media.url, storageKey: media.storageKey, variants: media.variants, alt: media.alt, visualization: media.visualization })
       .from(productImages)
       .innerJoin(media, eq(productImages.mediaId, media.id))
       .orderBy(asc(productImages.sortOrder), asc(productImages.id)),
@@ -178,24 +178,27 @@ export async function listStudioProducts(db: Db, staff: Staff): Promise<StudioPr
   const categoryOf = new Map(categoryRows.map((category) => [category.id, category]));
 
   // The first picture of each product that can be shown.
-  const mainPicture = new Map<string, { src: string; alt: string }>();
+  const mainPicture = new Map<string, NonNullable<StudioProductRow["image"]>>();
   for (const image of imageRows) {
-    const src = mediaSrc(image);
-    if (src && !mainPicture.has(image.productId)) mainPicture.set(image.productId, { src, alt: image.alt.en });
+    const src = mediaThumbSrc(image);
+    if (src && !mainPicture.has(image.productId)) mainPicture.set(image.productId, { src, alt: image.alt.en, visualization: image.visualization });
   }
 
   const drafts = new Map(rows.map((row) => [row.id, readDraft(row.draft)]));
   const unpublished = (row: ProductRow) => (row.publishedAt === null ? drafts.get(row.id)?.doc : undefined);
   const draftPictureIds = [...new Set(rows.flatMap((row) => unpublished(row)?.images.slice(0, 1).map((image) => image.mediaId) ?? []))];
   const draftPictures = new Map(
-    (draftPictureIds.length > 0 ? await db.select({ id: media.id, url: media.url }).from(media).where(inArray(media.id, draftPictureIds)) : []).map((row) => [row.id, mediaSrc(row)]),
+    (draftPictureIds.length > 0
+      ? await db.select({ id: media.id, url: media.url, storageKey: media.storageKey, variants: media.variants, visualization: media.visualization }).from(media).where(inArray(media.id, draftPictureIds))
+      : []
+    ).map((row) => [row.id, { src: mediaThumbSrc(row), visualization: row.visualization }]),
   );
 
   return rows.map((row) => {
     const doc = unpublished(row);
     const category = categoryOf.get(doc?.categoryId ?? "") ?? categoryOf.get(row.categoryId);
     const first = doc?.images[0];
-    const src = first ? draftPictures.get(first.mediaId) : undefined;
+    const picture = first && draftPictures.get(first.mediaId);
     return {
       id: row.id,
       slug: doc?.slug || row.slug,
@@ -212,7 +215,7 @@ export async function listStudioProducts(db: Db, staff: Staff): Promise<StudioPr
       featured: doc ? doc.featured : row.featured,
       sortOrder: doc ? doc.sortOrder : row.sortOrder,
       updatedAt: row.updatedAt,
-      image: doc ? (first && src ? { src, alt: first.alt.en } : undefined) : mainPicture.get(row.id),
+      image: doc ? (first && picture?.src ? { src: picture.src, alt: first.alt.en, visualization: picture.visualization } : undefined) : mainPicture.get(row.id),
     };
   });
 }
@@ -228,7 +231,15 @@ export async function getStudioProduct(db: Db, staff: Staff, id: string): Promis
   const pictureRows = used.length > 0 ? await db.select().from(media).where(inArray(media.id, used)) : [];
   const pictures = pictureRows.map((picture): [string, StudioPicture] => [
     picture.id,
-    { src: mediaSrc(picture), width: picture.width, height: picture.height, visualization: picture.visualization, focalX: picture.focalX, focalY: picture.focalY },
+    {
+      src: mediaSrc(picture),
+      srcSet: mediaSrcSet(picture),
+      width: picture.width,
+      height: picture.height,
+      visualization: picture.visualization,
+      focalX: picture.focalX,
+      focalY: picture.focalY,
+    },
   ]);
   return {
     id: row.id,

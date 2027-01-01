@@ -1,9 +1,9 @@
 import { ChevronRight } from "lucide-react";
 import type { Metadata } from "next";
-import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { SitePicture, visualizationCaption, VisualizationMark } from "@/components/site/picture";
 import { ProductView, similarPieces } from "@/components/site/product-view";
 import { dateTime } from "@/components/studio/format";
 import { StickyBar } from "@/components/studio/sticky-bar";
@@ -16,7 +16,7 @@ import { getStudioProduct, type StudioProduct } from "@/features/products/studio
 import { hiddenPlace, listTaxonomy } from "@/features/products/taxonomy";
 import { getContactDetails, whatsappChatUrl } from "@/features/settings/queries";
 import { isLocale, localePath, locales, type Locale } from "@/i18n/config";
-import { format, getDictionary } from "@/i18n/dictionaries";
+import { format, getDictionary, type Dictionary } from "@/i18n/dictionaries";
 import { requireStaff } from "@/lib/auth/session";
 import { cn } from "@/lib/utils";
 
@@ -131,7 +131,7 @@ async function Preview({ params, searchParams }: Props) {
           href={(path) => localePath(locale, path)}
           whatsapp={whatsapp}
           preview
-          gallery={framed ? <FramedGallery pictures={pictures} visualizationNote={t.product.visualizationNote} /> : undefined}
+          gallery={framed ? <FramedGallery pictures={pictures} t={t} /> : undefined}
         />
       </main>
     </>
@@ -163,21 +163,22 @@ const emptyFrame = "grid min-w-0 place-items-center overflow-hidden wrap-anywher
  * description wherever a picture cannot be shown yet. The shapes follow
  * ProductGallery; keep the two in step.
  */
-function FramedGallery({ pictures, visualizationNote }: { pictures: PreviewPicture[]; visualizationNote: string }) {
+function FramedGallery({ pictures, t }: { pictures: PreviewPicture[]; t: Dictionary }) {
+  const { marked, note } = visualizationCaption(pictures.filter((picture) => picture.src !== null), t.product);
   return (
     <div className="grid grid-cols-2 gap-3 sm:gap-4">
       {pictures.length === 0 ? <div className={cn(emptyFrame, "col-span-2 aspect-[4/5] sm:aspect-[5/4]")} /> : null}
       {pictures.map((picture, index) =>
         picture.src ? (
           <div key={index} className={cn("relative overflow-hidden rounded-(--radius-image) border border-line bg-surface", tileShape(index, picture, pictures.length))}>
-            <Image
-              src={picture.src}
+            <SitePicture
+              picture={{ ...picture, src: picture.src }}
               alt={picture.alt}
-              fill
-              loading={index === 0 ? "eager" : "lazy"}
+              priority={index === 0}
               sizes={index === 0 ? "(min-width: 1024px) 55vw, 92vw" : "(min-width: 1024px) 27vw, 45vw"}
-              className="object-cover"
+              frame={4 / 5}
             />
+            {marked && picture.visualization ? <VisualizationMark>{t.common.visualization}</VisualizationMark> : null}
           </div>
         ) : (
           <p key={index} className={cn(emptyFrame, tileShape(index, picture, pictures.length))}>
@@ -185,7 +186,7 @@ function FramedGallery({ pictures, visualizationNote }: { pictures: PreviewPictu
           </p>
         ),
       )}
-      {pictures.some((picture) => picture.visualization) ? <p className="type-caption col-span-2">{visualizationNote}</p> : null}
+      {note ? <p className="type-caption col-span-2">{note}</p> : null}
     </div>
   );
 }

@@ -5,7 +5,8 @@ WIDTHS=[360,390,768,1024,1440,1920]
 code=sql("select order_code from orders where assigned_to is not null limit 1")[0][0]
 slug=sql("select slug from faqs order by slug limit 1")[0][0]
 product=sql("select id from products order by id limit 1")[0][0]
-PAGES={"login":"/studio/login","setpw":"/studio/set-password/not-a-real-link","dash":"/studio","orders":"/studio/orders","order":"/studio/orders/"+code,"reviews":"/studio/reviews","content":"/studio/pages","faqs":"/studio/pages?kind=faq","faqedit":"/studio/pages/faq/"+slug,"settings":"/studio/settings","staff":"/studio/staff","activity":"/studio/activity","products":"/studio/products","productnew":"/studio/products/new","product":"/studio/products/"+product,"preview":"/studio/products/"+product+"/preview","categories":"/studio/products/categories","media":"/studio/media"}
+picture=sql("select id from media order by created_at desc, id limit 1")[0][0]
+PAGES={"login":"/studio/login","setpw":"/studio/set-password/not-a-real-link","dash":"/studio","orders":"/studio/orders","order":"/studio/orders/"+code,"reviews":"/studio/reviews","content":"/studio/pages","faqs":"/studio/pages?kind=faq","faqedit":"/studio/pages/faq/"+slug,"settings":"/studio/settings","staff":"/studio/staff","activity":"/studio/activity","products":"/studio/products","productnew":"/studio/products/new","product":"/studio/products/"+product,"preview":"/studio/products/"+product+"/preview","categories":"/studio/products/categories","media":"/studio/media","mediaitem":"/studio/media/"+picture}
 async def main():
     only=sys.argv[1:]; bad=0; n=0
     async with async_playwright() as p:

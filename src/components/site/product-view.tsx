@@ -124,7 +124,9 @@ export function ProductView({ product, similar, locale, t, href, whatsapp, previ
                 previous: t.common.previous,
                 next: t.common.next,
                 close: t.common.close,
+                visualization: t.common.visualization,
                 visualizationNote: t.product.visualizationNote,
+                visualizationNoteMixed: t.product.visualizationNoteMixed,
               }}
             />
           )}

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { FieldCondition, FieldOption, FieldType, LocalizedText } from "@/db/schema";
+import type { DrawnPicture } from "@/features/media/address";
 import { pick } from "@/i18n/localized";
 import type { Locale } from "@/i18n/config";
 import { sizeClassOf, type SizeClass } from "./summary";
@@ -8,14 +9,11 @@ import { sizeClassOf, type SizeClass } from "./summary";
 /* The catalogue as the database holds it: text in every language.             */
 /* -------------------------------------------------------------------------- */
 
-export type CatalogueImage = {
-  src: string;
+export type CatalogueImage = DrawnPicture & {
   alt: LocalizedText;
   role: "gallery" | "scene";
-  /** True for a design visualization, which is always captioned as one. */
+  /** True for a design visualization, which is always captioned as one. False for a photograph of a real finished piece, which never is. */
   visualization: boolean;
-  focalX: number;
-  focalY: number;
 };
 
 export type CatalogueField = {

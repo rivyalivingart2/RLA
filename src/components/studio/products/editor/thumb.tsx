@@ -27,7 +27,7 @@ export function Thumb({ picture, sizes, className }: ThumbProps) {
   }
   return (
     <span className={frame}>
-      <FillPicture src={picture.src} sizes={sizes} />
+      <FillPicture src={picture.src} srcSet={picture.srcSet} focalX={picture.focalX} focalY={picture.focalY} sizes={sizes} />
     </span>
   );
 }

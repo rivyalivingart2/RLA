@@ -39,7 +39,9 @@ async function Editor({ params }: Props) {
   const [product, revisions, taxonomy] = await Promise.all([getStudioProduct(db, staff, id), listRevisions(db, staff, id), listTaxonomy(db, staff)]);
   if (!product) notFound();
 
-  const pictures = Object.fromEntries(Object.entries(product.pictures).map(([mediaId, picture]): [string, EditorPicture] => [mediaId, { src: picture.src, visualization: picture.visualization }]));
+  const pictures = Object.fromEntries(
+    Object.entries(product.pictures).map(([mediaId, { src, srcSet, focalX, focalY, visualization }]): [string, EditorPicture] => [mediaId, { src, srcSet, focalX, focalY, visualization }]),
+  );
 
   return (
     <ProductEditor

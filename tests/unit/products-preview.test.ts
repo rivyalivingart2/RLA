@@ -2,12 +2,15 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { eq } from "drizzle-orm";
 import { neonExecutor } from "../../src/db/neon-executor";
+import { media, productImages, storedFiles } from "../../src/db/schema";
 import { seedProductsIfEmpty } from "../../src/db/seed";
 import { loadCatalogue } from "../../src/features/products/catalogue";
 import type { ProductDoc } from "../../src/features/products/doc";
 import { picturesFromDoc, previewNotes, productFromDoc } from "../../src/features/products/preview";
-import { getStudioProduct, type StudioPicture } from "../../src/features/products/studio";
+import { getStudioProduct, listStudioProducts, type StudioPicture } from "../../src/features/products/studio";
+import { toSummary } from "../../src/features/products/summary";
 import { listTaxonomy, type TaxonomyCollection } from "../../src/features/products/taxonomy";
 import { localizeProduct } from "../../src/features/products/types";
 import type { Staff } from "../../src/features/staff/store";
@@ -203,6 +206,14 @@ test("the notes warn when publishing would not put the product on the website", 
   assert.deepEqual(previewNotes({ ...ready, categoryId: randomUUID() }, pictures, taxonomy), ["The category of this product no longer exists. Choose a category in the editor."]);
 });
 
+test("the preview of an upload carries its ready copies, its size and its focus point", () => {
+  const src = "/uploads/a/1600.webp";
+  const upload: StudioPicture = { src, srcSet: `/uploads/a/640.webp 640w, ${src} 1600w`, width: 1600, height: 1067, visualization: false, focalX: 30, focalY: 80 };
+  assert.deepEqual(picturesFromDoc({ ...draft, images: draft.images.slice(1, 2) }, { [uploaded]: upload }, "en"), [
+    { src, srcSet: upload.srcSet, width: 1600, height: 1067, alt: "The table in a dining room", role: "scene", visualization: false, focalX: 30, focalY: 80 },
+  ]);
+});
+
 test("for a published product the preview is the product visitors get", async () => {
   const url = "postgres://test:test@localhost:4444/test";
   const { db } = await createNeonTestDatabase();
@@ -230,4 +241,39 @@ test("for a published product the preview is the product visitors get", async ()
     assert.deepEqual(previewNotes(product.published, product.pictures, collections), [], `${published.id} is shown as it is`);
     assert.ok(picturesFromDoc(product.published, product.pictures, "en").every((picture) => picture.src !== null));
   }
+});
+
+test("a product whose main picture is an upload is on the website, in the lists and in the preview", async () => {
+  const url = "postgres://test:test@localhost:4444/test";
+  const { db } = await createNeonTestDatabase();
+  await seedProductsIfEmpty(neonExecutor(url), JSON.parse(readFileSync("db/seed/catalogue.json", "utf8")));
+  const staff: Staff = { id: randomUUID(), login: "owner@example.com", name: "Owner", role: "owner" };
+  const before = (await loadCatalogue(db)).find((product) => product.id === "DP001")!;
+
+  // A photograph of a real finished piece, as the library keeps it, put before the product's own pictures.
+  const id = randomUUID();
+  const variants = [640, 960, 1600].map((width) => ({ width, storageKey: `media/${id}/${width}.webp` }));
+  await db.insert(storedFiles).values(variants.map(({ storageKey }) => ({ key: storageKey, contentType: "image/webp", bytes: 1, data: Buffer.from("a") })));
+  await db.insert(media).values({ id, storageKey: variants[2].storageKey, variants, alt: { en: "The finished table", hi: "तैयार मेज़" }, visualization: false, contentType: "image/webp", width: 1600, height: 1067, bytes: 3, focalX: 30, focalY: 80 });
+  await db.insert(productImages).values({ productId: "DP001", mediaId: id, role: "gallery", sortOrder: -1 });
+
+  const catalogue = await loadCatalogue(db);
+  const shown = catalogue.find((product) => product.id === "DP001")!;
+  const copies = `/uploads/${id}/640.webp 640w, /uploads/${id}/960.webp 960w, /uploads/${id}/1600.webp 1600w`;
+  assert.deepEqual(shown.images, [
+    { src: `/uploads/${id}/1600.webp`, srcSet: copies, width: 1600, height: 1067, alt: { en: "The finished table", hi: "तैयार मेज़" }, role: "gallery", visualization: false, focalX: 30, focalY: 80 },
+    ...before.images,
+  ]);
+  const card = toSummary(localizeProduct(shown, "hi")).image;
+  assert.deepEqual([card?.srcSet, card?.alt, card?.visualization, card?.focalX, card?.focalY], [copies, "तैयार मेज़", false, 30, 80]);
+
+  const product = await getStudioProduct(db, staff, "DP001");
+  assert.ok(product);
+  assert.deepEqual(plain(productFromDoc("DP001", product.published, product.pictures, await listTaxonomy(db, staff), "en")), plain(localizeProduct(shown, "en")));
+  const row = (await listStudioProducts(db, staff)).find((item) => item.id === "DP001");
+  assert.deepEqual(row?.image, { src: `/uploads/${id}/640.webp`, alt: "The finished table", visualization: false }, "the list draws it small, so it takes the smallest copy");
+
+  // A video, or an upload with no copy of it, is not a picture anyone can be shown.
+  await db.update(media).set({ variants: [] }).where(eq(media.id, id));
+  assert.deepEqual((await loadCatalogue(db)).find((item) => item.id === "DP001")?.images, before.images);
 });

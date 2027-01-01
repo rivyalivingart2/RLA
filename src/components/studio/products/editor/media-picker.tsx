@@ -2,7 +2,11 @@
 
 import { Check, ImagePlus } from "lucide-react";
 import { useEffect, useRef, useState, useTransition, type RefObject } from "react";
+import { useQuestion } from "@/components/studio/confirm-dialog";
 import { counted } from "@/components/studio/format";
+import { LeaveGuard } from "@/components/studio/leave-guard";
+import { UploadArea } from "@/components/studio/media/upload-area";
+import { useUploads } from "@/components/studio/media/use-upload";
 import { useWindow } from "@/components/studio/use-window";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
@@ -29,9 +33,10 @@ type MediaPickerProps = {
 };
 
 /**
- * The "Add pictures" button and the window it opens: the library's pictures
- * that the product does not use yet, newest first, with a search box. Tick
- * some, then add them together.
+ * The "Add pictures" button and the window it opens: a place to upload new
+ * ones, and the library's pictures that the product does not use yet, newest
+ * first, with a search box. Tick some, then add them together. A new picture
+ * is ticked as soon as it is in the library.
  */
 export function MediaPicker({ used, room, onAdd, buttonRef }: MediaPickerProps) {
   // A window left open is gone when the person comes back to the page.
@@ -42,6 +47,8 @@ export function MediaPicker({ used, room, onAdd, buttonRef }: MediaPickerProps) 
   /** Why the last search brought nothing back, in words. */
   const [failed, setFailed] = useState<string | null>(null);
   const [chosen, setChosen] = useState<StudioMedia[]>([]);
+  /** The pictures uploaded since the window opened. They stand first, whatever is searched for. */
+  const [fresh, setFresh] = useState<StudioMedia[]>([]);
   const [looking, startLooking] = useTransition();
   const searchBox = useRef<HTMLInputElement>(null);
   const wait = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -49,6 +56,17 @@ export function MediaPicker({ used, room, onAdd, buttonRef }: MediaPickerProps) 
   const asked = useRef(0);
 
   useEffect(() => () => clearTimeout(wait.current), []);
+
+  const tick = (before: StudioMedia[], picture: StudioMedia) => (before.length >= room || before.some((candidate) => candidate.id === picture.id) ? before : [...before, picture]);
+  const uploads = useUploads({
+    only: "image",
+    whenLeft: "drop",
+    onAdded: (picture) => {
+      setFresh((before) => [picture, ...before]);
+      setChosen((before) => tick(before, picture));
+    },
+  });
+  const [ask, questionWindow] = useQuestion();
 
   const look = (text: string) => {
     asked.current += 1;
@@ -68,9 +86,11 @@ export function MediaPicker({ used, room, onAdd, buttonRef }: MediaPickerProps) 
   const onOpenChange = (next: boolean) => {
     setOpen(next);
     clearTimeout(wait.current);
+    uploads.queue.clear();
     if (next) {
       setSearch("");
       setChosen([]);
+      setFresh([]);
       setFound(null);
       setFailed(null);
       look("");
@@ -80,6 +100,27 @@ export function MediaPicker({ used, room, onAdd, buttonRef }: MediaPickerProps) 
     }
   };
 
+  /** Closes the window, after a question when an upload would be lost with it. `first` is done on the way. */
+  const close = (first?: () => void) => {
+    const go = () => {
+      first?.();
+      onOpenChange(false);
+    };
+    const left = uploads.unfinished;
+    if (left === 0) return go();
+    const one = left === 1;
+    ask(
+      {
+        title: one ? "Close without adding 1 file?" : `Close without adding ${left} files?`,
+        text: `${one ? "It is" : "They are"} not in the library yet. What was sent of ${one ? "it" : "them"}, and what you wrote, is thrown away.`,
+        confirm: one ? "Close without it" : "Close without them",
+        cancel: "Keep the window open",
+        danger: true,
+      },
+      go,
+    );
+  };
+
   /** Searches a moment after the typing stops, not at every letter. */
   const onSearch = (text: string) => {
     setSearch(text);
@@ -87,12 +128,12 @@ export function MediaPicker({ used, room, onAdd, buttonRef }: MediaPickerProps) 
     wait.current = setTimeout(() => look(text), 350);
   };
 
-  const offered = (found ?? []).filter((picture) => !used.includes(picture.id));
+  const offered = [...fresh, ...(found ?? []).filter((picture) => !fresh.some((other) => other.id === picture.id))].filter((picture) => !used.includes(picture.id));
   const full = chosen.length >= room;
   const isChosen = (picture: StudioMedia) => chosen.some((candidate) => candidate.id === picture.id);
   /** Ticks a picture, or takes its tick away. Worked out from the ticks as they stand, so two quick presses both count. */
   const toggle = (picture: StudioMedia) =>
-    setChosen((before) => (before.some((candidate) => candidate.id === picture.id) ? before.filter((candidate) => candidate.id !== picture.id) : before.length >= room ? before : [...before, picture]));
+    setChosen((before) => (before.some((candidate) => candidate.id === picture.id) ? before.filter((candidate) => candidate.id !== picture.id) : tick(before, picture)));
 
   const state =
     failed ??
@@ -107,85 +148,96 @@ export function MediaPicker({ used, room, onAdd, buttonRef }: MediaPickerProps) 
             : "The library has no pictures yet.");
 
   return (
-    <Dialog key={life} open={open} onOpenChange={onOpenChange}>
-      <DialogTrigger asChild>
-        <Button ref={buttonRef} variant="outline" size="sm" className="min-h-11 self-start">
-          <ImagePlus aria-hidden="true" />
-          Add pictures
-        </Button>
-      </DialogTrigger>
-      <DialogContent
-        title="Add pictures"
-        description="Pictures of the library that this product does not use yet. Tick the ones to add."
-        closeLabel="Close"
-        className="sm:w-[min(var(--container-text),calc(100vw-3rem))]"
-        onOpenAutoFocus={(event) => {
-          event.preventDefault();
-          searchBox.current?.focus();
-        }}
-      >
-        <div className="flex flex-col gap-4">
-          <Field label="Search the library" hint="Words from a picture's description or file name.">
-            <Input ref={searchBox} type="search" value={search} onChange={(event) => onSearch(event.target.value)} maxLength={100} autoComplete="off" />
-          </Field>
-          <p role="status" aria-busy={looking || undefined} className={cn("text-(length:--text-small)", failed ? "text-error" : "text-muted")}>
-            {state}
-          </p>
+    <>
+      {/* The question stands beside it with a number of its own as its key, so this one needs a name to be told apart. */}
+      <Dialog key={`pictures ${life}`} open={open} onOpenChange={(next) => (next ? onOpenChange(true) : close())}>
+        <DialogTrigger asChild>
+          <Button ref={buttonRef} variant="outline" size="sm" className="min-h-11 self-start">
+            <ImagePlus aria-hidden="true" />
+            Add pictures
+          </Button>
+        </DialogTrigger>
+        <DialogContent
+          title="Add pictures"
+          description="Pictures of the library that this product does not use yet. Tick the ones to add, or upload new ones."
+          closeLabel="Close"
+          className="sm:w-[min(var(--container-text),calc(100vw-3rem))]"
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            searchBox.current?.focus();
+          }}
+        >
+          {/* What gets keyboard focus is scrolled clear of the buttons that stay at the bottom. */}
+          <div className="flex flex-col gap-4 **:scroll-mb-24">
+            <UploadArea
+              uploads={uploads}
+              only="image"
+              label="Upload new"
+              dropWords="or drop them anywhere in this window"
+              noteOn={(picture) => (chosen.some((candidate) => candidate.id === picture.id) ? "It is ticked below." : used.includes(picture.id) ? undefined : "It is in the library, not ticked.")}
+            />
+            <Field label="Search the library" hint="Words from a picture's description or file name.">
+              <Input ref={searchBox} type="search" value={search} onChange={(event) => onSearch(event.target.value)} maxLength={100} autoComplete="off" />
+            </Field>
+            <p role="status" aria-busy={looking || undefined} className={cn("text-(length:--text-small)", failed ? "text-error" : "text-muted")}>
+              {state}
+            </p>
 
-          {offered.length > 0 ? (
-            <ul role="list" className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-              {offered.map((picture) => {
-                const on = isChosen(picture);
-                const blocked = full && !on;
-                return (
-                  <li key={picture.id}>
-                    <button
-                      type="button"
-                      aria-pressed={on}
-                      aria-disabled={blocked || undefined}
-                      onClick={() => toggle(picture)}
-                      className={cn(
-                        "relative flex h-full w-full flex-col gap-2 rounded-(--radius-card) border p-2 text-left transition-colors duration-(--duration-micro)",
-                        on ? "border-gold bg-surface" : "border-line hover:border-line-strong",
-                        blocked && "cursor-default opacity-50 hover:border-line",
-                      )}
-                    >
-                      <Thumb picture={picture} sizes="(min-width: 640px) 200px, 45vw" className="aspect-square w-full" />
-                      <span className="line-clamp-3 text-(length:--text-small) leading-snug wrap-anywhere">{picture.alt.en.trim() || "No description yet"}</span>
-                      {picture.visualization ? <span className="type-caption">Design visualization</span> : null}
-                      {on ? (
-                        <span aria-hidden="true" className="absolute right-3 top-3 grid size-6 place-items-center rounded-full bg-gold text-button-text">
-                          <Check className="size-4" strokeWidth={3} />
-                        </span>
-                      ) : null}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          ) : null}
+            {offered.length > 0 ? (
+              <ul role="list" className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                {offered.map((picture) => {
+                  const on = isChosen(picture);
+                  const blocked = full && !on;
+                  return (
+                    <li key={picture.id}>
+                      <button
+                        type="button"
+                        aria-pressed={on}
+                        aria-disabled={blocked || undefined}
+                        onClick={() => toggle(picture)}
+                        className={cn(
+                          "relative flex h-full w-full flex-col gap-2 rounded-(--radius-card) border p-2 text-left transition-colors duration-(--duration-micro)",
+                          on ? "border-gold bg-surface" : "border-line hover:border-line-strong",
+                          blocked && "cursor-default opacity-50 hover:border-line",
+                        )}
+                      >
+                        <Thumb picture={picture} sizes="(min-width: 640px) 200px, 45vw" className="aspect-square w-full" />
+                        <span className="line-clamp-3 text-(length:--text-small) leading-snug wrap-anywhere">{picture.alt.en.trim() || "No description yet"}</span>
+                        {picture.visualization ? <span className="type-caption">Design visualization</span> : null}
+                        {on ? (
+                          <span aria-hidden="true" className="absolute right-3 top-3 grid size-6 place-items-center rounded-full bg-gold text-button-text">
+                            <Check className="size-4" strokeWidth={3} />
+                          </span>
+                        ) : null}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : null}
 
-          {/* Set a little below the edge, so no sliver of a picture shows under it while the list is scrolled. */}
-          <div className="sticky -bottom-3 -mx-2 -mb-2 flex flex-wrap items-center gap-3 bg-surface-raised px-2 pb-5 pt-3">
-            <Button
-              size="sm"
-              className="min-h-11"
-              aria-disabled={chosen.length === 0 || undefined}
-              onClick={() => {
-                if (chosen.length === 0) return;
-                onAdd(chosen);
-                onOpenChange(false);
-              }}
-            >
-              {chosen.length === 0 ? "Add pictures" : `Add ${counted(chosen.length, "picture", "pictures")}`}
-            </Button>
-            <Button variant="ghost" size="sm" className="min-h-11" onClick={() => onOpenChange(false)}>
-              Cancel
-            </Button>
-            {full ? <p className="text-(length:--text-small) text-muted">A product may have up to {docLimits.images} pictures, so no more can be ticked.</p> : null}
+            {/* Set a little below the edge, so no sliver of a picture shows under it while the list is scrolled. */}
+            <div className="sticky -bottom-3 -mx-2 -mb-2 flex flex-wrap items-center gap-3 bg-surface-raised px-2 pb-5 pt-3">
+              <Button
+                size="sm"
+                className="min-h-11"
+                aria-disabled={chosen.length === 0 || undefined}
+                onClick={() => {
+                  if (chosen.length > 0) close(() => onAdd(chosen));
+                }}
+              >
+                {chosen.length === 0 ? "Add pictures" : `Add ${counted(chosen.length, "picture", "pictures")}`}
+              </Button>
+              <Button variant="ghost" size="sm" className="min-h-11" onClick={() => close()}>
+                Cancel
+              </Button>
+              {full ? <p className="text-(length:--text-small) text-muted">A product may have up to {docLimits.images} pictures, so no more can be ticked.</p> : null}
+            </div>
           </div>
-        </div>
-      </DialogContent>
-    </Dialog>
+        </DialogContent>
+      </Dialog>
+      {questionWindow}
+      <LeaveGuard active={uploads.unfinished > 0} />
+    </>
   );
 }

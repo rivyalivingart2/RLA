@@ -11,6 +11,10 @@ type LeaveGuardProps = {
   active: boolean;
   /** The part of the page whose forms save its work. Sending one of those is no leaving, so they are let through. */
   own?: RefObject<HTMLElement | null>;
+  /** The question, what would be lost, and the button that leaves. Left out, they speak of changes that are not saved. */
+  title?: string;
+  text?: string;
+  leaveLabel?: string;
 };
 
 /**
@@ -18,15 +22,21 @@ type LeaveGuardProps = {
  *
  * - Closing the tab, reloading or typing another address: the browser's own
  *   warning.
- * - A link to another page of this site, such as a Studio menu item: the
- *   question "Leave without saving?".
+ * - A link to another page of this site, such as a Studio menu item: a
+ *   question, "Leave without saving?" unless the page gives its own.
  * - A form that is not part of the page's own work, such as the Log out
  *   button: the same question.
  *
  * The browser's Back and Forward buttons cannot be stopped. Links that open a
  * new tab are let through: they leave nothing behind.
  */
-export function LeaveGuard({ active, own }: LeaveGuardProps) {
+export function LeaveGuard({
+  active,
+  own,
+  title = "Leave without saving?",
+  text = "This page has changes that are not saved. Save them first if you want to keep them.",
+  leaveLabel = "Leave without saving",
+}: LeaveGuardProps) {
   const router = useRouter();
   // The question is gone when the person comes back to the page they chose to leave.
   const [asking, setAsking, life] = useWindow();
@@ -94,8 +104,8 @@ export function LeaveGuard({ active, own }: LeaveGuardProps) {
     <Dialog key={life} open={asking} onOpenChange={setAsking}>
       <DialogContent
         role="alertdialog"
-        title="Leave without saving?"
-        description="This page has changes that are not saved. Save them first if you want to keep them."
+        title={title}
+        description={text}
         closeLabel="Close"
         onOpenAutoFocus={(event) => {
           event.preventDefault();
@@ -121,7 +131,7 @@ export function LeaveGuard({ active, own }: LeaveGuardProps) {
               go?.();
             }}
           >
-            Leave without saving
+            {leaveLabel}
           </Button>
         </div>
       </DialogContent>

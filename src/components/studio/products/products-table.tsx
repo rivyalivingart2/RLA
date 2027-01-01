@@ -48,6 +48,8 @@ export type ProductListRow = {
   changedAt: number;
   /** The address of the main picture, when there is one. */
   picture?: string;
+  /** Whether that picture is a design visualization. */
+  visualization?: boolean;
 };
 
 /** A collection with its categories, for the filters. */
@@ -402,7 +404,9 @@ export function ProductsTable({ rows, collections, canPublish }: ProductsTablePr
         columnsKey="studio.products.columns"
         usualOrder="Website order"
       />
-      {found.some((row) => row.picture) ? <p className="type-caption">Product pictures are design visualizations.</p> : null}
+      {found.some((row) => row.visualization) ? (
+        <p className="type-caption">{found.some((row) => row.visualization === false) ? "Some of these pictures are design visualizations, the others photos of real finished pieces." : "Product pictures are design visualizations."}</p>
+      ) : null}
       {questionWindow}
     </div>
   );

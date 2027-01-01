@@ -830,7 +830,7 @@ test("a new product starts as a draft that only Studio sees", async () => {
   assert.ok(row);
   assert.deepEqual(
     [row.name, row.material, row.status, row.hasDraft, row.priceInr, row.featured, row.categoryName, row.image],
-    ["Ocean serving tray", "Resin and walnut", "draft", true, 4_500, true, "Tables", { src: "/media/product-hero-001-4x5.webp", alt: "A blue tray" }],
+    ["Ocean serving tray", "Resin and walnut", "draft", true, 4_500, true, "Tables", { src: "/media/product-hero-001-4x5.webp", alt: "A blue tray", visualization: true }],
   );
   assert.equal((await listStudioProducts(db, helper)).length, 124);
 

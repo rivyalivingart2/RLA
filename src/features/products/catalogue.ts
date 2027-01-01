@@ -1,6 +1,7 @@
 import { and, asc, eq, like } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { categories, collections, media, productFields, productImages, productVariants, products, redirects, type LocalizedText } from "@/db/schema";
+import { mediaPicture } from "@/features/media/address";
 import type { CatalogueField, CatalogueImage, CatalogueProduct, CatalogueVariant } from "./types";
 
 type Database = PgDatabase<PgQueryResultHKT, Record<string, unknown>>;
@@ -32,16 +33,10 @@ export async function loadCatalogue(db: Database): Promise<CatalogueProduct[]> {
 
   const images = new Map<string, CatalogueImage[]>();
   for (const row of imageRows) {
-    if (!row.media.url) continue; // Studio uploads are served by the media feature, built in phase 4.
+    const picture = mediaPicture(row.media);
+    if (!picture) continue;
     const list = images.get(row.image.productId) ?? [];
-    list.push({
-      src: row.media.url,
-      alt: row.media.alt,
-      role: row.image.role,
-      visualization: row.media.visualization,
-      focalX: row.media.focalX,
-      focalY: row.media.focalY,
-    });
+    list.push({ ...picture, alt: row.media.alt, role: row.image.role, visualization: row.media.visualization });
     images.set(row.image.productId, list);
   }
 

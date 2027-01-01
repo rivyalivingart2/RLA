@@ -1,7 +1,6 @@
 "use client";
 
 import { Search, SlidersHorizontal, X } from "lucide-react";
-import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -22,6 +21,7 @@ import {
   type SizeClass,
 } from "@/features/products/summary";
 import type { Dictionary } from "@/i18n/dictionaries";
+import { SitePicture } from "./picture";
 import { ProductCard } from "./product-card";
 import { SaveButton } from "./save-button";
 
@@ -252,7 +252,7 @@ export function ShopBrowser({ products, shopHref, labels, prices, showCollection
               {quickView.image ? (
                 <figure>
                   <div className="relative aspect-[4/5] overflow-hidden rounded-(--radius-image) border border-line bg-surface">
-                    <Image src={quickView.image.src} alt={quickView.image.alt} fill sizes="(min-width: 640px) 22rem, 90vw" className="object-cover" />
+                    <SitePicture picture={quickView.image} alt={quickView.image.alt} sizes="(min-width: 640px) 22rem, 90vw" frame={4 / 5} />
                   </div>
                   {quickView.image.visualization ? <figcaption className="type-caption mt-2">{labels.visualization}</figcaption> : null}
                 </figure>
