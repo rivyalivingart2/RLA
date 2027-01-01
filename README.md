@@ -2,7 +2,7 @@
 
 The public website and the private admin area ("Studio") in one Next.js project. They share the same code, database and hosting; Studio is everything under `/studio`.
 
-Built so far (phase 1, complete): the design system (colours, type, parts, motion), the full database, addresses in three languages, and the first public pages (home, shop, all 120 product pages, contact). `docs/PLAN.md` has the plan and what comes next. Studio (phase 4, first part) has login, orders, reviews, content publishing, settings and staff accounts; product editing (phase 4, batch A) and the photo and video library (batch B) are built too. `docs/PLAN.md`, section 14, lists what is left.
+Built so far (phase 1, complete): the design system (colours, type, parts, motion), the full database, addresses in three languages, and the first public pages (home, shop, all 120 product pages, contact). `docs/PLAN.md` has the plan and what comes next. Studio (phase 4, first part) has login, orders, reviews, content publishing, settings and staff accounts; product editing (phase 4, batch A), the photo and video library (batch B), and the editors for pages, the journal, questions, the home page and the announcement (batch C) are built too. `docs/PLAN.md`, section 14, lists what is left.
 
 While the site is private, `/en/style-guide` shows every colour, letter size and part working.
 
@@ -59,9 +59,11 @@ npm run dev                  # http://localhost:3000
 │   │   │   ├── set-password/       One-time links for a new account or a new password
 │   │   │   ├── files/              Customers' photos, served only to logged-in staff; files/upload/ takes in
 │   │   │   │                       the parts of a picture or video being added to the library
-│   │   │   ├── (panel)/            Screens that need a login: dashboard, orders, reviews, pages (content),
-│   │   │   │                       settings, staff, activity, products, media (photos and videos)
-│   │   │   └── (preview)/          A product's page before it is published, at full width without the Studio menu (login too)
+│   │   │   ├── (panel)/            Screens that need a login: dashboard, orders, reviews, settings, staff,
+│   │   │   │                       activity, products, media (photos and videos), and pages (Content):
+│   │   │   │                       pages/page/, pages/journal/, pages/questions/ and pages/home/
+│   │   │   └── (preview)/          A product, page, article, question or the home page before it is published,
+│   │   │                           at full width without the Studio menu (login too)
 │   │   ├── uploads/                /uploads/<id>/<file>  Pictures and videos added in Studio, for visitors
 │   │   ├── globals.css             Global styles and the type classes
 │   │   ├── fonts.ts                The four typefaces
@@ -71,18 +73,29 @@ npm run dev                  # http://localhost:3000
 │   ├── components/
 │   │   ├── ui/                     Button, fields, dialog, accordion, messages (shared)
 │   │   ├── icons/                  The custom Rivya icons
-│   │   ├── site/                   Header, footer, language switcher, product card, shop list, gallery;
-│   │   │                           picture.tsx draws every picture of the catalogue
-│   │   └── studio/                 Sidebar and other Studio parts; media/ has the library and the uploader
+│   │   ├── site/                   Header, footer, announcement bar, language switcher, product card, shop list,
+│   │   │                           gallery; home/ has one file for each section of the home page; rich-text.tsx
+│   │   │                           draws a written text; picture.tsx draws every picture of the catalogue.
+│   │   │                           The `…-view.tsx` files draw a page for visitors and for its preview
+│   │   └── studio/                 Sidebar and other Studio parts:
+│   │       ├── editor/             What every editor shares: saving drafts, publishing, the two-editors warning, history
+│   │       ├── writing/            The writing area for long texts (Tiptap). Nothing outside Studio loads it
+│   │       ├── content/, home/     Lists and editors for pages, articles and questions; the home page's sections
+│   │       ├── products/, media/   The product editor and lists; the library, the uploader and the picture window
+│   │       └── preview-frame.tsx   The bar above every preview
 │   ├── features/                   Business logic, one folder per topic
+│   │   ├── editing/                Drafts, the two-editors guard and the history, shared by everything that is edited
 │   │   ├── products/               Reading the catalogue; search, filters and sorting
 │   │   ├── media/                  Photo and video library: upload rules, making the sizes, addresses, serving
 │   │   ├── saved/                  Saved pieces, kept in the visitor's browser
-│   │   ├── content/                Journal, FAQs and pages: reading them, and who may see a draft
+│   │   ├── content/                Journal, questions and pages. records.ts drafts, publishes and restores them (and the
+│   │   │                           home page's sections); docs.ts has their limits and what stops publishing;
+│   │   │                           rich-doc.ts says what a written text may hold
+│   │   ├── home/                   The home page's sections (sections.ts), their order, and the new arrivals
 │   │   ├── orders/                 Order rules, statuses, WhatsApp message
 │   │   ├── reviews/                Product reviews: sending, approving, showing
 │   │   ├── staff/                  Studio accounts, login, sessions, password links, activity log
-│   │   └── settings/               Contact details
+│   │   └── settings/               Contact details and the announcement
 │   │                               (in each folder, studio.ts and studio-actions.ts are what Studio does)
 │   ├── db/                         schema.ts (all tables), migrate.ts, seed.ts, client.ts
 │   ├── i18n/                       config.ts (languages), dictionaries/{en,hi,gu}.json (fixed text)
@@ -97,12 +110,27 @@ npm run dev                  # http://localhost:3000
 │   ├── migrations/                 Database change history
 │   ├── seed/                       Starting catalogue and draft content, loaded by `npm run db:setup`
 │   └── legacy/                     Old-site exports (never committed)
-├── tests/unit/                     Database, catalogue, languages, design tokens, orders, staff, Studio, media
+├── tests/unit/                     Database, catalogue, languages, design tokens, orders, staff, Studio, media, content
 ├── tests/e2e/manual/               Hand-run browser checks on the local database (see its README)
 ├── docs/                           PLAN.md, HOSTING.md, ORDER-FLOW.md, TOOLS.md, DESIGN_REFERENCES.md, VISUAL_QA.md
 ├── .claude/skills/                 Design and development skills (see SKILLS.md)
 └── .env.example                    The settings the site needs
 ```
+
+## What is edited where
+
+Everything below is done in Studio, without touching the code. Staff save drafts; only the owner publishes, hides, deletes and changes settings. A draft is seen by visitors only after it is published.
+
+| What | Where in Studio | Notes |
+|---|---|---|
+| Our story, Process, Materials and care, and the policies | Content, Pages | A policy also has the date it applies from |
+| Journal articles | Content, Journal | A changed address leaves the old one working |
+| Questions and answers | Content, Questions | Each needs a source or a linked policy. The owner can delete one for good |
+| The home page: words, pictures, order, hidden sections | Content, Home page | Order and hiding are saved at once; words and pictures are drafted and published |
+| Products, and the text about each collection | Products | Prices, pictures, variants and order-form questions are in the product's editor |
+| Pictures, films, their descriptions and captions | Photos and videos | A description belongs to the picture, so it changes everywhere the picture is shown |
+| The announcement above the menu, and the contact details | Settings | Saved at once. Owner only |
+| Menus, button labels and other fixed words | In the code: `src/i18n/dictionaries/` | The home page's own words start here, until they are changed in Studio |
 
 ## Where pictures and videos live
 

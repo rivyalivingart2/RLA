@@ -4,14 +4,17 @@ import { refresh, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getDb } from "@/db/client";
-import { logMediaEdit, mediaSearchLimit, searchMedia, type StudioMedia } from "@/features/media/studio";
+import type { Conflict, EditorAnswer } from "@/features/editing/types";
+import { logMediaEdit, pictureTags } from "@/features/media/studio";
 import type { ActionState } from "@/features/staff/actions";
 import { logActivity, type Staff } from "@/features/staff/store";
 import { loginEnded } from "@/lib/auth/constants";
 import { requireOwner, requireStaff } from "@/lib/auth/session";
-import { docLimits, draftDocSchema, productReferencePattern, textSchema, type EditorResult, type ProductDoc } from "./doc";
-import { type ChangedProduct, type Conflict, createProduct, discardProductDraft, getStudioProduct, publishProduct, restoreRevision, saveProductDraft, setProductStatus } from "./studio";
+import { docLimits, draftDocSchema, productReferencePattern, textSchema, type ProductDoc } from "./doc";
+import { type ChangedProduct, createProduct, discardProductDraft, getStudioProduct, publishProduct, restoreRevision, saveProductDraft, setProductStatus } from "./studio";
 import { hiddenPlace, listTaxonomy } from "./taxonomy";
+
+type EditorResult = EditorAnswer<ProductDoc>;
 
 /** The reference of a product that exists already. Whether it does is for the database to say. */
 const productId = textSchema().min(1).max(40);
@@ -90,7 +93,8 @@ export async function publishProductAction(input: unknown): Promise<EditorResult
   }
   // Straight after the write, so visitors get the new page whatever goes wrong below. Also when there was nothing
   // new: pressing Publish again then puts right a page that was left behind.
-  updateTag("catalogue");
+  // A picture's description belongs to the picture, so with a changed one everything that shows pictures is made anew.
+  for (const tag of result.described ? pictureTags : ["catalogue"]) updateTag(tag);
   if (result.version === parsed.data.version) return { ok: true, version: result.version, message: "This product is already published as it is. There was nothing new to publish." };
   const { doc, name } = await shownNow(owner, id);
   await logActivity(getDb(), owner, "product.publish", `Published ${name}${result.changed.length > 0 ? ` (${result.changed.join(", ")})` : ""}`, { type: "product", id });
@@ -167,12 +171,4 @@ export async function createProductAction(formData: FormData): Promise<ActionSta
   // So that the list the browser kept has the new product in it when the person goes back.
   refresh();
   redirect(`/studio/products/${result.id}`);
-}
-
-/** Pictures of the library for the picture picker: `{ search?, limit? }`, newest first. Null when the login has ended. */
-export async function searchMediaAction(input: unknown): Promise<StudioMedia[] | null> {
-  const staff = await requireStaff({ stay: true });
-  if (!staff) return null;
-  const parsed = z.object({ search: textSchema().max(100).optional(), limit: z.number().int().min(1).max(mediaSearchLimit).optional() }).safeParse(input ?? {});
-  return parsed.success ? searchMedia(getDb(), staff, parsed.data) : [];
 }

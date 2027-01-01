@@ -18,7 +18,7 @@ import type { ProductStatus } from "@/db/schema";
 import { listStatuses, readView, rowsInView, searchLimit, writeView, type ListView } from "@/features/products/list-view";
 import { setProductStatusAction } from "@/features/products/studio-actions";
 import type { ActionState } from "@/features/staff/actions";
-import { productStatusDisplay } from "./status";
+import { statusDisplay } from "../status";
 
 /**
  * One product as the list shows it. The page makes these on the server, so
@@ -179,7 +179,7 @@ export function ProductsTable({ rows, collections, canPublish }: ProductsTablePr
   // The filters in use, each as a label that takes it away again.
   const inUse: { key: string; text: string; without: Partial<ListView> }[] = [];
   if (q.trim()) inUse.push({ key: "q", text: `Search: ${q.trim()}`, without: { q: "" } });
-  if (status) inUse.push({ key: "status", text: `Status: ${productStatusDisplay[status].label}`, without: { status: "" } });
+  if (status) inUse.push({ key: "status", text: `Status: ${statusDisplay[status].label}`, without: { status: "" } });
   if (chosenCollection) inUse.push({ key: "collection", text: `Collection: ${chosenCollection.name}`, without: { collection: "" } });
   if (chosenCategory) inUse.push({ key: "category", text: `Category: ${chosenCategory.name}`, without: { category: "" } });
   if (featured) inUse.push({ key: "featured", text: featured === "yes" ? "Featured" : "Not featured", without: { featured: "" } });
@@ -220,7 +220,7 @@ export function ProductsTable({ rows, collections, canPublish }: ProductsTablePr
         <option value="">Every status</option>
         {listStatuses.map((value) => (
           <option key={value} value={value}>
-            {productStatusDisplay[value].label}
+            {statusDisplay[value].label}
           </option>
         ))}
       </Select>
@@ -428,7 +428,7 @@ function NameLink({ row }: { row: ProductListRow }) {
 
 /** Published, Draft or Hidden, with a quiet note when edits are saved that visitors do not see yet. */
 function Status({ row }: { row: ProductListRow }) {
-  const { label, tone } = productStatusDisplay[row.status];
+  const { label, tone } = statusDisplay[row.status];
   return (
     <span className="flex flex-col items-start gap-0.5">
       <StatusLabel tone={tone}>{label}</StatusLabel>

@@ -3,7 +3,9 @@ import { eq } from "drizzle-orm";
 import { cacheLife, cacheTag } from "next/cache";
 import { getDb } from "@/db/client";
 import { type LocalizedText, siteSettings } from "@/db/schema";
+import type { Locale } from "@/i18n/config";
 import seed from "../../../db/seed/content/settings.json";
+import { announcementIn, type ShownAnnouncement } from "./announcement";
 
 export type ContactDetails = {
   whatsapp?: string;
@@ -46,6 +48,21 @@ export async function getContactDetails(): Promise<ContactDetails> {
     replyTime: row.replyTime ?? undefined,
     instagram: row.social.instagram,
   };
+}
+
+/** The line above the header in one language, or null when the owner has switched it off or written none. */
+export async function getAnnouncement(locale: Locale): Promise<ShownAnnouncement | null> {
+  "use cache";
+  cacheLife("hours");
+  cacheTag("settings");
+
+  if (!process.env.DATABASE_URL) return null;
+  const [row] = await getDb()
+    .select({ text: siteSettings.announcement, link: siteSettings.announcementLink, active: siteSettings.announcementActive })
+    .from(siteSettings)
+    .where(eq(siteSettings.id, 1))
+    .limit(1);
+  return row?.text ? announcementIn({ text: row.text, link: row.link ?? "", active: row.active }, locale) : null;
 }
 
 /** wa.me link for a plain chat, or undefined when no number is configured. */

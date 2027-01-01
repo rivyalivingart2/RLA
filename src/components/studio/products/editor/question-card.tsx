@@ -2,6 +2,8 @@
 
 import { ChevronDown, Plus } from "lucide-react";
 import { useId, useRef, useState, type ReactNode } from "react";
+import { Hint, NumberField, smallButton } from "@/components/studio/editor/editor-parts";
+import { TextField, Translations, type Translated } from "@/components/studio/editor/localized-field";
 import { counted } from "@/components/studio/format";
 import { Sortable } from "@/components/studio/sortable";
 import { Button } from "@/components/ui/button";
@@ -13,8 +15,7 @@ import { coveredByForm, orderLimits } from "@/features/orders/schema";
 import { docLimits, fieldKeyFor } from "@/features/products/doc";
 import { cn } from "@/lib/utils";
 import { newUid, type FieldRow, type OptionRow } from "./editor-doc";
-import { Hint, NumberField, putIn, RemoveButton, RemovedNote, smallButton, useRemoved } from "./editor-parts";
-import { TextField, Translations, type Translated } from "./localized-field";
+import { putIn, RemoveButton, RemovedNote, useRemoved } from "./list-parts";
 
 /** The kinds of question, in the words of the editor. */
 const typeNames: Record<FieldType, string> = { text: "Text", select: "Choice", number: "Number" };

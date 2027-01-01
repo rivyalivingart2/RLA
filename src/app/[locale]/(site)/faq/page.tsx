@@ -25,7 +25,7 @@ export default async function FaqPage() {
               href: href(`/faq/${faq.slug}`),
               title: pick(faq.question, locale),
               text: excerptOf(pick(faq.answer, locale)),
-              topic: faq.topic,
+              topics: faq.topic ? [faq.topic] : [],
               draft: faq.status === "draft",
             }))}
           />

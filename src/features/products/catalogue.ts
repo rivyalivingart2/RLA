@@ -99,7 +99,7 @@ export type MovedAddress = { to: string; permanent: boolean };
 
 /**
  * Where each product address that is no longer used leads now, without the
- * language part: { "/shop/old-name": { to: "/shop/new-name", permanent: true } }.
+ * language part: { "/shop/old-name": { to: "/shop/new-name", permanent: false } }.
  * Publishing a product at a new address in Studio writes these, so a link
  * that visitors already have keeps working.
  */

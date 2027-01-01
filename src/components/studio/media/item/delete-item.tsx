@@ -4,12 +4,13 @@ import { LoaderCircle } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { ConfirmDialog } from "@/components/studio/confirm-dialog";
+import { rememberDeleted } from "@/components/studio/deleted-note";
 import { counted } from "@/components/studio/format";
 import { sentElsewhere } from "@/components/studio/sent-elsewhere";
 import { Button } from "@/components/ui/button";
 import type { MediaKind } from "@/features/media/rules";
+import type { MediaDetail } from "@/features/media/studio";
 import { deleteMediaAction } from "@/features/media/studio-actions";
-import { rememberDeleted } from "./deleted-note";
 import { nounOf } from "../words";
 
 type DeleteItemProps = {
@@ -20,9 +21,12 @@ type DeleteItemProps = {
   owner: boolean;
   source: "upload" | "site";
   used: boolean;
-  /** The names of the products with an earlier published version that shows it. */
-  earlierIn: string[];
+  /** What has an earlier published version that shows it. */
+  earlierIn: MediaDetail["earlierIn"];
 };
+
+/** What an earlier version is a version of, as in "An earlier version of the article "Caring for resin" shows it". */
+const nameOf = ({ type, label }: MediaDetail["earlierIn"][number]) => (type === "home" ? "the home page" : type === "product" ? label : `the ${type === "post" ? "article" : "page"} "${label}"`);
 
 /** The last thing on the page: the button that deletes the item, or the one line that says why it cannot be deleted. */
 export function DeleteItem({ id, kind, name, owner, source, used, earlierIn }: DeleteItemProps) {
@@ -41,7 +45,7 @@ export function DeleteItem({ id, kind, name, owner, source, used, earlierIn }: D
           : undefined;
 
   const [first, ...others] = earlierIn;
-  const lostWith = first ? ` An earlier version of ${others.length === 0 ? first : `${first} and of ${counted(others.length, "other product", "other products")}`} shows it. Should you bring that version back, this ${noun} will be missing from it.` : null;
+  const lostWith = first ? ` An earlier version of ${nameOf(first)}${others.length > 0 ? `, and of ${counted(others.length, "other product or page", "other products and pages")},` : ""} shows it. Should you bring that version back, this ${noun} will be missing from it.` : null;
 
   const remove = () => {
     if (deleting) return;
@@ -55,7 +59,7 @@ export function DeleteItem({ id, kind, name, owner, source, used, earlierIn }: D
         if (!result.loggedOut) router.refresh();
       } catch (thrown) {
         // Once it is deleted the server opens the library.
-        if (sentElsewhere(thrown)) rememberDeleted(thrown, name || `a ${noun} without a description`);
+        if (sentElsewhere(thrown)) rememberDeleted(thrown, "/studio/media", name || `a ${noun} without a description`);
         else setError("It was not deleted. Check your connection and try again.");
       }
     });

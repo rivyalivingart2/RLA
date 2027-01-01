@@ -4,8 +4,6 @@ import { test } from "node:test";
 import sharp from "sharp";
 import { neonExecutor } from "../../src/db/neon-executor";
 import { seedContentIfMissing, seedProductsIfEmpty } from "../../src/db/seed";
-import { loadPages } from "../../src/features/content/load";
-import { listContent, setContentStatus, updateFaq } from "../../src/features/content/studio";
 import { preparePhoto } from "../../src/features/media/images";
 import { saveOrder, type NewOrder } from "../../src/features/orders/save";
 import { addOrderNote, assignOrder, changeOrderStatus, dueFollowUps, finishFollowUp, getOrder, listOrders, needsReason, orderPhotoFile, studioCounts } from "../../src/features/orders/studio";
@@ -135,26 +133,9 @@ test("a review appears on the site only after the owner approves it", async () =
   assert.equal(await setReviewStatus(db, owner, "00000000-0000-0000-0000-000000000000", "approved"), false);
 });
 
-test("content is published by the owner, a policy takes its date then, and settings are saved", async () => {
+test("the contact details are saved", async () => {
   const { db } = await studio();
-  const content = (name: string) => JSON.parse(readFileSync(`db/seed/content/${name}.json`, "utf8"));
-  await seedContentIfMissing(neonExecutor(url), { faqs: content("faqs"), journal: content("journal"), pages: content("pages"), settings: content("settings") });
-  const all = await listContent(db);
-  assert.deepEqual([all.filter((row) => row.kind === "page").length, all.filter((row) => row.kind === "faq").length, all.filter((row) => row.kind === "post").length], [7, 120, 120]);
-  assert.ok(all.every((row) => row.status === "draft"));
-
-  assert.equal(await setContentStatus(db, "page", ["privacy", "about", "no-such-page"], "published", "2027-01-15"), 2);
-  const pages = await loadPages(db);
-  assert.deepEqual(
-    ["privacy", "about", "terms"].map((slug) => { const page = pages.find((candidate) => candidate.slug === slug); return [page?.status, page?.effectiveOn]; }),
-    [["published", "2027-01-15"], ["published", undefined], ["draft", undefined]],
-  );
-  const faq = all.find((row) => row.kind === "faq")!;
-  assert.equal(await setContentStatus(db, "faq", [faq.slug], "published", "2027-01-15"), 1);
-  assert.equal(await updateFaq(db, faq.slug, { question: " A new question? ", answer: "A new answer." }), true);
-  const changed = (await listContent(db)).find((row) => row.kind === "faq" && row.slug === faq.slug);
-  assert.deepEqual([changed?.title.en, changed?.status], ["A new question?", "published"]);
-
+  await seedContentIfMissing(neonExecutor(url), { faqs: [], journal: [], pages: [], settings: JSON.parse(readFileSync("db/seed/content/settings.json", "utf8")) });
   const before = await readSettings(db);
   assert.equal(before.instagram, "https://www.instagram.com/resinriva/");
   const parsed = settingsSchema.safeParse({ ...before, whatsapp: "+91 83204 04132", hours: "", instagram: "" });

@@ -1,11 +1,9 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect, redirect } from "next/navigation";
+import { ArticleView, relatedPosts } from "@/components/site/article-view";
 import { DraftNotice } from "@/components/site/draft-notice";
-import { RichText } from "@/components/site/rich-text";
-import { getPost, getPostList } from "@/features/content/queries";
+import { getMovedPost, getPost, getPostList } from "@/features/content/queries";
 import { isLocale } from "@/i18n/config";
-import { format } from "@/i18n/dictionaries";
 import { pick } from "@/i18n/localized";
 import { getText } from "@/i18n/server";
 
@@ -28,44 +26,25 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: pick(post.title, locale), description: pick(post.excerpt, locale), robots: post.status === "draft" ? { index: false } : undefined };
 }
 
+/** One journal article. The page itself is drawn by ArticleView, which the Studio preview uses as well. */
 export default async function JournalArticlePage({ params }: Props) {
   const { locale, t, href } = await getText();
-  const post = await getPost((await params).slug);
-  if (!post) notFound();
-  const topic = post.topics[0];
-  const related = (await getPostList()).filter((other) => other.slug !== post.slug && other.topics[0] === topic).slice(0, 4);
-
+  const { slug } = await params;
+  const post = await getPost(slug);
+  if (!post) {
+    // An article given a new address in Studio: whoever opens the old one is sent on to the new one.
+    const moved = await getMovedPost(slug);
+    if (moved) (moved.permanent ? permanentRedirect : redirect)(href(moved.to));
+    notFound();
+  }
   return (
-    <article className="section">
-      <div className="wrap wrap-text">
-        <nav aria-label={t.product.breadcrumb} className="text-(length:--text-small) text-muted">
-          <Link href={href("/journal")} className="py-3.5 hover:text-accent-strong">
-            <span className="link-underline">{t.journal.title}</span>
-          </Link>
-          {topic ? <span> / {topic}</span> : null}
-        </nav>
-        <h1 className="mt-4">{pick(post.title, locale)}</h1>
-        <p className="type-lead mt-4">{pick(post.excerpt, locale)}</p>
-        <DraftNotice status={post.status} className="mt-6" />
-        <RichText doc={post.body} className="mt-8" />
-
-        {related.length > 0 && topic ? (
-          <section aria-labelledby="related" className="mt-(--section-space)">
-            <h2 id="related" className="type-h3">
-              {format(t.content.moreOn, { topic })}
-            </h2>
-            <ul className="mt-3">
-              {related.map((other) => (
-                <li key={other.slug} className="border-b border-line">
-                  <Link href={href(`/journal/${other.slug}`)} className="flex min-h-12 items-center py-3 transition-colors duration-(--duration-micro) hover:text-accent-strong">
-                    {pick(other.title, locale)}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ) : null}
-      </div>
-    </article>
+    <ArticleView
+      post={post}
+      related={relatedPosts(post.slug, post.topics[0], await getPostList())}
+      locale={locale}
+      t={t}
+      href={href}
+      notice={<DraftNotice status={post.status} className="mt-6" />}
+    />
   );
 }

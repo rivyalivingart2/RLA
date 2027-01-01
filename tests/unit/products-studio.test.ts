@@ -649,29 +649,30 @@ test("a variant keeps its id, and another product's variant is never taken over"
 });
 
 test("a changed address leaves the old one leading to the new", async () => {
+  // Never as a permanent redirect: a browser keeps those, and putting an old address back would then send its visitor round in a circle.
   const { db, owner } = await studio();
   const leads = async () => Object.fromEntries((await db.select().from(redirects)).map((row) => [row.fromPath, [row.toPath, row.permanent]]));
   const table = (await open(db, owner, "DP001")).published;
 
   await publish(db, owner, "DP001", { ...table, slug: "river-table" });
-  assert.deepEqual(await leads(), { "/shop/river-channel": ["/shop/river-table", true] });
+  assert.deepEqual(await leads(), { "/shop/river-channel": ["/shop/river-table", false] });
   assert.equal((await onSite(db, "DP001"))?.slug, "river-table");
 
   // A second change: every earlier address leads straight to the newest one.
   await publish(db, owner, "DP001", { ...table, slug: "river-dining-table" });
-  assert.deepEqual(await leads(), { "/shop/river-channel": ["/shop/river-dining-table", true], "/shop/river-table": ["/shop/river-dining-table", true] });
+  assert.deepEqual(await leads(), { "/shop/river-channel": ["/shop/river-dining-table", false], "/shop/river-table": ["/shop/river-dining-table", false] });
 
   // Back to the first address: nothing may lead away from the address a product is published at.
   await publish(db, owner, "DP001", { ...table, slug: "river-channel" });
-  assert.deepEqual(await leads(), { "/shop/river-table": ["/shop/river-channel", true], "/shop/river-dining-table": ["/shop/river-channel", true] });
+  assert.deepEqual(await leads(), { "/shop/river-table": ["/shop/river-channel", false], "/shop/river-dining-table": ["/shop/river-channel", false] });
 
   // Another product takes one of the old addresses: the redirect from it goes, its own old address is kept.
   const basin = (await open(db, owner, "DP013")).published;
   await publish(db, owner, "DP013", { ...basin, slug: "river-table" });
-  assert.deepEqual(await leads(), { "/shop/river-dining-table": ["/shop/river-channel", true], "/shop/shallow-basin": ["/shop/river-table", true] });
+  assert.deepEqual(await leads(), { "/shop/river-dining-table": ["/shop/river-channel", false], "/shop/shallow-basin": ["/shop/river-table", false] });
   assert.deepEqual(
     await loadMovedAddresses(db),
-    { "/shop/river-dining-table": { to: "/shop/river-channel", permanent: true }, "/shop/shallow-basin": { to: "/shop/river-table", permanent: true } },
+    { "/shop/river-dining-table": { to: "/shop/river-channel", permanent: false }, "/shop/shallow-basin": { to: "/shop/river-table", permanent: false } },
     "the website is told where each old address leads",
   );
 

@@ -29,7 +29,9 @@ type LeaveGuardProps = {
  * - A link to another page of this site, such as a Studio menu item: a
  *   question, "Leave without saving?" unless the page gives its own.
  * - A form that is not part of the page's own work, such as the Log out
- *   button: the same question.
+ *   button: the same question. One marked `method="dialog"`, as in a small
+ *   window that only asks for something the page needs, sends nothing and is
+ *   let through.
  *
  * The browser's Back and Forward buttons cannot be stopped. Links that open a
  * new tab are let through: they leave nothing behind.
@@ -84,7 +86,7 @@ export function LeaveGuard({
         return;
       }
       const form = event.target;
-      if (event.defaultPrevented || !(form instanceof HTMLFormElement) || own?.current?.contains(form)) return;
+      if (event.defaultPrevented || !(form instanceof HTMLFormElement) || form.method === "dialog" || own?.current?.contains(form)) return;
       const submitter = event.submitter instanceof HTMLElement ? event.submitter : null;
       event.preventDefault();
       pressed.current = submitter;

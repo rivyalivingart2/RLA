@@ -1,12 +1,14 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, desc, eq, inArray, isNotNull, like, ne, notInArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, like, ne, notInArray, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
-import { z } from "zod";
 import type { Db } from "@/db/client";
-import { categories, collections, media, productFields, productImages, productVariants, products, redirects, revisions, staff as staffTable, type LocalizedText, type ProductStatus } from "@/db/schema";
+import { categories, collections, media, productFields, productImages, productVariants, products, redirects, type LocalizedText, type ProductStatus } from "@/db/schema";
+import { anyRevision, asDraft, brokenRule, conflictOf, holdVersion, keepRevision, leadOn, listRevisionsOf, readRevision, type Entity } from "@/features/editing/store";
+import type { Conflict, DraftEnvelope, RevisionRow, SaveResult } from "@/features/editing/types";
 import { mediaSrc, mediaSrcSet, mediaThumbSrc } from "@/features/media/address";
 import type { Staff } from "@/features/staff/store";
-import { changedParts, describedTwice, draftDocSchema, draftEnvelopeSchema, isUuid, productReferencePattern, publishProblems, reservedSlugs, sameText, type DocField, type DocImage, type DraftEnvelope, type ProductDoc } from "./doc";
+import { wasStopped } from "@/lib/storage";
+import { changedParts, describedTwice, draftDocSchema, draftEnvelopeSchema, isUuid, productReferencePattern, publishProblems, reservedSlugs, sameText, type DocField, type DocImage, type ProductDoc } from "./doc";
 import { slugify } from "./types";
 
 /* -------------------------------------------------------------------------- */
@@ -56,14 +58,11 @@ export type StudioProduct = {
   /** What the product's tables hold: what visitors see when the status is published. */
   published: ProductDoc;
   /** Edits saved but not published. */
-  draft?: DraftEnvelope;
+  draft?: DraftEnvelope<ProductDoc>;
   /** Every picture the published document and the draft use, by its library id. */
   pictures: Record<string, StudioPicture>;
 };
 
-/** Someone else saved first: the version now, and who saved last and when (ISO time). */
-export type Conflict = { ok: false; reason: "conflict"; version: number; by: string; at: string };
-export type SaveResult = { ok: true; version: number } | { ok: false; reason: "unknown" } | Conflict;
 /**
  * `changed` names the parts that were published. It is empty when nothing
  * visible changed. `described` is there when the description of a picture was
@@ -79,25 +78,14 @@ export type PublishResult =
 /** A product that was hidden or shown again. The name is in English. */
 export type ChangedProduct = { id: string; name: string; categoryId: string };
 
-/** One line of a product's edit history. `staffName` is empty for the starting version. */
-export type RevisionRow = { id: string; createdAt: Date; staffName: string; changed: string[] };
-
-/** What a line of the edit history keeps: the document as it was published, and which parts had changed. */
-export type RevisionSnapshot = { doc: ProductDoc; changed: string[] };
-
-const changedSchema = z.array(z.string()).catch([]);
-const snapshotSchema = z.object({ doc: draftDocSchema, changed: changedSchema });
-
-/** How many lines of history Studio shows. Older ones are kept, not deleted. */
-export const revisionsShown = 20;
-
 /* -------------------------------------------------------------------------- */
 /* Reading                                                                     */
 /* -------------------------------------------------------------------------- */
 
 type ProductRow = typeof products.$inferSelect;
+const entityOf = (id: string): Entity => ({ type: "product", id });
 
-function readDraft(value: unknown): DraftEnvelope | undefined {
+function readDraft(value: unknown): DraftEnvelope<ProductDoc> | undefined {
   const parsed = draftEnvelopeSchema.safeParse(value);
   return parsed.success ? parsed.data : undefined;
 }
@@ -324,33 +312,10 @@ export async function createProduct(db: Db, staff: Staff, input: { id: string; n
 /* Drafts and the two-editors guard                                            */
 /* -------------------------------------------------------------------------- */
 
-type Guarded = Pick<ProductRow, "id" | "version" | "draft" | "updatedAt">;
-
-/**
- * Who changed a product last, for the person whose save was refused. The name
- * is given only when the last change is known to be theirs: the draft's
- * saver, or the person who published. After any other change it is "someone".
- */
-async function conflictOf(db: Db, row: Guarded): Promise<Conflict> {
-  const conflict = (by: string, at: string): Conflict => ({ ok: false, reason: "conflict", version: row.version, by, at });
-  const lastChange = row.updatedAt.getTime();
-  const draft = readDraft(row.draft);
-  if (draft && Date.parse(draft.savedAt) === lastChange) return conflict(draft.savedBy.name, draft.savedAt);
-  const [revision] = await db
-    .select({ createdAt: revisions.createdAt, staffName: staffTable.name })
-    .from(revisions)
-    .leftJoin(staffTable, eq(revisions.staffId, staffTable.id))
-    .where(and(eq(revisions.entityType, "product"), eq(revisions.entityId, row.id)))
-    .orderBy(desc(revisions.createdAt))
-    .limit(1);
-  if (revision?.staffName && revision.createdAt.getTime() === lastChange) return conflict(revision.staffName, revision.createdAt.toISOString());
-  return conflict("someone", row.updatedAt.toISOString());
-}
-
 /** Why a guarded write changed nothing: the product is unknown, or someone else saved first. */
 async function refusal(db: Db, id: string): Promise<{ ok: false; reason: "unknown" } | Conflict> {
-  const [row] = await db.select({ id: products.id, version: products.version, draft: products.draft, updatedAt: products.updatedAt }).from(products).where(eq(products.id, id)).limit(1);
-  return row ? conflictOf(db, row) : { ok: false, reason: "unknown" };
+  const [row] = await db.select({ version: products.version, draft: products.draft, updatedAt: products.updatedAt }).from(products).where(eq(products.id, id)).limit(1);
+  return row ? conflictOf(db, entityOf(id), row) : { ok: false, reason: "unknown" };
 }
 
 /**
@@ -361,10 +326,9 @@ async function refusal(db: Db, id: string): Promise<{ ok: false; reason: "unknow
  * that one and never a newer one they have not heard of.
  */
 export async function saveProductDraft(db: Db, staff: Staff, id: string, version: number, doc: ProductDoc, now = new Date()): Promise<SaveResult> {
-  const draft: DraftEnvelope = { doc, savedBy: { id: staff.id, name: staff.name }, savedAt: now.toISOString() };
   const [saved] = await db
     .update(products)
-    .set({ draft, version: sql`${products.version} + 1`, updatedAt: now })
+    .set({ draft: asDraft(doc, staff, now), version: sql`${products.version} + 1`, updatedAt: now })
     .where(and(eq(products.id, id), eq(products.version, version)))
     .returning({ version: products.version });
   return saved ? { ok: true, version: saved.version } : refusal(db, id);
@@ -385,13 +349,6 @@ export async function discardProductDraft(db: Db, staff: Staff, id: string, vers
 /* Publishing                                                                  */
 /* -------------------------------------------------------------------------- */
 
-/** What Postgres said about a failed statement, whether or not Drizzle wrapped the error. */
-function databaseError(error: unknown): { code?: string; constraint?: string } {
-  const source = error instanceof Error && error.cause ? error.cause : error;
-  return source && typeof source === "object" ? source : {};
-}
-const divisionByZero = "22012";
-
 /** A document as the history keeps it: its pictures with their descriptions as they read then, which bringing that version back is to restore. */
 const forHistory = (doc: ProductDoc): ProductDoc => ({ ...doc, images: doc.images.map(({ mediaId, role, alt }) => ({ mediaId, role, alt })) });
 
@@ -410,7 +367,7 @@ export async function publishProduct(db: Db, staff: Staff, id: string, version: 
   const product = await readProduct(db, id);
   if (!product) return { ok: false, reason: "unknown" };
   const { row, published, variantRows } = product;
-  if (row.version !== version) return conflictOf(db, row);
+  if (row.version !== version) return conflictOf(db, entityOf(id), row);
 
   const draft = readDraft(row.draft);
   if (row.draft !== null && !draft) return { ok: false, reason: "invalid", problems: ["The saved draft cannot be read. Save your changes again, or discard the draft."] };
@@ -422,7 +379,7 @@ export async function publishProduct(db: Db, staff: Staff, id: string, version: 
     db.select({ id: categories.id }).from(categories).where(eq(categories.id, waiting.categoryId)).limit(1),
     db.select({ id: products.id }).from(products).where(and(eq(products.slug, waiting.slug), ne(products.id, id))).limit(1),
     db.select({ id: media.id, kind: media.kind, alt: media.alt }).from(media).where(inArray(media.id, waiting.images.map((image) => image.mediaId))),
-    db.select({ id: revisions.id }).from(revisions).where(and(eq(revisions.entityType, "product"), eq(revisions.entityId, id))).limit(1),
+    anyRevision(db, entityOf(id)),
   ]);
   const wanted: ProductDoc = { ...waiting, images: followLibrary(waiting.images, pictureRows) };
   const pictureOf = new Map(pictureRows.filter((picture) => picture.kind === "image").map((picture) => [picture.id, picture]));
@@ -495,28 +452,18 @@ export async function publishProduct(db: Db, staff: Staff, id: string, version: 
       : []),
 
     // The history: the starting version if it is not kept yet, then this one.
-    ...(originalAt ? [db.insert(revisions).values({ entityType: "product", entityId: id, snapshot: { doc: forHistory(published), changed: ["Original"] } satisfies RevisionSnapshot, staffId: null, createdAt: originalAt })] : []),
-    ...(changed.length > 0 ? [db.insert(revisions).values({ entityType: "product", entityId: id, snapshot: { doc: forHistory(doc), changed } satisfies RevisionSnapshot, staffId: staff.id, createdAt: now })] : []),
+    ...(originalAt ? [keepRevision(db, entityOf(id), { doc: forHistory(published), changed: ["Original"] }, null, originalAt)] : []),
+    ...(changed.length > 0 ? [keepRevision(db, entityOf(id), { doc: forHistory(doc), changed }, staff, now)] : []),
 
     // Nothing may lead away from the address this product is published at.
     db.delete(redirects).where(eq(redirects.fromPath, newPath)),
     // An address visitors may know keeps working: it, and every older address that led to it, lead to the new one.
-    ...(everPublished && oldPath !== newPath
-      ? [
-          db.update(redirects).set({ toPath: newPath }).where(eq(redirects.toPath, oldPath)),
-          db
-            .insert(redirects)
-            .values({ fromPath: oldPath, toPath: newPath, permanent: true })
-            .onConflictDoUpdate({ target: redirects.fromPath, set: { toPath: newPath, permanent: true } }),
-        ]
-      : []),
+    ...(everPublished && oldPath !== newPath ? leadOn(db, oldPath, newPath) : []),
   ];
 
   try {
     const [, [saved]] = await db.batch([
-      // Fails the whole transaction (a division by zero) unless the product is still at the version the owner
-      // loaded, and holds the row until the end, so nothing below can run against someone else's save.
-      db.execute(sql`select 1 / count(*) as current from (select 1 from ${products} where ${products.id} = ${id} and ${products.version} = ${version} for update) as held`),
+      holdVersion(db, products, products.id, id, products.version, version),
       db
         .update(products)
         .set({
@@ -543,15 +490,14 @@ export async function publishProduct(db: Db, staff: Staff, id: string, version: 
     ]);
     return { ok: true, version: saved.version, changed, ...(described.length > 0 ? { described: described.map(({ mediaId, alt }) => ({ mediaId, alt })) } : {}) };
   } catch (error) {
-    const failure = databaseError(error);
-    if (failure.code === divisionByZero) {
+    if (wasStopped(error)) {
       const refused = await refusal(db, id);
       // The product itself is as it was, so it was the description of a picture that somebody changed meanwhile.
       const pictures = refused.reason === "conflict" && refused.version === version;
       return pictures ? { ok: false, reason: "invalid", problems: ["A picture's description was changed in the library just now. Publish again to see what it says."] } : refused;
     }
     // Another product took the address between the check above and the save.
-    if (failure.constraint === "products_slug_unique") return { ok: false, reason: "invalid", problems: [addressTaken(doc.slug)] };
+    if (brokenRule(error) === "products_slug_unique") return { ok: false, reason: "invalid", problems: [addressTaken(doc.slug)] };
     throw error;
   }
 }
@@ -581,14 +527,7 @@ export async function setProductStatus(db: Db, staff: Staff, ids: string[], stat
 /** The latest published versions of a product, newest first. Every signed-in staff member may see them. */
 export async function listRevisions(db: Db, staff: Staff, id: string): Promise<RevisionRow[]> {
   void staff;
-  const rows = await db
-    .select({ id: revisions.id, createdAt: revisions.createdAt, staffName: staffTable.name, changed: sql<unknown>`${revisions.snapshot}->'changed'` })
-    .from(revisions)
-    .leftJoin(staffTable, eq(revisions.staffId, staffTable.id))
-    .where(and(eq(revisions.entityType, "product"), eq(revisions.entityId, id)))
-    .orderBy(desc(revisions.createdAt), desc(revisions.id))
-    .limit(revisionsShown);
-  return rows.map((row) => ({ id: row.id, createdAt: row.createdAt, staffName: row.staffName ?? "", changed: changedSchema.parse(row.changed) }));
+  return listRevisionsOf(db, entityOf(id));
 }
 
 /**
@@ -600,14 +539,8 @@ export async function listRevisions(db: Db, staff: Staff, id: string): Promise<R
  */
 export async function restoreRevision(db: Db, staff: Staff, id: string, revisionId: string, version: number, now = new Date()): Promise<SaveResult> {
   if (!isUuid(revisionId)) return { ok: false, reason: "unknown" };
-  const [revision] = await db
-    .select({ snapshot: revisions.snapshot })
-    .from(revisions)
-    .where(and(eq(revisions.id, revisionId), eq(revisions.entityType, "product"), eq(revisions.entityId, id)))
-    .limit(1);
-  const snapshot = snapshotSchema.safeParse(revision?.snapshot);
-  if (!snapshot.success) return { ok: false, reason: "unknown" };
-  const { doc } = snapshot.data;
+  const doc = await readRevision(db, entityOf(id), revisionId, draftDocSchema);
+  if (!doc) return { ok: false, reason: "unknown" };
   const library = doc.images.length > 0 ? await db.select({ id: media.id, alt: media.alt }).from(media).where(inArray(media.id, doc.images.map((image) => image.mediaId))) : [];
   const altOf = new Map(library.map((picture) => [picture.id, picture.alt]));
   const images = doc.images.map((image) => ({ ...image, ...(altOf.has(image.mediaId) ? { libraryAlt: altOf.get(image.mediaId) } : {}) }));

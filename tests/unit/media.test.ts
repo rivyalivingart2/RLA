@@ -686,7 +686,7 @@ test("the library is listed, searched and filtered, and says where each item is 
   assert.deepEqual(used?.usedIn, [
     { type: "collection", id: collection.id, label: collection.name.en, href: "/studio/products/categories", draftOnly: false },
     { type: "creation", id: creation.id, label: "A finished tray", href: null, draftOnly: false },
-    { type: "post", id: post.id, label: "How a tray is made", href: null, draftOnly: false },
+    { type: "post", id: post.id, label: "How a tray is made", href: `/studio/pages/journal/${post.id}`, draftOnly: true },
     { type: "product", id: "DP001", label: product.published.name.en, href: "/studio/products/DP001", draftOnly: true },
     { type: "testimonial", id: testimonial.id, label: "A name", href: null, draftOnly: false },
   ]);
@@ -698,10 +698,10 @@ test("the library is listed, searched and filtered, and says where each item is 
 
   // The pictures of the information pages are fixed, and still a use: under the page's own title once it has one.
   const [scene] = await db.select({ id: media.id }).from(media).where(eq(media.url, "/media/product-scene-001-16x9.webp"));
-  const onPage = { type: "page", id: "about", label: "about", href: null, draftOnly: false };
-  assert.deepEqual((await getMedia(db, helper, scene.id))?.usedIn.filter((use) => use.type === "page"), [onPage]);
+  const onPage = { type: "layout", id: "about", label: "about", href: null, draftOnly: false };
+  assert.deepEqual((await getMedia(db, helper, scene.id))?.usedIn.filter((use) => use.type === "layout"), [onPage]);
   await db.insert(pages).values({ slug: "about", title: { en: "Our story" } });
-  assert.deepEqual((await getMedia(db, helper, scene.id))?.usedIn.filter((use) => use.type === "page"), [{ ...onPage, label: "Our story" }]);
+  assert.deepEqual((await getMedia(db, helper, scene.id))?.usedIn.filter((use) => use.type === "layout"), [{ ...onPage, label: "Our story" }]);
   await db.delete(productImages).where(eq(productImages.mediaId, scene.id));
   assert.ok(!(await listMedia(db, helper, { source: "site", use: "unused" })).items.some((item) => item.id === scene.id));
 });
@@ -718,7 +718,7 @@ test("an item says which earlier versions of a product show it", async () => {
   const before = await publish([{ mediaId: item.id, role: "gallery", alt: item.alt }]);
   await publish(before!.published.images);
   const found = await getMedia(db, helper, item.id);
-  assert.deepEqual([found?.useCount, found?.earlierIn], [0, [{ id: "DP001", label: before!.published.name.en }]]);
+  assert.deepEqual([found?.useCount, found?.earlierIn], [0, [{ type: "product", id: "DP001", label: before!.published.name.en }]]);
   assert.ok((await deleteMedia(db, owner, item.id)).ok, "it can be deleted all the same");
 });
 

@@ -16,13 +16,13 @@ async def main():
             return out
         for n in ["first","second"]:
             mark=f"Edited {n} time in Studio."
-            await page.goto(BASE+"/studio/pages/faq/"+slug, wait_until="networkidle")
-            ta=page.locator("textarea[name=answer]"); await ta.fill((await ta.input_value()).split("\n\nEdited")[0]+"\n\n"+mark)
-            await page.get_by_role("button", name="Save").click(); await page.wait_for_selector("[role=status]:not([id^=__next])")
+            await page.goto(BASE+"/studio/pages/questions/"+slug, wait_until="networkidle")
+            ta=page.get_by_role("textbox", name="Answer", exact=True); await ta.fill((await ta.input_value()).split("\n\nEdited")[0]+"\n\n"+mark)
+            await page.get_by_role("button", name="Publish", exact=True).click(); await page.wait_for_selector("text=Published. Visitors see this version now.")
             print("faq page", slug, "shows edit", n, ":", await seen("/en/faq/"+slug, mark), "| list page:", (await seen("/en/faq", "x"))[0][1:])
-        for status in ["published","draft"]:
-            await page.goto(BASE+"/studio/pages", wait_until="networkidle"); await page.locator("input[name=slug][value=delivery]").check(force=True)
-            await page.locator("select[name=status]").select_option(status); await page.get_by_role("button", name="Apply").click(); await page.wait_for_selector("[role=status]:not([id^=__next])")
+        for status,button,sure in [("published","Publish","Publish the page"),("draft","Return to draft","Return to draft")]:
+            await page.goto(BASE+"/studio/pages", wait_until="networkidle"); await page.get_by_role("row").filter(has_text="/policies/delivery").get_by_role("checkbox").check()
+            await page.get_by_role("button", name=button, exact=True).click(); await page.get_by_role("alertdialog").get_by_role("button", name=sure).click(); await page.wait_for_selector("text=1 page is")
             print(status, "policy page shows draft notice:", await seen("/en/policies/delivery","Draft, not yet approved"))
         await b.close()
 asyncio.run(main())

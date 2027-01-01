@@ -3,34 +3,21 @@
  * the server, and the small checks the screen runs itself. Nothing in this
  * file is a component: the editor's parts all read from here.
  */
-import type { FieldOption, LocalizedText, ProductStatus, StaffRole } from "@/db/schema";
+import { checkWith, type EditorServer } from "@/components/studio/editor/draft-doc";
+import type { EditorPicture } from "@/components/studio/editor/thumb";
+import type { FieldOption, StaffRole } from "@/db/schema";
 import { draftDocSchema, type DocField, type DocImage, type DocVariant, type ProductDoc } from "@/features/products/doc";
 
 /* -------------------------------------------------------------------------- */
 /* What the page hands to the editor: plain data, dates already written out.   */
 /* -------------------------------------------------------------------------- */
 
-/** A library picture as the editor shows it. `src` is null for a picture that cannot be shown yet; `srcSet` names the ready copies of an upload. `alt` is its description in the library, which the one in the draft may differ from. */
-export type EditorPicture = { src: string | null; srcSet?: string; alt: LocalizedText; focalX?: number; focalY?: number; visualization: boolean };
-
-export type EditorProduct = {
+export type EditorProduct = EditorServer<ProductDoc> & {
   /** The reference, such as DP001. */
   id: string;
-  status: ProductStatus;
-  /** Counts every save. It goes back with each action, so two people cannot overwrite each other unnoticed. */
-  version: number;
-  /** True once the product has been public, so visitors may know its address. */
-  everPublished: boolean;
-  /** What the product's tables hold: what visitors see while the status is published. */
-  published: ProductDoc;
-  /** Edits saved but not published. `savedOn` is the date and time, written out on the server. */
-  draft?: { doc: ProductDoc; savedBy: string; savedOn: string };
   /** Every picture the published document and the draft use, by its library id. */
   pictures: Record<string, EditorPicture>;
 };
-
-/** One line of the edit history. `by` is empty for the version that was there before Studio kept a history. */
-export type EditorRevision = { id: string; when: string; by: string; changed: string[] };
 
 /** A collection and its categories, for the category list. Names are in English. */
 export type EditorCollection = { id: string; name: string; visible: boolean; categories: { id: string; name: string; visible: boolean }[] };
@@ -155,27 +142,9 @@ export function keepRows(doc: ProductDoc, from: EditorDoc, turn: number): Editor
 /* Checks the screen runs itself. The server runs them again and is the judge. */
 /* -------------------------------------------------------------------------- */
 
-/** A document as the server would keep it as a draft (trimmed, with only what each question's kind uses), or why it would refuse it. */
-export type Checked = { ok: true; doc: ProductDoc } | { ok: false; problems: string[] };
+export const checkDoc = (doc: EditorDoc) => checkWith<ProductDoc>(draftDocSchema, doc);
 
-export function checkDoc(doc: EditorDoc): Checked {
-  const parsed = draftDocSchema.safeParse(doc, { error: () => "Something on this page cannot be saved as it is. Reload the page and try again." });
-  if (parsed.success) return { ok: true, doc: parsed.data };
-  return { ok: false, problems: [...new Set(parsed.error.issues.map((issue) => issue.message))] };
-}
-
-/**
- * A document as one line of text, the same for two documents the server would
- * store alike. Comparing it with the line of the last save tells whether
- * anything is unsaved, however the text was typed (a space at the end of a
- * name is not a change). `checked` is what `checkDoc` said of the document.
- */
-export const lineOf = (checked: Checked, doc: EditorDoc): string => (checked.ok ? JSON.stringify(checked.doc) : `unsaveable ${JSON.stringify(doc)}`);
-
-/** The line of a document that has not been checked yet. */
-export const fingerprint = (doc: EditorDoc): string => lineOf(checkDoc(doc), doc);
-
-/** The parts of the page, in order. */
+/** The parts of the page, in order. The history comes after them. */
 export const parts = [
   { key: "details", title: "Details" },
   { key: "category", title: "Category and address" },
@@ -183,7 +152,6 @@ export const parts = [
   { key: "variants", title: "Variants" },
   { key: "pictures", title: "Pictures" },
   { key: "questions", title: "Order questions" },
-  { key: "history", title: "History" },
 ] as const;
 
 export type PartKey = (typeof parts)[number]["key"];
@@ -219,12 +187,4 @@ export const problemsOfRow = (problems: string[], word: "Variant" | "Picture", i
 export function problemsOfQuestion(problems: string[], field: { key: string }, index: number): string[] {
   const name = `Question ${index + 1}`;
   return problems.filter((problem) => problem.startsWith(`${name} `) || problem.startsWith(`${name}:`) || (field.key !== "" && problem.startsWith(`Two questions share the short name "${field.key}"`)));
-}
-
-/** Moves the page to a heading and puts keyboard focus on it, without adding a step to the browser's history. */
-export function jumpTo(id: string): void {
-  const target = document.getElementById(id);
-  if (!target) return;
-  target.scrollIntoView({ block: "start" });
-  target.focus({ preventScroll: true });
 }

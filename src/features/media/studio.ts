@@ -1,8 +1,9 @@
 import { and, asc, count, desc, eq, ilike, isNotNull, isNull, not, or, sql, type SQL } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
 import type { Db } from "@/db/client";
-import { activityLog, blogPosts, collections, creationImages, creations, type LocalizedText, media, pages, productImages, products, revisions, staff as staffTable, testimonials } from "@/db/schema";
+import { activityLog, blogPosts, collections, creationImages, creations, homeSections, type LocalizedText, media, pages, productImages, products, revisions, staff as staffTable, testimonials } from "@/db/schema";
 import { infoPages } from "@/features/content/info-pages";
+import { homeSectionDefs } from "@/features/home/sections";
 import { logActivity, type Staff } from "@/features/staff/store";
 import { isUuid } from "@/features/products/doc";
 import { deleteFolder, libraryStorageCapBytes, storedBytes, wasStopped } from "@/lib/storage";
@@ -14,7 +15,7 @@ import type { MediaKind, MediaSeen } from "./rules";
 /* -------------------------------------------------------------------------- */
 
 /** A picture of the library for the picture picker. `src` is null for a picture that cannot be shown. */
-export type StudioMedia = Pick<MediaItem, "id" | "src" | "srcSet" | "alt" | "width" | "height" | "visualization" | "focalX" | "focalY">;
+export type StudioMedia = Pick<MediaItem, "id" | "src" | "srcSet" | "alt" | "caption" | "width" | "height" | "visualization" | "focalX" | "focalY">;
 
 /** One picture or video of the library. */
 export type MediaItem = {
@@ -45,8 +46,13 @@ export type MediaItem = {
   useCount: number;
 };
 
-/** `page`: a fixed picture of an information page, which has its own description and crop (src/features/content/info-pages.ts). */
-export type MediaPlace = "product" | "collection" | "creation" | "post" | "testimonial" | "page";
+/**
+ * `post`, `page`: an article (also its cover) or a page with the picture in
+ * its text. `home`: a section of the home page, by its key. `layout`: a fixed
+ * picture of an information page, which has its own description and crop there
+ * and cannot be changed in Studio (src/features/content/info-pages.ts).
+ */
+export type MediaPlace = "product" | "collection" | "creation" | "post" | "testimonial" | "page" | "home" | "layout";
 /** One place where a picture is used. `href` is its page in Studio, when there is one. `draftOnly`: only a saved draft uses it, so visitors do not see it there yet. */
 export type MediaUse = { type: MediaPlace; id: string; label: string; href: string | null; draftOnly: boolean };
 
@@ -55,8 +61,8 @@ export type MediaDetail = MediaItem & {
   usedIn: MediaUse[];
   /** Whether this person may change its description, caption and point to keep in view: the owner always, staff only while visitors do not see it. */
   canEdit: boolean;
-  /** The products with an earlier published version that shows it. Such a version can be brought back with the picture only as long as it is in the library. */
-  earlierIn: { id: string; label: string }[];
+  /** What has an earlier published version that shows it. Such a version can be brought back with the picture only as long as it is in the library. */
+  earlierIn: { type: "product" | "post" | "page" | "home"; id: string; label: string }[];
 };
 
 export type MediaFilters = { search?: string; kind?: MediaKind; source?: "upload" | "site"; use?: "used" | "unused"; visualization?: boolean; page?: number; perPage?: number };
@@ -73,19 +79,31 @@ export const mediaFolder = (id: string) => `media/${id}/`;
 /* Where pictures are used.                                                    */
 /* -------------------------------------------------------------------------- */
 
+/** The ids of the pictures in a written text, in any language and however deep they stand. Nothing when there is no text. */
+const picturesIn = (texts: SQL) => sql`jsonb_path_query(${texts}, '$.** ? (@.type == "picture").attrs.mediaId') as picture`;
+/** One of those ids as text. */
+const pictureId = sql`lower(picture #>> '{}')`;
+
 /**
  * Every place that uses a picture or video of the library, one row each:
  * media_id, type, id, label (in English), draft_only. A new place that can
  * hold one goes in this list and nowhere else: the counts, the filters, "Used
- * in" and the check before deleting all read it. A saved draft counts as a
- * use: its line says true for `draft`. If the place is shown to visitors, its
- * cached tag goes in `pictureTags` as well.
+ * in" and the check before deleting all read it. The last column must say
+ * truthfully whether visitors see it there, because staff may change an item
+ * only while they do not: it is true for what is only in a saved draft, and
+ * for an article, a page or a section that is not published. If the place is
+ * shown to visitors, its cached tag goes in `pictureTags` as well.
  */
 function mediaUses(): SQL {
   const pagePictures = Object.entries(infoPages).flatMap(([slug, page]) => page.images.map((image) => sql`(${slug}, ${image.src})`));
-  // A product that was never published is called what its draft calls it, as in the product list.
+  const sections = Object.values(homeSectionDefs).flatMap(({ key, name, pictures }) => (pictures.length > 0 ? [sql`(${key}, ${name})`] : []));
+  // What was never published is called what its draft calls it, as in its list in Studio.
   const productName = sql`case when ${products.publishedAt} is null then coalesce(nullif(${products.draft}->'doc'->'name'->>'en', ''), ${products.name}->>'en') else ${products.name}->>'en' end`;
+  const postTitle = sql`case when ${blogPosts.publishedAt} is null then coalesce(nullif(${blogPosts.draft}->'doc'->'title'->>'en', ''), ${blogPosts.title}->>'en') else ${blogPosts.title}->>'en' end`;
+  const pageTitle = sql`coalesce(nullif(${pages.title}->>'en', ''), ${pages.slug})`;
   const draftImages = sql`${products.draft}->'doc'->'images'`;
+  const draftCover = sql`${blogPosts.draft}->'doc'->>'coverId'`;
+  const isString = sql`jsonb_typeof(picture) = 'string'`;
   return sql`
     select media_id, type, id, label, bool_and(draft) as draft_only from (
       select ${productImages.mediaId}::text as media_id, 'product' as type, ${products.id} as id, ${productName} as label, false as draft
@@ -97,23 +115,34 @@ function mediaUses(): SQL {
       union select ${creationImages.mediaId}::text, 'creation', ${creations.id}::text, ${creations.title}->>'en', false
         from ${creationImages} inner join ${creations} on ${creations.id} = ${creationImages.creationId}
       union select ${testimonials.photoId}::text, 'testimonial', ${testimonials.id}::text, ${testimonials.authorName}, false from ${testimonials} where ${testimonials.photoId} is not null
-      union select ${blogPosts.coverId}::text, 'post', ${blogPosts.id}::text, ${blogPosts.title}->>'en', false from ${blogPosts} where ${blogPosts.coverId} is not null
-      union select ${media.id}::text, 'page', fixed.slug, coalesce(nullif(${pages.title}->>'en', ''), fixed.slug), false
+      union select ${blogPosts.coverId}::text, 'post', ${blogPosts.id}::text, ${postTitle}, ${blogPosts.status} <> 'published' from ${blogPosts} where ${blogPosts.coverId} is not null
+      union select lower(${draftCover}), 'post', ${blogPosts.id}::text, ${postTitle}, true from ${blogPosts} where ${draftCover} is not null
+      union select ${pictureId}, 'post', ${blogPosts.id}::text, ${postTitle}, ${blogPosts.status} <> 'published' from ${blogPosts}, ${picturesIn(sql`${blogPosts.body}`)}
+      union select ${pictureId}, 'post', ${blogPosts.id}::text, ${postTitle}, true from ${blogPosts}, ${picturesIn(sql`${blogPosts.draft}->'doc'->'body'`)}
+      union select ${media.id}::text, 'layout', fixed.slug, coalesce(nullif(${pages.title}->>'en', ''), fixed.slug), false
         from (values ${sql.join(pagePictures, sql`, `)}) as fixed (slug, url) inner join ${media} on ${media.url} = fixed.url left join ${pages} on ${pages.slug} = fixed.slug
+      union select ${pictureId}, 'page', ${pages.slug}, ${pageTitle}, ${pages.status} <> 'published' from ${pages}, ${picturesIn(sql`${pages.body}`)}
+      union select ${pictureId}, 'page', ${pages.slug}, ${pageTitle}, true from ${pages}, ${picturesIn(sql`${pages.draft}->'doc'->'body'`)}
+      union select ${pictureId}, 'home', section.key, section.name, not ${homeSections.visible}
+        from (values ${sql.join(sections, sql`, `)}) as section (key, name) inner join ${homeSections} on ${homeSections.key} = section.key, jsonb_path_query(${homeSections.content}, '$.pictures.*') as picture where ${isString}
+      union select ${pictureId}, 'home', section.key, section.name, true
+        from (values ${sql.join(sections, sql`, `)}) as section (key, name) inner join ${homeSections} on ${homeSections.key} = section.key, jsonb_path_query(${homeSections.draft}->'doc', '$.pictures.*') as picture where ${isString}
     ) as every_use group by media_id, type, id, label`;
 }
 
 /** The cached parts of the public site that show library pictures with their description, caption or point to keep in view. */
-export const pictureTags = ["catalogue"] as const;
+export const pictureTags = ["catalogue", "journal", "pages"] as const;
 
 /** The Studio page of a place, where there is one. */
 const studioPage: Record<MediaPlace, (id: string) => string | null> = {
   product: (id) => `/studio/products/${encodeURIComponent(id)}`,
   collection: () => "/studio/products/categories",
   creation: () => null,
-  post: () => null,
+  post: (id) => `/studio/pages/journal/${encodeURIComponent(id)}`,
   testimonial: () => null,
-  page: () => null,
+  page: (id) => `/studio/pages/page/${encodeURIComponent(id)}`,
+  home: (id) => `/studio/pages/home/${encodeURIComponent(id)}`,
+  layout: () => null,
 };
 
 /* -------------------------------------------------------------------------- */
@@ -148,7 +177,7 @@ export async function searchMedia(db: Db, staff: Staff, { search, limit }: { sea
     .where(and(eq(media.kind, "image"), ...matching(search)))
     .orderBy(...newestFirst)
     .limit(within(limit, 1, mediaSearchLimit, mediaSearchLimit));
-  return rows.map((row) => ({ id: row.id, src: mediaSrc(row), srcSet: mediaSrcSet(row), alt: row.alt, width: row.width, height: row.height, visualization: row.visualization, focalX: row.focalX, focalY: row.focalY }));
+  return rows.map((row) => ({ id: row.id, src: mediaSrc(row), srcSet: mediaSrcSet(row), alt: row.alt, caption: row.caption, width: row.width, height: row.height, visualization: row.visualization, focalX: row.focalX, focalY: row.focalY }));
 }
 
 /** How often each picture is used, counted once for a whole list. A picture that is used nowhere has no row. */
@@ -216,24 +245,26 @@ export async function listMedia(db: Db, staff: Staff, filters: MediaFilters = {}
 /** One item with the places that use it, or nothing when it is not in the library. Every signed-in staff member may see it. */
 export async function getMedia(db: Db, staff: Staff, id: string): Promise<MediaDetail | undefined> {
   if (!isUuid(id)) return undefined;
-  const shows = JSON.stringify([{ mediaId: id.toLowerCase() }]);
-  const [[found], places, earlierIn] = await db.batch([
+  const [[found], places, earlier] = await db.batch([
     db.select({ row: media, createdByName: staffTable.name }).from(media).leftJoin(staffTable, eq(media.createdBy, staffTable.id)).where(eq(media.id, id)).limit(1),
     db
       .select({ type: sql<MediaPlace>`type`, id: sql<string>`id`, label: sql<string | null>`label`, draftOnly: sql<boolean>`draft_only` })
       .from(sql`(${mediaUses()}) as places`)
       .where(sql`media_id = ${id.toLowerCase()}`)
       .orderBy(sql`type, label, id`),
+    // A version names a picture in a place of its own in each kind of document, and an id stands for nothing else.
     db
-      .selectDistinct({ id: products.id, label: sql<string>`coalesce(nullif(${products.name}->>'en', ''), ${products.id})`.as("label") })
+      .selectDistinct({ type: revisions.entityType, id: revisions.entityId, label: sql<string | null>`coalesce(${products.name}, ${blogPosts.title}, ${pages.title})->>'en'`.as("label") })
       .from(revisions)
-      .innerJoin(products, and(eq(revisions.entityType, "product"), eq(revisions.entityId, products.id)))
-      .where(sql`${revisions.snapshot}->'doc'->'images' @> ${shows}::jsonb`)
-      .orderBy(asc(products.id)),
+      .leftJoin(products, and(eq(revisions.entityType, "product"), eq(products.id, revisions.entityId)))
+      .leftJoin(blogPosts, and(eq(revisions.entityType, "post"), eq(sql`${blogPosts.id}::text`, revisions.entityId)))
+      .leftJoin(pages, and(eq(revisions.entityType, "page"), eq(sql`${pages.id}::text`, revisions.entityId)))
+      .where(ilike(sql`${revisions.snapshot}::text`, `%"${id}"%`))
+      .orderBy(asc(revisions.entityType), asc(revisions.entityId)),
   ]);
   if (!found) return undefined;
   const usedIn = places.map((place): MediaUse => ({ type: place.type, id: place.id, label: place.label || place.id, href: studioPage[place.type](place.id), draftOnly: place.draftOnly }));
-  return { ...toItem(found.row, found.createdByName, usedIn.length), usedIn, canEdit: staff.role === "owner" || usedIn.every((use) => use.draftOnly), earlierIn };
+  return { ...toItem(found.row, found.createdByName, usedIn.length), usedIn, canEdit: staff.role === "owner" || usedIn.every((use) => use.draftOnly), earlierIn: earlier.map(({ type, id: record, label }) => ({ type: type as MediaDetail["earlierIn"][number]["type"], id: record, label: label || record })) };
 }
 
 /**

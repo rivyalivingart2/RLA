@@ -24,7 +24,7 @@ export default async function JournalPage() {
               href: href(`/journal/${post.slug}`),
               title: pick(post.title, locale),
               text: pick(post.excerpt, locale),
-              topic: post.topics[0],
+              topics: post.topics,
               draft: post.status === "draft",
             }))}
           />

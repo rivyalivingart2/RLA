@@ -1,4 +1,4 @@
-import asyncio, json, urllib.request, re
+import asyncio, datetime, json, urllib.request, re
 from playwright.async_api import async_playwright
 from common import BASE, CHROME, OUT, PW, sql
 async def place_order(page, name):
@@ -51,7 +51,7 @@ async def main():
         await page.locator("select[name=status]").select_option("new"); await page.get_by_role("button", name="Save status").click(); await page.wait_for_selector("[role=alert]:not([id^=__next])")
         print("move back without reason:", await page.locator("[role=alert]:not([id^=__next])").first.inner_text())
         await page.locator("input[name=reason]").fill("Customer changed the size"); await page.get_by_role("button", name="Save status").click(); await page.wait_for_timeout(800)
-        await page.locator("textarea[name=body]").fill("Call about the colour"); await page.locator("input[name=followUpOn]").fill("2026-12-31"); await page.get_by_role("button", name="Add note").click(); await page.wait_for_selector("text=Note added")
+        await page.locator("textarea[name=body]").fill("Call about the colour"); await page.locator("input[name=followUpOn]").fill((datetime.date.today()+datetime.timedelta(days=1)).isoformat()); await page.get_by_role("button", name="Add note").click(); await page.wait_for_selector("text=Note added")
         await page.reload(wait_until="networkidle"); await page.screenshot(path="s_order_1440.png", full_page=True)
         print("history:", [t.split("\n")[0] for t in await page.locator("#history ~ ol li").all_inner_texts()])
         # staff member
@@ -83,16 +83,16 @@ async def main():
         if not first_load: await page.reload(wait_until="networkidle")
         print("review shown on first load:", bool(first_load)); print("review on product page:", (await page.locator("section[aria-labelledby=reviews]").inner_text()).replace("\n"," | ")[:200])
         # content
-        await page.goto(BASE+"/studio/pages", wait_until="networkidle"); await page.locator("input[name=slug][value=about]").check(force=True); await page.get_by_role("button", name="Apply").click(); await page.wait_for_selector("text=now published")
+        await page.goto(BASE+"/studio/pages", wait_until="networkidle"); await page.get_by_role("row").filter(has_text="/about").get_by_role("checkbox").check(); await page.get_by_role("button", name="Publish", exact=True).click(); await page.get_by_role("button", name="Publish the page").click(); await page.wait_for_selector("text=1 page is published now")
         await page.goto(BASE+"/en/about", wait_until="networkidle"); print("about page draft notice after publishing:", await page.get_by_text("Draft, not yet approved").count())
         await page.goto(BASE+"/en/process", wait_until="networkidle"); print("process page (still draft) notice:", await page.get_by_text("Draft, not yet approved").count())
         import time
-        await page.goto(BASE+"/studio/pages?kind=faq", wait_until="networkidle"); await page.locator("input[name=all]").check(force=True); t=time.time()
-        await page.get_by_role("button", name="Apply").click(); await page.wait_for_selector("text=120 items are now published"); print("every question published in", round(time.time()-t,1), "s; drafts left:", sql("select count(*) from faqs where status<>'published'"))
-        await page.goto(BASE+"/studio/pages?kind=faq", wait_until="networkidle"); await page.screenshot(path="s_faqs_1440.png")
-        await page.get_by_role("button", name="Apply").click(); await page.wait_for_selector("[role=alert]:not([id^=__next])"); print("nothing ticked:", await page.locator("[role=alert]:not([id^=__next])").first.inner_text())
+        await page.goto(BASE+"/studio/pages/questions", wait_until="networkidle"); await page.get_by_role("row").first.get_by_role("checkbox").check(); await page.get_by_label("in this list as well").check(); await page.get_by_role("button", name="Publish", exact=True).click(); t=time.time()
+        await page.get_by_role("button", name="Publish the questions").click(); await page.wait_for_selector("text=120 questions are published now"); print("every question published in", round(time.time()-t,1), "s; drafts left:", sql("select count(*) from faqs where status<>'published'"))
+        await page.goto(BASE+"/studio/pages/questions", wait_until="networkidle"); await page.screenshot(path="s_faqs_1440.png")
+        print("buttons to publish while nothing is ticked:", await page.get_by_role("button", name="Publish", exact=True).count())
         # settings
-        await page.goto(BASE+"/studio/settings", wait_until="networkidle"); await page.locator("input[name=replyTime]").fill("We usually reply within 12 hours."); await page.get_by_role("button", name="Save").click(); await page.wait_for_selector("text=Saved.")
+        await page.goto(BASE+"/studio/settings", wait_until="networkidle"); await page.locator("input[name=replyTime]").fill("We usually reply within 12 hours."); await page.get_by_role("button", name="Save", exact=True).click(); await page.wait_for_selector("text=Saved.")
         await page.goto(BASE+"/en/contact", wait_until="domcontentloaded"); print("contact page shows:", await page.get_by_text("We usually reply within 12 hours.").count())
         await page.goto(BASE+"/studio/activity", wait_until="networkidle"); print("activity lines:", await page.locator("main ul li").count())
         # switch off helper -> signed out

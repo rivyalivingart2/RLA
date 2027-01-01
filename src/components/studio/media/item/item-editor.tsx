@@ -3,9 +3,9 @@
 import { LoaderCircle } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useLayoutEffect, useRef, useState, useTransition, type FormEvent, type ReactNode } from "react";
+import { TextField, Translations } from "@/components/studio/editor/localized-field";
 import { LeaveGuard } from "@/components/studio/leave-guard";
 import { LoginLink } from "@/components/studio/login-link";
-import { TextField, Translations } from "@/components/studio/products/editor/localized-field";
 import { sentElsewhere } from "@/components/studio/sent-elsewhere";
 import { StickyBar } from "@/components/studio/sticky-bar";
 import { TwoEditorsNotice } from "@/components/studio/two-editors-notice";
@@ -211,7 +211,7 @@ export function ItemEditor({ item, owner, canEdit, children }: ItemEditorProps) 
           />
           <TextField
             label="Caption"
-            hint="Not shown on the website yet. It is kept here until a page shows it."
+            hint="Shown under the picture in the text of an article or a page, where no other caption is written for it."
             error={problems.caption}
             value={form.caption.en}
             onChange={(en) => change({ caption: { ...form.caption, en } })}

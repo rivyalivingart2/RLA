@@ -18,7 +18,7 @@ export function StudioShell({ staff, children }: { staff: Staff; children: React
             </p>
           </div>
           <form action={logOutAction} className="lg:mt-3">
-            <Button type="submit" variant="outline" size="sm">
+            <Button type="submit" variant="outline" size="sm" className="min-h-11">
               Log out
             </Button>
           </form>

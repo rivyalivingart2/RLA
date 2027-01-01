@@ -1,7 +1,11 @@
 "use client";
 
 import { memo, useId, useRef, useState, type ReactNode } from "react";
+import { Hint, Section } from "@/components/studio/editor/editor-parts";
+import { TextField, Translations } from "@/components/studio/editor/localized-field";
+import { Thumb, type EditorPicture } from "@/components/studio/editor/thumb";
 import { counted } from "@/components/studio/format";
+import { MediaPicker } from "@/components/studio/media/media-picker";
 import { shows } from "@/components/studio/media/words";
 import { Sortable } from "@/components/studio/sortable";
 import { Button } from "@/components/ui/button";
@@ -11,11 +15,8 @@ import { Notice } from "@/components/ui/notice";
 import type { LocalizedText } from "@/db/schema";
 import type { StudioMedia } from "@/features/media/studio";
 import { describedTwice, docLimits } from "@/features/products/doc";
-import { newUid, problemsOfRow, type EditorPicture, type PictureRow } from "./editor-doc";
-import { Hint, putIn, RemoveButton, RemovedNote, Section, useRemoved } from "./editor-parts";
-import { TextField, Translations } from "./localized-field";
-import { MediaPicker } from "./media-picker";
-import { Thumb } from "./thumb";
+import { newUid, problemsOfRow, type PictureRow } from "./editor-doc";
+import { putIn, RemoveButton, RemovedNote, useRemoved } from "./list-parts";
 
 type PicturesEditorProps = {
   /** The id of the part's heading. */
@@ -123,7 +124,7 @@ export const PicturesEditor = memo(function PicturesEditor({ id, images, onChang
         {note}
       </p>
       <RemovedNote removed={removed} back={back} onUndo={undo} buttonRef={undoButton} />
-      {room > 0 ? <MediaPicker staffId={staffId} used={images.map((image) => image.mediaId)} room={room} onAdd={add} buttonRef={addButton} /> : <Hint>A product may have up to {docLimits.images} pictures.</Hint>}
+      {room > 0 ? <MediaPicker staffId={staffId} what="product" used={images.map((image) => image.mediaId)} most={docLimits.images} onAdd={add} buttonRef={addButton} /> : <Hint>A product may have up to {docLimits.images} pictures.</Hint>}
     </Section>
   );
 });

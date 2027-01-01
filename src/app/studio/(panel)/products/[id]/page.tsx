@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { dateTime } from "@/components/studio/format";
-import type { EditorPicture } from "@/components/studio/products/editor/editor-doc";
+import { editorRevisions, editorServer } from "@/components/studio/editor/draft-doc";
+import type { EditorPicture } from "@/components/studio/editor/thumb";
 import { ProductEditor } from "@/components/studio/products/editor/product-editor";
 import { Skeleton } from "@/components/ui/notice";
 import { getDb } from "@/db/client";
-import { getStudioProduct, listRevisions, revisionsShown } from "@/features/products/studio";
+import { revisionsShown } from "@/features/editing/types";
+import { getStudioProduct, listRevisions } from "@/features/products/studio";
 import { listTaxonomy } from "@/features/products/taxonomy";
 import { sessionRules } from "@/features/staff/store";
 import { requireStaff } from "@/lib/auth/session";
@@ -47,16 +48,8 @@ async function Editor({ params }: Props) {
     <ProductEditor
       // One editor for each person and product: what one person typed is never shown to another on the same computer.
       key={`${staff.id}:${product.id}`}
-      product={{
-        id: product.id,
-        status: product.status,
-        version: product.version,
-        everPublished: product.publishedAt !== null,
-        published: product.published,
-        ...(product.draft ? { draft: { doc: product.draft.doc, savedBy: product.draft.savedBy.name, savedOn: dateTime(new Date(product.draft.savedAt)) } } : {}),
-        pictures,
-      }}
-      revisions={revisions.map((revision) => ({ id: revision.id, when: dateTime(revision.createdAt), by: revision.staffName, changed: revision.changed }))}
+      product={{ id: product.id, pictures, ...editorServer(product) }}
+      revisions={editorRevisions(revisions)}
       revisionLimit={revisionsShown}
       idleMinutes={sessionRules.idle / 60_000}
       collections={taxonomy.map((collection) => ({

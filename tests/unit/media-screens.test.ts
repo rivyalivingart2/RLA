@@ -4,12 +4,12 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { listCaption } from "@/components/site/picture";
 import { ProductCard } from "@/components/site/product-card";
+import { ConflictNotice } from "@/components/studio/editor/attention";
 import { checkForm, detailsOf, formOf, sameForm, type EditedItem } from "@/components/studio/media/item/item-doc";
 import { dropUpload, leftBehind, letGo, noteUpload } from "@/components/studio/media/left-behind";
 import { StorageLine } from "@/components/studio/media/storage-line";
 import { isLosable, isOpen, type UploadPhase, type UploadRow } from "@/components/studio/media/upload-queue";
 import { shows } from "@/components/studio/media/words";
-import { ConflictNotice } from "@/components/studio/products/editor/attention";
 import { saveMediaSchema } from "@/features/media/rules";
 import type { ProductSummary } from "@/features/products/summary";
 import { getDictionary } from "@/i18n/dictionaries";
@@ -46,7 +46,7 @@ test("a save tells what the page was opened with, and the server can read it", (
 test("the warning that two people edited the same thing offers to save over theirs only when a save was refused", () => {
   const nothing = () => {};
   const notice = (during: "save" | "publish") =>
-    renderToStaticMarkup(createElement(ConflictNotice, { conflict: { by: "Meera", at: "2027-01-01T05:25:00Z", version: 3, during }, dirty: true, busy: false, href: "/", onOpenTheirs: nothing, onSaveMine: nothing })).replaceAll("\u00a0", " ");
+    renderToStaticMarkup(createElement(ConflictNotice, { what: "product", conflict: { by: "Meera", at: "2027-01-01T05:25:00Z", version: 3, during }, dirty: true, busy: false, href: "/", onOpenTheirs: nothing, onSaveMine: nothing })).replaceAll("\u00a0", " ");
   assert.match(notice("save"), /Meera saved this product on 1 Jan 2027, 10:55 am, after you opened it\..*Your changes are not saved\..*Open their version.*Save mine anyway/);
   assert.match(notice("publish"), /Nothing was published\. Open their version to see what changed/);
   assert.ok(!notice("publish").includes("Save mine anyway"));

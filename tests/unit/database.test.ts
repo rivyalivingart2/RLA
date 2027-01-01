@@ -4,6 +4,7 @@ import snapshot from "../../db/seed/catalogue.json" with { type: "json" };
 import { applyMigrations } from "../../src/db/migrate";
 import { neonExecutor } from "../../src/db/neon-executor";
 import { seedProductsIfEmpty } from "../../src/db/seed";
+import { loadFaqs, loadPages, loadPosts } from "../../src/features/content/load";
 import { loadCatalogue } from "../../src/features/products/catalogue";
 import { catalogueFromSeed, parseSeedProducts } from "../../src/features/products/types";
 import { readFile, readFileRange, storedBytes } from "../../src/lib/storage";
@@ -47,7 +48,7 @@ async function insertProductsInTheOldShape(executor: ReturnType<typeof createTes
 
 test("a new database: migrations apply, the catalogue loads once, and reads back unchanged", async () => {
   const { executor, db } = createTestDatabase();
-  assert.equal(await applyMigrations(executor, { migrationsFolder }), 8);
+  assert.equal(await applyMigrations(executor, { migrationsFolder }), 9);
   assert.equal(await applyMigrations(executor, { migrationsFolder }), 0, "a second run applies nothing");
 
   assert.equal(await seedProductsIfEmpty(executor, snapshot), snapshot.length);
@@ -65,7 +66,7 @@ test("the live database: migrations 0001 and 0002 keep every product, picture an
   const total = await insertProductsInTheOldShape(executor);
   assert.equal(total, 120);
 
-  assert.equal(await applyMigrations(executor, { migrationsFolder }), 7);
+  assert.equal(await applyMigrations(executor, { migrationsFolder }), 8);
   assert.equal(await seedProductsIfEmpty(executor, snapshot), 0, "existing products are never reloaded");
 
   const read = await loadCatalogue(db);
@@ -131,7 +132,6 @@ test("a migration that fails leaves the database exactly as it was", async () =>
 test("draft content loads once, keeps its order, and never overwrites what is already saved", async () => {
   const { readFileSync } = await import("node:fs");
   const { seedContentIfMissing } = await import("../../src/db/seed");
-  const { loadFaqs, loadPages, loadPosts } = await import("../../src/features/content/load");
   const { faqsFromSeed, pagesFromSeed, postsFromSeed } = await import("../../src/features/content/types");
   const read = (name: string) => JSON.parse(readFileSync(`db/seed/content/${name}.json`, "utf8"));
   const seed = { faqs: read("faqs"), journal: read("journal"), pages: read("pages"), settings: read("settings") };
@@ -203,4 +203,27 @@ test("files stored whole before large files were kept in parts read back byte fo
   assert.equal(await storedBytes(db), bytes.length);
   const [row] = await executor.query(`SELECT "chunks", "created_at" = '2026-12-31T10:00:00Z' AS same_time, (SELECT count(*)::int FROM "stored_file_chunks") AS parts, (SELECT count(*)::int FROM "media") AS media FROM "stored_files"`);
   assert.deepEqual(row, { chunks: 0, same_time: true, parts: 0, media: 1 });
+});
+
+test("questions from before they had drafts keep every word, and a public one is known to have been public", async () => {
+  const { executor, db } = createTestDatabase();
+  await applyMigrations(executor, { migrationsFolder, limit: 8 });
+  const columns = `"id", "slug", "question", "answer", "topic", "source", "policy_slug", "status", "sort_order", "created_at", "updated_at"`;
+  await executor.query(`
+    INSERT INTO "faqs" ("slug", "question", "answer", "topic", "source", "policy_slug", "status", "sort_order", "created_at", "updated_at") VALUES
+      ('public', '{"en": "A question that is public?", "hi": "सवाल?"}', '{"en": "Its answer."}', 'Care', 'The old site', NULL, 'published', 3, '2026-12-31T10:00:00Z', '2026-12-31T12:00:00Z'),
+      ('waiting', '{"en": "A question that is a draft?"}', '{"en": "Its answer."}', NULL, NULL, 'returns', 'draft', 4, '2026-12-31T10:00:00Z', '2026-12-31T10:00:00Z'),
+      ('hidden', '{"en": "A question that is hidden?"}', '{"en": "Its answer."}', 'Care', NULL, NULL, 'hidden', 5, '2026-12-31T10:00:00Z', '2026-12-31T11:00:00Z')`);
+  const before = await executor.query(`SELECT ${columns} FROM "faqs" ORDER BY "sort_order"`);
+
+  assert.equal(await applyMigrations(executor, { migrationsFolder, limit: 9 }), 1);
+
+  assert.deepEqual(await executor.query(`SELECT ${columns} FROM "faqs" ORDER BY "sort_order"`), before, "no row is lost and no word of it has changed");
+  const added = await executor.query(`SELECT "slug", "draft", "version", "published_at" = "updated_at" AS known FROM "faqs" ORDER BY "sort_order"`);
+  assert.deepEqual(added, [
+    { slug: "public", draft: null, version: 1, known: true },
+    { slug: "waiting", draft: null, version: 1, known: null },
+    { slug: "hidden", draft: null, version: 1, known: null },
+  ]);
+  assert.deepEqual((await loadFaqs(db)).map((faq) => [faq.slug, faq.status]), [["public", "published"], ["waiting", "draft"], ["hidden", "hidden"]]);
 });

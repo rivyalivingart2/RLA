@@ -1,14 +1,15 @@
 "use client";
 
 import Link from "next/link";
+import { AddressField } from "@/components/studio/editor/address-field";
+import { Hint, NumberField, Section } from "@/components/studio/editor/editor-parts";
+import { TextField, Translations } from "@/components/studio/editor/localized-field";
 import { Checkbox } from "@/components/ui/choice";
 import { Field } from "@/components/ui/field";
-import { Input, Select } from "@/components/ui/input";
+import { Select } from "@/components/ui/input";
 import type { LocalizedText } from "@/db/schema";
 import { docLimits } from "@/features/products/doc";
 import type { EditorCollection, EditorDoc } from "./editor-doc";
-import { Hint, NumberField, Section } from "./editor-parts";
-import { TextField, Translations } from "./localized-field";
 
 type PartProps = {
   /** The id of the part's heading, which the "On this page" list jumps to. */
@@ -62,21 +63,6 @@ export function DetailsSection({ id, doc, set, shown }: PartProps) {
   );
 }
 
-/**
- * What may be typed as an address: small letters, numbers and single hyphens.
- * Spaces become hyphens and accents are dropped. A hyphen at the end stays
- * while typing and goes when the field is left.
- */
-const asAddress = (typed: string) =>
-  typed
-    .normalize("NFKD")
-    .toLowerCase()
-    .replace(/[\s_]+/g, "-")
-    .replace(/[^a-z0-9-]/g, "")
-    .replace(/-{2,}/g, "-")
-    .replace(/^-/, "")
-    .slice(0, docLimits.slug);
-
 const addressRule = "The address may use only small letters, numbers and hyphens, such as river-channel.";
 
 type CategoryPartProps = PartProps & {
@@ -91,7 +77,6 @@ export function CategorySection({ id, doc, set, shown, collections, publicSlug }
   const collection = groups.find((group) => group.categories.some((category) => category.id === doc.categoryId));
   const category = collection?.categories.find((candidate) => candidate.id === doc.categoryId);
   const taken = shown.find((problem) => /^Another product already uses the address|^The address may not be/.test(problem));
-  const moved = publicSlug !== undefined && doc.slug !== publicSlug;
 
   return (
     <Section id={id} title="Category and address">
@@ -121,35 +106,16 @@ export function CategorySection({ id, doc, set, shown, collections, publicSlug }
         </Link>
       </div>
 
-      <div className="flex flex-col gap-2">
-        <Field
-          label="Address"
-          hint="The last part of the product's page address. Small letters, numbers and hyphens, such as river-channel."
-          error={taken ?? (shown.includes(addressRule) ? addressRule : undefined)}
-          required
-        >
-          <Input
-            value={doc.slug}
-            onChange={(event) => set({ slug: asAddress(event.target.value) })}
-            onBlur={() => {
-              if (doc.slug.endsWith("-")) set({ slug: doc.slug.replace(/-+$/, "") });
-            }}
-            autoComplete="off"
-            autoCapitalize="none"
-            spellCheck={false}
-          />
-        </Field>
-        <p className="text-(length:--text-small) text-muted wrap-anywhere">
-          The page address is <span className="text-foreground">/shop/{doc.slug || "…"}</span>
-        </p>
-        {publicSlug === undefined ? null : moved ? (
-          <Hint>
-            Visitors may know this product at /shop/{publicSlug}. Once the new address is published the old one keeps working: whoever opens it is sent on to the new one.
-          </Hint>
-        ) : (
-          <Hint>Visitors may know this address. If you change it, the old one keeps working: whoever opens it is sent on to the new one.</Hint>
-        )}
-      </div>
+      <AddressField
+        what="product"
+        base="/shop/"
+        example="river-channel"
+        value={doc.slug}
+        onChange={(slug) => set({ slug })}
+        max={docLimits.slug}
+        error={taken ?? (shown.includes(addressRule) ? addressRule : undefined)}
+        publicSlug={publicSlug}
+      />
     </Section>
   );
 }

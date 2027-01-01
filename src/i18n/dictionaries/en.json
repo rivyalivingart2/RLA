@@ -1,7 +1,8 @@
 {
   "site": {
     "description": "Resin art and memory preservation by Rivya Living Art: flowers, keepsakes, tables and wall art, each one made to order.",
-    "slogan": "Preserving Moments. Creating Art."
+    "slogan": "Preserving Moments. Creating Art.",
+    "announcement": "Announcement"
   },
   "nav": {
     "main": "Main",
@@ -55,6 +56,9 @@
     },
     "designs": "{count} designs",
     "seeCollection": "See the collection",
+    "arrivalsLead": "New",
+    "arrivalsAccent": "arrivals.",
+    "arrivalsBody": "The latest designs to join the shop.",
     "eachLead": "Personal stories.",
     "eachAccent": "Artful forms.",
     "eachBody": "One piece from each of our {count} categories.",
@@ -71,7 +75,11 @@
     "customLead": "Your flowers, your story.",
     "customAccent": "Kept in resin.",
     "customBody": "Tell us what you would like to preserve or create. We suggest the right piece and confirm the price with you on WhatsApp.",
-    "customAction": "Start a custom order"
+    "customAction": "Start a custom order",
+    "journalLead": "From the",
+    "journalAccent": "journal.",
+    "journalBody": "Notes on resin, flowers and the rooms they live in.",
+    "journalAction": "Read the journal"
   },
   "shop": {
     "title": "Shop",

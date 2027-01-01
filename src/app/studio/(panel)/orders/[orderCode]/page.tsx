@@ -15,6 +15,7 @@ import { orderStatusDisplay } from "@/features/orders/status";
 import { getOrder } from "@/features/orders/studio";
 import { addNoteAction, assignAction, changeStatusAction, finishFollowUpAction } from "@/features/orders/studio-actions";
 import { listStaff } from "@/features/staff/store";
+import { isLocale, languageName } from "@/i18n/config";
 import { requireStaff } from "@/lib/auth/session";
 
 export const metadata: Metadata = { title: "Order" };
@@ -35,7 +36,7 @@ export default async function StudioOrderPage({ params }: PageProps<"/studio/ord
     ...order.answers.map(({ question, answer }) => [question, answer] as [string, string]),
     ...(order.notes ? [["Customer's notes", order.notes] as [string, string]] : []),
     ["Needed by", order.neededBy ? calendarDate(order.neededBy) : "No date given"],
-    ["Ordered", `${dateTime(order.createdAt)}, in ${{ en: "English", hi: "Hindi", gu: "Gujarati" }[order.locale] ?? order.locale}`],
+    ["Ordered", `${dateTime(order.createdAt)}, in ${isLocale(order.locale) ? languageName[order.locale] : order.locale}`],
   ];
 
   return (

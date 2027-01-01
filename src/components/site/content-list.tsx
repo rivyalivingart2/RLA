@@ -7,7 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import type { Dictionary } from "@/i18n/dictionaries";
 
-export type ContentListItem = { href: string; title: string; text: string; topic?: string; draft: boolean };
+/** `topics`: the first is shown with the entry; the filter and the search know them all. */
+export type ContentListItem = { href: string; title: string; text: string; topics: string[]; draft: boolean };
 
 type ContentListProps = {
   items: ContentListItem[];
@@ -26,11 +27,11 @@ export function ContentList({ items, labels }: ContentListProps) {
   const [sort, setSort] = useState<"ours" | "name">("ours");
   const [limit, setLimit] = useState(step);
 
-  const topics = [...new Set(items.flatMap((item) => item.topic ?? []))];
+  const topics = [...new Set(items.flatMap((item) => item.topics))];
   const words = plain(query).split(" ").filter(Boolean);
   const matching = items.filter((item) => {
-    if (topic && item.topic !== topic) return false;
-    const text = plain(`${item.title} ${item.text} ${item.topic ?? ""}`);
+    if (topic && !item.topics.includes(topic)) return false;
+    const text = plain([item.title, item.text, ...item.topics].join(" "));
     return words.every((word) => text.includes(word));
   });
   const results = sort === "name" ? [...matching].sort((a, b) => a.title.localeCompare(b.title)) : matching;
@@ -82,7 +83,7 @@ export function ContentList({ items, labels }: ContentListProps) {
             <li key={item.href} className="border-b border-line">
               <Link href={item.href} className="group block py-5">
                 <p className="type-caption">
-                  {item.topic}
+                  {item.topics[0]}
                   {item.draft ? <span className="text-info"> · {labels.draftTitle}</span> : null}
                 </p>
                 <h2 className="type-h3 mt-1 transition-colors duration-(--duration-micro) group-hover:text-accent-strong">{item.title}</h2>

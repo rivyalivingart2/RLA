@@ -68,19 +68,6 @@ export type ProductDoc = {
   fields: DocField[];
 };
 
-/** What `products.draft` holds: the unpublished document, who saved it and when (ISO time). */
-export type DraftEnvelope = { doc: ProductDoc; savedBy: { id: string; name: string }; savedAt: string };
-
-/**
- * What the editor gets back from a server action. `doc` comes with it when the
- * server now holds a document the editor does not have: after publishing (new
- * variants have their real ids), discarding a draft and restoring a version.
- * `loggedOut` comes with a refusal when the login has ended.
- */
-export type EditorResult =
-  | { ok: true; version: number; message: string; doc?: ProductDoc }
-  | { ok: false; error: string; conflict?: { by: string; at: string; version: number }; problems?: string[]; loggedOut?: true };
-
 /** The limits of a product's text and lists. Change a limit here and nowhere else. */
 export const docLimits = {
   slug: 120,

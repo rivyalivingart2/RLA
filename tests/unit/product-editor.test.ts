@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { checkDoc, fingerprint, followLinks, keepRows, onlyMissing, openDoc, partOf, problemsOfQuestion, problemsOfRow, type FieldRow } from "../../src/components/studio/products/editor/editor-doc";
+import { lineOf } from "../../src/components/studio/editor/draft-doc";
+import { checkDoc, followLinks, keepRows, onlyMissing, openDoc, partOf, problemsOfQuestion, problemsOfRow, type FieldRow } from "../../src/components/studio/products/editor/editor-doc";
 import type { ProductListCollection } from "../../src/components/studio/products/products-table";
 import { publishProblems, type DocField, type ProductDoc } from "../../src/features/products/doc";
 import { readView, rowsInView, writeView, type ListView } from "../../src/features/products/list-view";
@@ -64,6 +65,7 @@ test("after publishing, the editor carries on with the variants' lasting ids and
 
 test("only what the server would keep differently counts as unsaved", () => {
   const open = openDoc(doc, 0);
+  const fingerprint = (work: typeof open) => lineOf(checkDoc(work), work);
   assert.equal(fingerprint({ ...open, name: { en: "Ocean tray " } }), fingerprint(open));
   assert.notEqual(fingerprint({ ...open, name: { en: "Ocean trays" } }), fingerprint(open));
   const checked = checkDoc({ ...open, name: { en: "x".repeat(121) } });

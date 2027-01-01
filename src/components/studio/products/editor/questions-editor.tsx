@@ -2,11 +2,12 @@
 
 import { Plus } from "lucide-react";
 import { memo, useRef, useState } from "react";
+import { Hint, Section } from "@/components/studio/editor/editor-parts";
 import { Sortable } from "@/components/studio/sortable";
 import { Button } from "@/components/ui/button";
 import { docLimits, fieldKeyFor } from "@/features/products/doc";
 import { followLinks, newUid, problemsOfQuestion, type FieldRow } from "./editor-doc";
-import { Hint, putIn, RemovedNote, Section, useRemoved } from "./editor-parts";
+import { putIn, RemovedNote, useRemoved } from "./list-parts";
 import { nameOfQuestion, QuestionCard } from "./question-card";
 
 /** A short name, set apart from the sentence around it. */

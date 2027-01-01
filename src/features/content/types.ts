@@ -1,16 +1,34 @@
 import type { ContentStatus, LocalizedText } from "@/db/schema";
+import type { DrawnPicture } from "../media/address";
 
-/**
- * Written content (journal articles, pages) as a small document: headings,
- * paragraphs and lists. It is the same shape the Studio editor (Tiptap)
- * reads and writes, so what is stored now can be edited there unchanged.
+/*
+ * Written content (journal articles, pages) as a small document. It is the
+ * same shape the writing area in Studio (Tiptap) reads and writes, so what is
+ * stored now can be edited there unchanged. What exactly is allowed, and the
+ * limits, are in rich-doc.ts.
  */
-export type RichText = { type: "text"; text: string; marks?: { type: "bold" | "italic" | "link"; attrs?: { href: string } }[] };
-export type RichNode =
-  | { type: "heading"; attrs: { level: 2 | 3 }; content: RichText[] }
-  | { type: "paragraph"; content?: RichText[] }
-  | { type: "bulletList" | "orderedList"; content: { type: "listItem"; content: RichNode[] }[] };
+
+export type RichMark = { type: "bold" } | { type: "italic" } | { type: "link"; attrs: { href: string } };
+export type RichText = { type: "text"; text: string; marks?: RichMark[] };
+/** What a line is made of: words, and a break to the next line inside the same paragraph. */
+export type RichInline = RichText | { type: "hardBreak"; marks?: RichMark[] };
+
+export type RichHeading = { type: "heading"; attrs: { level: 2 | 3 }; content?: RichInline[] };
+export type RichParagraph = { type: "paragraph"; content?: RichInline[] };
+export type RichList = { type: "bulletList" | "orderedList"; content: RichListItem[] };
+/** A point starts with a paragraph. More paragraphs and a smaller list may follow it. */
+export type RichListItem = { type: "listItem"; content: RichNode[] };
+export type RichQuote = { type: "blockquote"; content: RichParagraph[] };
+/** A picture of the library. What it shows is the library's own description; the caption is written here, and "" means the library's. */
+export type RichPicture = { type: "picture"; attrs: { mediaId: string; caption?: string } };
+export type RichNode = RichHeading | RichParagraph | RichList | RichQuote | RichPicture;
+/** No parts at all means: nothing is written yet. */
 export type RichDoc = { type: "doc"; content: RichNode[] };
+
+/** What a text needs to know about one of its pictures to draw it: see `docPicture` in rich-doc.ts. */
+export type DocPicture = DrawnPicture & { alt: LocalizedText; caption: LocalizedText | null; visualization: boolean };
+/** The pictures of a text by their library id. One that is not in the list is left out of the page. */
+export type DocPictures = Record<string, DocPicture>;
 
 export type Faq = {
   slug: string;
@@ -23,20 +41,29 @@ export type Faq = {
   status: ContentStatus;
 };
 
-export type Post = {
+/** A long text: the English one, and the Hindi and Gujarati ones where they are written. `bodyFor` in rich-doc.ts picks one. */
+type Written = {
+  body: RichDoc;
+  bodyIn?: { hi?: RichDoc; gu?: RichDoc };
+  /** The pictures inside the text, in every language. */
+  pictures?: DocPictures;
+};
+
+export type Post = Written & {
   slug: string;
   title: LocalizedText;
   excerpt: LocalizedText;
   topics: string[];
-  body: RichDoc;
+  cover?: DocPicture;
+  /** When it was first published (ISO time). */
+  publishedAt?: string;
   status: ContentStatus;
 };
 
-export type Page = {
+export type Page = Written & {
   slug: string;
   kind: "info" | "policy";
   title: LocalizedText;
-  body: RichDoc;
   /** The date a policy applies from. Empty while it is still a draft. */
   effectiveOn?: string;
   status: ContentStatus;
@@ -95,7 +122,7 @@ export function pagesFromSeed(rows: SeedPage[]): Page[] {
   }));
 }
 
-export type DocPart = { heading: RichText[]; nodes: RichNode[] };
+export type DocPart = { heading: RichInline[]; nodes: RichNode[] };
 
 /**
  * Cuts a document at its headings of one level: what comes before the first
@@ -105,7 +132,7 @@ export function partsOf(nodes: RichNode[], level: 2 | 3): { before: RichNode[]; 
   const before: RichNode[] = [];
   const parts: DocPart[] = [];
   for (const node of nodes) {
-    if (node.type === "heading" && node.attrs.level === level) parts.push({ heading: node.content, nodes: [] });
+    if (node.type === "heading" && node.attrs.level === level) parts.push({ heading: node.content ?? [], nodes: [] });
     else (parts.at(-1)?.nodes ?? before).push(node);
   }
   return { before, parts };

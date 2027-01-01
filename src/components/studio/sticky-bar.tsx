@@ -2,6 +2,9 @@
 
 import { useEffect, useRef, type ComponentProps } from "react";
 
+/** What is left free between the bar and whatever the browser scrolls into view, in pixels. */
+export const barGap = 12;
+
 /**
  * A bar that stays in view over the page, at the top or the bottom of the
  * screen (give it the `sticky` classes, with `top-0` or `bottom-0`).
@@ -20,7 +23,7 @@ export function StickyBar(props: ComponentProps<"div">) {
     const page = document.documentElement;
     const tell = () => {
       const { position, top } = getComputedStyle(element);
-      const room = position === "sticky" ? `${Math.ceil(element.getBoundingClientRect().height) + 12}px` : "";
+      const room = position === "sticky" ? `${Math.ceil(element.getBoundingClientRect().height) + barGap}px` : "";
       page.style.scrollPaddingTop = top === "0px" ? room : "";
       page.style.scrollPaddingBottom = top === "0px" ? "" : room;
     };

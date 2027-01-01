@@ -4,9 +4,10 @@ from common import BASE, CHROME, OUT, PW, sql
 WIDTHS=[360,390,768,1024,1440,1920]
 code=sql("select order_code from orders where assigned_to is not null limit 1")[0][0]
 slug=sql("select slug from faqs order by slug limit 1")[0][0]
+article=sql("select slug from blog_posts order by slug limit 1")[0][0]
 product=sql("select id from products order by id limit 1")[0][0]
 picture=sql("select id from media order by created_at desc, id limit 1")[0][0]
-PAGES={"login":"/studio/login","setpw":"/studio/set-password/not-a-real-link","dash":"/studio","orders":"/studio/orders","order":"/studio/orders/"+code,"reviews":"/studio/reviews","content":"/studio/pages","faqs":"/studio/pages?kind=faq","faqedit":"/studio/pages/faq/"+slug,"settings":"/studio/settings","staff":"/studio/staff","activity":"/studio/activity","products":"/studio/products","productnew":"/studio/products/new","product":"/studio/products/"+product,"preview":"/studio/products/"+product+"/preview","categories":"/studio/products/categories","media":"/studio/media","mediaitem":"/studio/media/"+picture}
+PAGES={"login":"/studio/login","setpw":"/studio/set-password/not-a-real-link","dash":"/studio","orders":"/studio/orders","order":"/studio/orders/"+code,"reviews":"/studio/reviews","content":"/studio/pages","page":"/studio/pages/page/privacy","journal":"/studio/pages/journal","articlenew":"/studio/pages/journal/new","article":"/studio/pages/journal/"+article,"articlepreview":"/studio/pages/journal/"+article+"/preview","faqs":"/studio/pages/questions","faqnew":"/studio/pages/questions/new","faqedit":"/studio/pages/questions/"+slug,"home":"/studio/pages/home","homesection":"/studio/pages/home/hero","homepreview":"/studio/pages/home/preview","settings":"/studio/settings","staff":"/studio/staff","activity":"/studio/activity","products":"/studio/products","productnew":"/studio/products/new","product":"/studio/products/"+product,"preview":"/studio/products/"+product+"/preview","categories":"/studio/products/categories","media":"/studio/media","mediaitem":"/studio/media/"+picture}
 async def main():
     only=sys.argv[1:]; bad=0; n=0
     async with async_playwright() as p:
@@ -27,7 +28,7 @@ async def main():
                   const over=[...document.querySelectorAll('body *')].filter(e=>{const r=e.getBoundingClientRect();return r.width>0&&(r.right>vw+1||r.left<-1)&&getComputedStyle(e).position!=='fixed'&&!e.closest('[aria-hidden=true]')&&!e.closest('.overflow-x-auto')}).slice(0,4).map(e=>e.tagName+'.'+(e.className.toString().slice(0,40)));
                   const small=[...document.querySelectorAll('a,button,input,select,textarea')].filter(e=>{const r=e.getBoundingClientRect();const s=getComputedStyle(e);return r.width>0&&r.height>0&&r.height<40&&s.display!=='inline'&&e.type!=='checkbox'&&e.type!=='radio'&&e.type!=='hidden'}).slice(0,5).map(e=>e.tagName+':'+(e.innerText||e.name||'').slice(0,18)+':'+Math.round(e.getBoundingClientRect().height));
                   const imgs=[...document.images].filter(i=>i.currentSrc && i.complete && i.naturalWidth===0).length;
-                  const unl=[...document.querySelectorAll('input:not([type=hidden]),select,textarea')].filter(e=>!(e.labels&&e.labels.length)&&!e.getAttribute('aria-label')&&!e.getAttribute('aria-labelledby')).map(e=>e.name).slice(0,4);
+                  const unl=[...document.querySelectorAll('input:not([type=hidden]),select,textarea')].filter(e=>e.offsetParent&&!(e.labels&&e.labels.length)&&!e.getAttribute('aria-label')&&!e.getAttribute('aria-labelledby')).map(e=>e.name).slice(0,4);
                   return {sw:document.documentElement.scrollWidth,vw,over,small,imgs,unl,h1:[...document.querySelectorAll('h1')].filter(e=>e.offsetParent).length,title:document.title}
                 }""")
                 ok=(m["sw"]<=m["vw"] and not errs and not m["over"] and m["imgs"]==0 and m["h1"]==1 and not m["small"] and not m["unl"] and r.status==200)

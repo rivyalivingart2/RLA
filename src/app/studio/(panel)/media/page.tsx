@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { DeletedNote } from "@/components/studio/media/item/deleted-note";
+import { DeletedNote } from "@/components/studio/deleted-note";
 import { Library } from "@/components/studio/media/library";
 import { gridClasses, type LibraryItem } from "@/components/studio/media/media-tile";
 import { StudioHeading } from "@/components/studio/studio-shell";
@@ -40,7 +40,7 @@ async function Content({ searchParams }: Pick<PageProps<"/studio/media">, "searc
   return (
     <>
       <StudioHeading title="Photos and videos" note="Every picture and video of the website. Open one to change its description, or to see where it is used." />
-      <DeletedNote className="mb-4" />
+      <DeletedNote list="/studio/media" className="mb-4" />
       <Library
         // One library for each person: what one person typed is never shown to another on the same computer.
         key={staff.id}

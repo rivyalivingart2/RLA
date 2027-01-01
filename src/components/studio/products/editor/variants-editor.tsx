@@ -2,13 +2,14 @@
 
 import { Plus } from "lucide-react";
 import { memo, useId, useRef, useState, type ReactNode } from "react";
+import { Hint, NumberField, Section } from "@/components/studio/editor/editor-parts";
+import { TextField, Translations } from "@/components/studio/editor/localized-field";
 import { Sortable } from "@/components/studio/sortable";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/choice";
 import { docLimits } from "@/features/products/doc";
 import { newUid, problemsOfRow, temporaryId, type VariantRow } from "./editor-doc";
-import { Hint, NumberField, putIn, RemoveButton, RemovedNote, Section, useRemoved } from "./editor-parts";
-import { TextField, Translations } from "./localized-field";
+import { putIn, RemoveButton, RemovedNote, useRemoved } from "./list-parts";
 
 type VariantsEditorProps = {
   /** The id of the part's heading. */

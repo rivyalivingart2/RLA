@@ -15,6 +15,9 @@ export const localeNames: Record<Locale, string> = {
   gu: "ગુજરાતી",
 };
 
+/** What Studio, which is in English, calls each language. */
+export const languageName: Record<Locale, string> = { en: "English", hi: "Hindi", gu: "Gujarati" };
+
 /** Cookie that remembers the visitor's chosen language for a year. */
 export const LOCALE_COOKIE = "rla_locale";
 

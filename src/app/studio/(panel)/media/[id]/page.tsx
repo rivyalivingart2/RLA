@@ -55,7 +55,7 @@ async function Item({ params }: Props) {
       >
         <ItemFacts item={item} owner={owner} />
         <ItemUses uses={item.usedIn} kind={item.kind} />
-        <DeleteItem id={item.id} kind={item.kind} name={item.alt.en} owner={owner} source={item.source} used={item.useCount > 0} earlierIn={item.earlierIn.map((product) => product.label)} />
+        <DeleteItem id={item.id} kind={item.kind} name={item.alt.en} owner={owner} source={item.source} used={item.useCount > 0} earlierIn={item.earlierIn} />
       </ItemEditor>
     </>
   );

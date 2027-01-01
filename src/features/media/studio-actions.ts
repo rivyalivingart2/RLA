@@ -7,8 +7,9 @@ import { getDb } from "@/db/client";
 import { logActivity } from "@/features/staff/store";
 import { loginEnded } from "@/lib/auth/constants";
 import { requireOwner, requireStaff } from "@/lib/auth/session";
+import { textSchema } from "../products/doc";
 import { ownerChangesIt, saveMediaSchema } from "./rules";
-import { deleteMedia, logMediaEdit, pictureTags, updateMedia } from "./studio";
+import { deleteMedia, logMediaEdit, mediaSearchLimit, pictureTags, searchMedia, updateMedia, type StudioMedia } from "./studio";
 
 /** `conflict`: someone else has changed the item since the form was opened. Who, and when (ISO time). Nothing was saved. */
 export type MediaResult = { ok: true; message: string } | { ok: false; error: string; loggedOut?: true; conflict?: { by: string; at: string } };
@@ -16,6 +17,14 @@ export type MediaResult = { ok: true; message: string } | { ok: false; error: st
 const loggedOut: MediaResult = { ok: false, error: loginEnded, loggedOut: true };
 const cannotBeSent = "That could not be sent. Reload the page and try again.";
 const notFound = "This item is not in the library any more.";
+
+/** Pictures of the library for the picture picker: `{ search?, limit? }`, newest first. Null when the login has ended. */
+export async function searchMediaAction(input: unknown): Promise<StudioMedia[] | null> {
+  const staff = await requireStaff({ stay: true });
+  if (!staff) return null;
+  const parsed = z.object({ search: textSchema().max(100).optional(), limit: z.number().int().min(1).max(mediaSearchLimit).optional() }).safeParse(input ?? {});
+  return parsed.success ? searchMedia(getDb(), staff, parsed.data) : [];
+}
 
 /** Saves the description, caption and point to keep in view of one item (`SaveMedia` in rules.ts). They show on the website at once. */
 export async function saveMediaAction(input: unknown): Promise<MediaResult> {

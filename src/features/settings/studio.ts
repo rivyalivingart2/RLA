@@ -2,6 +2,8 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
 import { siteSettings } from "@/db/schema";
+import type { Staff } from "@/features/staff/store";
+import type { Announcement } from "./announcement";
 
 const optional = (max: number) => z.string().trim().max(max);
 const link = z.union([z.literal(""), z.url().max(300).refine((value) => value.startsWith("https://"), "Use a link that starts with https://")]);
@@ -54,4 +56,19 @@ export async function saveSettings(db: Db, input: SettingsInput, now = new Date(
     updatedAt: now,
   };
   await db.insert(siteSettings).values({ id: 1, ...values }).onConflictDoUpdate({ target: siteSettings.id, set: values });
+}
+
+/** The announcement as it is saved, also while it is switched off. Only the owner may see the Settings screen. */
+export async function readAnnouncement(db: Db, staff: Staff): Promise<Announcement | "forbidden"> {
+  if (staff.role !== "owner") return "forbidden";
+  const [row] = await db.select().from(siteSettings).where(eq(siteSettings.id, 1)).limit(1);
+  return { text: row?.announcement ?? { en: "" }, link: row?.announcementLink ?? "", active: row?.announcementActive ?? false };
+}
+
+/** Saves the announcement, and nothing else of the settings. Only the owner may. Visitors see it at once when it is switched on. */
+export async function saveAnnouncement(db: Db, staff: Staff, { text, link, active }: Announcement, now = new Date()): Promise<"done" | "forbidden"> {
+  if (staff.role !== "owner") return "forbidden";
+  const values = { announcement: text.en ? text : null, announcementLink: link || null, announcementActive: active, updatedAt: now };
+  await db.insert(siteSettings).values({ id: 1, ...values }).onConflictDoUpdate({ target: siteSettings.id, set: values });
+  return "done";
 }

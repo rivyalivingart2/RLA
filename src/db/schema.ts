@@ -626,7 +626,7 @@ export const blogPosts = pgTable(
   ],
 );
 
-/** Questions and answers, each with its own page. An answer needs a source or a linked policy. */
+/** Questions and answers, each with its own page. An answer written in Studio needs a source or a linked policy. */
 export const faqs = pgTable(
   "faqs",
   {
@@ -640,6 +640,10 @@ export const faqs = pgTable(
     policySlug: text("policy_slug"),
     status: text("status").$type<ContentStatus>().notNull().default("draft"),
     sortOrder: integer("sort_order").notNull().default(0),
+    draft: jsonb("draft"),
+    version: integer("version").notNull().default(1),
+    /** When it was first published. Kept when it is hidden, so it stays known that visitors may have its address. */
+    publishedAt: timestamp("published_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -687,8 +691,9 @@ export const pages = pgTable(
 /** Editable blocks of the home page, in order. */
 export const homeSections = pgTable("home_sections", {
   id: id(),
-  /** Which block this is, such as `hero` or `custom-order`. */
+  /** Which section this is, such as `hero` or `custom` (src/features/home/sections.ts). */
   key: text("key").notNull().unique(),
+  /** The published words and pictures. Empty while the section reads as in the site's own texts. */
   content: jsonb("content").notNull().default({}),
   visible: boolean("visible").notNull().default(true),
   sortOrder: integer("sort_order").notNull().default(0),
@@ -702,11 +707,12 @@ export const redirects = pgTable("redirects", {
   id: id(),
   fromPath: text("from_path").notNull().unique(),
   toPath: text("to_path").notNull(),
+  /** True only for an address that never comes back: a browser keeps a permanent redirect for good. Studio writes false (`leadOn`). */
   permanent: boolean("permanent").notNull().default(true),
   createdAt: createdAt(),
 });
 
-/** Edit history of products, pages, posts and home sections. Studio shows the latest 20. */
+/** Edit history of products, pages, posts, questions and home sections. Studio shows the latest 20. It also keeps the last text of a deleted question. */
 export const revisions = pgTable(
   "revisions",
   {
