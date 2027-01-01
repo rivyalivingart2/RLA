@@ -9,6 +9,7 @@ import { getDb } from "@/db/client";
 import { filtersOf, readMediaView } from "@/features/media/list-view";
 import { listMedia, mediaPerPage, storageUse } from "@/features/media/studio";
 import { requireStaff } from "@/lib/auth/session";
+import { privateStorageCapBytes } from "@/lib/storage";
 
 export const metadata: Metadata = { title: "Photos and videos" };
 
@@ -40,7 +41,16 @@ async function Content({ searchParams }: Pick<PageProps<"/studio/media">, "searc
     <>
       <StudioHeading title="Photos and videos" note="Every picture and video of the website. Open one to change its description, or to see where it is used." />
       <DeletedNote className="mb-4" />
-      <Library items={items} total={found.total} pages={pages} view={view} storage={{ ...use, owner: staff.role === "owner" }} />
+      <Library
+        // One library for each person: what one person typed is never shown to another on the same computer.
+        key={staff.id}
+        items={items}
+        total={found.total}
+        pages={pages}
+        view={view}
+        storage={{ ...use, customerCapBytes: privateStorageCapBytes, owner: staff.role === "owner" }}
+        staffId={staff.id}
+      />
     </>
   );
 }

@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { useId } from "react";
 import { counted, dateTime, fileSize } from "@/components/studio/format";
+import type { MediaKind } from "@/features/media/rules";
 import type { MediaItem, MediaPlace, MediaUse } from "@/features/media/studio";
-import { shows } from "./item-doc";
+import { shows, videosWait } from "../words";
 
 const typeNames: Record<string, string> = { "image/webp": "WebP", "image/jpeg": "JPG", "image/png": "PNG", "image/avif": "AVIF", "video/mp4": "MP4", "video/webm": "WebM" };
 
@@ -35,10 +36,10 @@ export function ItemFacts({ item, owner }: { item: MediaItem; owner: boolean }) 
   );
 }
 
-const placeNames: Record<MediaPlace, string> = { product: "Product", collection: "Collection", creation: "Creation", post: "Journal article", testimonial: "Testimonial" };
+const placeNames: Record<MediaPlace, string> = { product: "Product", collection: "Collection", creation: "Creation", post: "Journal article", testimonial: "Testimonial", page: "Information page" };
 
 /** Every place that uses the item, with a link to where it can be changed. */
-export function ItemUses({ uses }: { uses: MediaUse[] }) {
+export function ItemUses({ uses, kind }: { uses: MediaUse[]; kind: MediaKind }) {
   const heading = useId();
   return (
     <section aria-labelledby={heading}>
@@ -46,7 +47,7 @@ export function ItemUses({ uses }: { uses: MediaUse[] }) {
         {uses.length > 0 ? `Used in ${counted(uses.length, "place", "places")}` : "Where it is used"}
       </h2>
       {uses.length === 0 ? (
-        <p className="mt-2 text-muted">Not used anywhere yet.</p>
+        <p className="mt-2 text-muted">Not used anywhere yet.{kind === "video" ? ` ${videosWait}` : null}</p>
       ) : (
         <ul role="list" className="mt-1">
           {uses.map((use) => {
@@ -61,6 +62,7 @@ export function ItemUses({ uses }: { uses: MediaUse[] }) {
                   <p className="flex min-h-11 items-center wrap-anywhere">{name}</p>
                 )}
                 {use.draftOnly ? <p className="type-caption -mt-1 pb-2">Only in a saved draft: visitors do not see it there yet.</p> : null}
+                {use.type === "page" ? <p className="type-caption -mt-1 pb-2">That page has a description of its own for it, so a change here does not show there.</p> : null}
               </li>
             );
           })}

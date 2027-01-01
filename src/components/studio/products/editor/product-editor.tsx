@@ -221,6 +221,8 @@ export function ProductEditor({ product, revisions, revisionLimit, idleMinutes, 
     } else if (result.problems && result.problems.length > 0) {
       setRefusal({ title: result.error, problems: result.problems });
       askFocus("attention");
+      // The reason may be in the library, which others change meanwhile: the page then shows what there is to choose.
+      if (during === "publish") router.refresh();
     } else {
       say("error", result.error);
     }
@@ -449,7 +451,7 @@ export function ProductEditor({ product, revisions, revisionLimit, idleMinutes, 
             <CategorySection id={ids.category} doc={work.doc} set={set} shown={shown} collections={collections} publicSlug={product.everPublished ? product.published.slug : undefined} />
             <PriceSection id={ids.price} doc={work.doc} set={set} shown={shown} />
             <VariantsEditor id={ids.variants} variants={work.doc.variants} onChange={setVariants} shown={shown} />
-            <PicturesEditor id={ids.pictures} images={work.doc.images} onChange={setImages} shown={shown} pictures={product.pictures} />
+            <PicturesEditor id={ids.pictures} images={work.doc.images} onChange={setImages} shown={shown} pictures={product.pictures} staffId={staff.id} />
             <QuestionsEditor id={ids.questions} fields={work.doc.fields} onChange={setFields} shown={shown} missing={missing} asked={asked} />
           </div>
           <HistoryList id={ids.history} revisions={revisions} limit={revisionLimit} status={product.status} offWebsite={offWebsite} replaces={dirty || Boolean(product.draft)} busy={busy} onRestore={restore} />

@@ -2,17 +2,13 @@
 
 import { CircleAlert, CircleCheck } from "lucide-react";
 import type { ReactNode } from "react";
-import { ConfirmDialog } from "@/components/studio/confirm-dialog";
-import { counted, dateTime } from "@/components/studio/format";
-import { Button } from "@/components/ui/button";
+import { counted } from "@/components/studio/format";
+import { noticeLink, TwoEditorsNotice } from "@/components/studio/two-editors-notice";
 import { Notice } from "@/components/ui/notice";
 import { cn } from "@/lib/utils";
 import { jumpTo, partOf, type PartKey } from "./editor-doc";
 
 /* What the editor shows under its bar when something needs the person's attention. */
-
-/** The look of a link inside a notice: underlined, and tall enough for a finger. */
-const noticeLink = "inline-flex min-h-11 items-center text-accent-strong underline underline-offset-4";
 
 /** Someone else's save that got in first: who, when (ISO time), the version the server holds now, and which action met it. */
 export type Conflict = { by: string; at: string; version: number; during: "save" | "publish" | "discard" | "restore" };
@@ -35,60 +31,17 @@ type ConflictNoticeProps = {
   onSaveMine: () => void;
 };
 
-/**
- * Two people edited the same product. Says who saved and when, and what can
- * be done about it.
- *
- * A refused save offers two ways on: open their version, which is the safe
- * one and comes first, or save over it. Anything else that was refused, such
- * as publishing, offers only their version. Opening it puts their work in the
- * place of what is on this page, so with unsaved changes here the button
- * first says that they will be lost.
- */
-export function ConflictNotice({ conflict, dirty, busy, href, onOpenTheirs, onSaveMine }: ConflictNoticeProps) {
-  const who = conflict.by && conflict.by !== "someone" ? conflict.by : "Someone";
+/** Two people edited the same product. Without children the notice speaks of a refused save, and also offers to save over theirs. */
+export function ConflictNotice({ conflict: { by, at, during }, dirty, ...rest }: ConflictNoticeProps) {
   return (
-    <Notice tone="warning" title={`${who} saved this product on ${dateTime(new Date(conflict.at))}, after you opened it.`}>
-      {conflict.during === "save" ? (
-        <>
-          <p>Your changes are not saved. Saving yours will replace their changes. Opening their version replaces what you have changed on this page.</p>
-          <p>
-            <a href={href} target="_blank" rel="noopener" className={noticeLink}>
-              Look at their version in a new tab first
-            </a>
-          </p>
-        </>
-      ) : (
+    <TwoEditorsNotice what="product" by={by} at={at} dirty={dirty} {...rest}>
+      {during === "save" ? null : (
         <p>
-          {notDone[conflict.during]} Open their version to see what changed, then try again.
+          {notDone[during]} Open their version to see what changed, then try again.
           {dirty ? " What you have changed on this page is not saved: to keep it instead, press Save draft." : null}
         </p>
       )}
-      <div className="mt-1 flex flex-wrap gap-3">
-        <ConfirmDialog
-          trigger={
-            // With nothing to lose the button opens their version at once, so it does not announce a question.
-            <Button variant="outline" size="sm" className="min-h-11" aria-disabled={busy || undefined} {...(dirty ? {} : { "aria-haspopup": undefined })}>
-              Open their version
-            </Button>
-          }
-          title="Open their version?"
-          confirm="Open their version"
-          cancel="Keep editing"
-          danger
-          blocked={busy}
-          ask={dirty}
-          onConfirm={onOpenTheirs}
-        >
-          Their version takes the place of this page. What you have changed here since your last save will be lost.
-        </ConfirmDialog>
-        {conflict.during === "save" ? (
-          <Button variant="outline" size="sm" className="min-h-11" aria-disabled={busy || undefined} onClick={busy ? undefined : onSaveMine}>
-            Save mine anyway
-          </Button>
-        ) : null}
-      </div>
-    </Notice>
+    </TwoEditorsNotice>
   );
 }
 

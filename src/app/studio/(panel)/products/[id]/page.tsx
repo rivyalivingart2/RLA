@@ -40,7 +40,7 @@ async function Editor({ params }: Props) {
   if (!product) notFound();
 
   const pictures = Object.fromEntries(
-    Object.entries(product.pictures).map(([mediaId, { src, srcSet, focalX, focalY, visualization }]): [string, EditorPicture] => [mediaId, { src, srcSet, focalX, focalY, visualization }]),
+    Object.entries(product.pictures).map(([mediaId, { src, srcSet, alt, focalX, focalY, visualization }]): [string, EditorPicture] => [mediaId, { src, srcSet, alt, focalX, focalY, visualization }]),
   );
 
   return (
@@ -65,7 +65,7 @@ async function Editor({ params }: Props) {
         visible: collection.visible,
         categories: collection.categories.map((category) => ({ id: category.id, name: category.name.en, visible: category.visible })),
       }))}
-      staff={{ name: staff.name, role: staff.role }}
+      staff={{ id: staff.id, name: staff.name, role: staff.role }}
     />
   );
 }

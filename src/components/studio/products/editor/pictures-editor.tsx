@@ -2,11 +2,15 @@
 
 import { memo, useId, useRef, useState, type ReactNode } from "react";
 import { counted } from "@/components/studio/format";
+import { shows } from "@/components/studio/media/words";
 import { Sortable } from "@/components/studio/sortable";
+import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Select } from "@/components/ui/input";
+import { Notice } from "@/components/ui/notice";
+import type { LocalizedText } from "@/db/schema";
 import type { StudioMedia } from "@/features/media/studio";
-import { docLimits } from "@/features/products/doc";
+import { describedTwice, docLimits } from "@/features/products/doc";
 import { newUid, problemsOfRow, type EditorPicture, type PictureRow } from "./editor-doc";
 import { Hint, putIn, RemoveButton, RemovedNote, Section, useRemoved } from "./editor-parts";
 import { TextField, Translations } from "./localized-field";
@@ -22,6 +26,8 @@ type PicturesEditorProps = {
   shown: string[];
   /** The library pictures the saved product uses, by their id. */
   pictures: Record<string, EditorPicture>;
+  /** The person who is logged in. */
+  staffId: string;
 };
 
 /** What a picture is called on its buttons and in what a screen reader hears: its description, cut short, or its place. */
@@ -40,7 +46,7 @@ const listProblems = ["Add at least one picture.", "Only one picture can be the 
  * the one room scene. "Add pictures" opens the library. Drawn again only
  * when the pictures or what is said about them change.
  */
-export const PicturesEditor = memo(function PicturesEditor({ id, images, onChange, shown, pictures }: PicturesEditorProps) {
+export const PicturesEditor = memo(function PicturesEditor({ id, images, onChange, shown, pictures, staffId }: PicturesEditorProps) {
   const { removed, back, remember, takeBack, undoButton } = useRemoved<PictureRow>();
   /**
    * What is known of pictures the page was not given: those picked from the
@@ -117,7 +123,7 @@ export const PicturesEditor = memo(function PicturesEditor({ id, images, onChang
         {note}
       </p>
       <RemovedNote removed={removed} back={back} onUndo={undo} buttonRef={undoButton} />
-      {room > 0 ? <MediaPicker used={images.map((image) => image.mediaId)} room={room} onAdd={add} buttonRef={addButton} /> : <Hint>A product may have up to {docLimits.images} pictures.</Hint>}
+      {room > 0 ? <MediaPicker staffId={staffId} used={images.map((image) => image.mediaId)} room={room} onAdd={add} buttonRef={addButton} /> : <Hint>A product may have up to {docLimits.images} pictures.</Hint>}
     </Section>
   );
 });
@@ -139,7 +145,7 @@ function PictureCard({ image, index, picture, controls, problems, onChange, onRo
   const title = useId();
   const gone = problems.find((problem) => problem.includes("no longer in the library"));
   return (
-    <div role="group" aria-labelledby={title} className="card p-4">
+    <div role="group" aria-labelledby={title} tabIndex={-1} className="card p-4">
       <div className="flex items-start gap-3">
         <Thumb picture={picture} sizes="96px" className="size-20 sm:size-24" />
         <div className="min-w-0 flex-1">
@@ -154,7 +160,7 @@ function PictureCard({ image, index, picture, controls, problems, onChange, onRo
               <RemoveButton name={nameOf(image, index)} onClick={onRemove} />
             </div>
           </div>
-          {picture ? <p className="type-caption">{picture.visualization ? "Design visualization" : "Photo of a real finished piece"}</p> : null}
+          {picture ? <p className="type-caption">{shows("image", picture.visualization)}</p> : null}
           {picture && !picture.src ? <Hint tone="warning">This picture cannot be shown yet, so visitors will not see it.</Hint> : null}
           {gone || !picture ? <Hint tone="warning">{gone ?? "This picture is no longer in the library. Remove it from the product."}</Hint> : null}
         </div>
@@ -179,7 +185,55 @@ function PictureCard({ image, index, picture, controls, problems, onChange, onRo
           </Field>
         </div>
         <Translations items={[{ label: "Description", text: image.alt, onChange: (alt) => onChange({ alt }), max: docLimits.alt, rows: 2 }]} />
+        {picture && describedTwice(image, picture.alt) ? <TwoDescriptions library={picture.alt} here={image.alt} onChoose={(alt) => onChange({ alt, libraryAlt: picture.alt })} /> : null}
       </div>
+    </div>
+  );
+}
+
+const languages = [
+  ["en", "English"],
+  ["hi", "Hindi"],
+  ["gu", "Gujarati"],
+] as const;
+
+type TwoDescriptionsProps = {
+  /** What the library says now, and what stands in this draft. */
+  library: LocalizedText;
+  here: LocalizedText;
+  onChoose: (text: LocalizedText) => void;
+};
+
+/** The description was changed in this draft, and by someone else in the library. Publishing waits until one of the two is chosen. */
+function TwoDescriptions({ library, here, onChoose }: TwoDescriptionsProps) {
+  const field = useRef<HTMLDivElement>(null);
+  const choose = (text: LocalizedText) => {
+    // The button goes with the question. Keyboard focus moves on to the picture it was about.
+    field.current?.closest<HTMLElement>("[role=group]")?.focus({ preventScroll: true });
+    onChoose(text);
+  };
+  return (
+    <div ref={field}>
+      <Notice tone="warning" title="Someone changed this description in the library after this draft was written.">
+        <p>Choose which one to keep before the product is published. The library now says:</p>
+        <ul role="list" className="mt-1">
+          {languages
+            .filter(([language]) => (library[language] ?? "") !== (here[language] ?? ""))
+            .map(([language, name]) => (
+              <li key={language} className="wrap-anywhere">
+                <span className="text-muted">{name}:</span> {library[language] ? <span lang={language}>{library[language]}</span> : "nothing"}
+              </li>
+            ))}
+        </ul>
+        <div className="mt-3 flex flex-wrap gap-3">
+          <Button variant="outline" size="sm" className="min-h-11" onClick={() => choose(library)}>
+            Use the library&apos;s
+          </Button>
+          <Button variant="outline" size="sm" className="min-h-11" onClick={() => choose(here)}>
+            Keep the one in this draft
+          </Button>
+        </div>
+      </Notice>
     </div>
   );
 }

@@ -5,11 +5,27 @@ import type { Db } from "@/db/client";
 import { media, type LocalizedText } from "@/db/schema";
 import { isUuid } from "@/features/products/doc";
 import type { Staff } from "@/features/staff/store";
-import { deleteFiles, deleteFolder, fileInfo, holdBeginning, holdFile, openFile, privateStorageCapBytes, readFileRange, renameFile, storeChunk, storeFile, storedBytes, storedParts, wasStopped } from "@/lib/storage";
+import {
+  deleteFiles,
+  deleteFolder,
+  fileInfo,
+  holdBeginning,
+  holdFile,
+  libraryStorageCapBytes,
+  openFile,
+  overwriteRange,
+  readFileRange,
+  renameFile,
+  storeChunk,
+  storeFile,
+  storedBytes,
+  storedParts,
+  wasStopped,
+} from "@/lib/storage";
 import { prepareCopies, type PreparedImage } from "./images";
 import { chunkLength, chunksOf, fileProblem, uploadLimits, type MediaKind, type UploadProblem } from "./rules";
-import { getMedia, mediaFolder, type MediaItem } from "./studio";
-import { videoBeginning, videoType } from "./video";
+import { correctAdded, getMedia, mediaFolder, type MediaItem } from "./studio";
+import { videoBeginning, videoType, withoutNotes } from "./video";
 
 /**
  * An upload to the library, in three steps: start it, send its parts, finish
@@ -18,7 +34,8 @@ import { videoBeginning, videoType } from "./video";
  * id of the upload becomes the id of the library item, so an upload that is
  * finished twice is still one item.
  */
-const waitingFolder = (staff: Staff) => `uploads/pending/${staff.id}/`;
+const allWaiting = "uploads/pending/";
+const waitingFolder = (staff: Staff) => `${allWaiting}${staff.id}/`;
 const waitingKey = (staff: Staff, uploadId: string) => `${waitingFolder(staff)}${uploadId}`;
 /** What a waiting file is kept as: the kind it was announced as. Its real type is not known before its bytes are read. */
 const waitingType = (kind: MediaKind) => `${kind}/*`;
@@ -28,8 +45,9 @@ const refuse = (problem: UploadProblem): Refused => ({ ok: false, problem });
 
 /**
  * Starts an upload. `chunks` parts of `chunkBytes` are to follow (the last may
- * be shorter). The size announced counts as used room from now on. The same
- * person's own uploads that were left unfinished for a day are removed first.
+ * be shorter). The size announced counts as used room from now on. Uploads
+ * that were left unfinished for a day are removed first, whoever began them:
+ * they are shown nowhere, and that person may never come back.
  */
 export async function startUpload(
   db: Db,
@@ -39,11 +57,10 @@ export async function startUpload(
 ): Promise<{ ok: true; uploadId: string; chunkBytes: number; chunks: number } | Refused> {
   const problem = fileProblem(file);
   if (problem) return refuse(problem);
-  const folder = waitingFolder(staff);
-  await deleteFolder(db, folder, new Date(now.getTime() - uploadLimits.waitingHours * 60 * 60 * 1000));
+  await deleteFolder(db, allWaiting, new Date(now.getTime() - uploadLimits.waitingHours * 60 * 60 * 1000));
   const uploadId = randomUUID();
   const chunks = chunksOf(file.size);
-  const opened = await openFile(db, { key: waitingKey(staff, uploadId), contentType: waitingType(file.kind), bytes: file.size, chunks }, { folder, most: uploadLimits.waiting });
+  const opened = await openFile(db, { key: waitingKey(staff, uploadId), contentType: waitingType(file.kind), bytes: file.size, chunks }, { folder: waitingFolder(staff), most: uploadLimits.waiting, capBytes: libraryStorageCapBytes });
   return opened === "ok" ? { ok: true, uploadId, chunkBytes: uploadLimits.chunkBytes, chunks } : refuse(opened);
 }
 
@@ -73,13 +90,26 @@ export type UploadDetails = {
   poster?: Uint8Array;
 };
 /** `missing` names the parts that have not arrived, so that only those are sent again. */
-export type FinishResult = { ok: true; item: MediaItem; /** True when it had been added before. */ again: boolean } | (Refused & { missing?: number[] });
+export type FinishResult =
+  | { ok: true; item: MediaItem; /** True when it had been added before. */ again: boolean; /** True when what was said of it then has been put right now. */ corrected?: true }
+  | (Refused & { missing?: number[] });
 
-/** The item an upload became, for its own sender: when the answer got lost on the way, they will try again. */
-async function finishedBefore(db: Db, staff: Staff, uploadId: string): Promise<FinishResult> {
-  const [row] = await db.select({ id: media.id }).from(media).where(and(eq(media.id, uploadId), eq(media.createdBy, staff.id))).limit(1);
-  const item = row && (await getMedia(db, staff, row.id));
-  return item ? { ok: true, item, again: true } : refuse("unknown");
+/** Whether an upload of this person is in the library already. */
+async function isAdded(db: Db, staff: Staff, uploadId: string): Promise<boolean> {
+  const rows = await db.select({ id: media.id }).from(media).where(and(eq(media.id, uploadId), eq(media.createdBy, staff.id))).limit(1);
+  return rows.length > 0;
+}
+
+/**
+ * The item an upload became, for its own sender: when the answer got lost on
+ * the way they try again, perhaps after changing what they had written. What
+ * they say now is what counts.
+ */
+async function finishedBefore(db: Db, staff: Staff, details: UploadDetails): Promise<FinishResult> {
+  if (!(await isAdded(db, staff, details.uploadId))) return refuse("unknown");
+  const corrected = await correctAdded(db, staff, details.uploadId, details);
+  const item = await getMedia(db, staff, details.uploadId);
+  return item ? { ok: true, item, again: true, ...(corrected ? { corrected } : {}) } : refuse("unknown");
 }
 
 /** A side in pixels as the browser measured it, kept within reason: it is only a hint. */
@@ -88,7 +118,8 @@ const side = (measured: number | undefined) => (measured && Number.isFinite(meas
 /**
  * Adds a file whose parts have all arrived to the library. Its type is decided
  * by its bytes. A picture is saved as WebP copies and the original is dropped;
- * a video is kept as it came. Everything is written in one transaction that
+ * a video is kept as it came, without the notes a phone leaves in an MP4, such
+ * as where it was taken. Everything is written in one transaction that
  * first takes hold of the waiting file, so of two at the same moment one adds
  * it and the other is given the same item.
  */
@@ -97,7 +128,7 @@ export async function finishUpload(db: Db, staff: Staff, details: UploadDetails)
   if (!isUuid(id)) return refuse("unknown");
   const key = waitingKey(staff, id);
   const info = await fileInfo(db, key);
-  if (!info) return finishedBefore(db, staff, id);
+  if (!info) return finishedBefore(db, staff, details);
 
   const parts = await storedParts(db, key);
   const missing = Array.from({ length: info.chunks }, (_, position) => position).filter((position) => parts.get(position) !== chunkLength(info.bytes, position));
@@ -120,7 +151,7 @@ export async function finishUpload(db: Db, staff: Staff, details: UploadDetails)
   if (info.contentType === waitingType("image")) {
     if (info.bytes > uploadLimits.imageBytes) return reject("pictureTooBig");
     const original = await readFileRange(db, key, 0, info.bytes, info);
-    if (!original) return finishedBefore(db, staff, id);
+    if (!original) return finishedBefore(db, staff, details);
     const prepared = await prepareCopies(original);
     if (!prepared.ok) return reject(prepared.problem);
     const { copies } = prepared;
@@ -134,7 +165,7 @@ export async function finishUpload(db: Db, staff: Staff, details: UploadDetails)
   } else {
     if (info.bytes > uploadLimits.videoBytes) return reject("videoTooBig");
     const beginning = await readFileRange(db, key, 0, videoBeginning, info);
-    if (!beginning) return finishedBefore(db, staff, id);
+    if (!beginning) return finishedBefore(db, staff, details);
     const type = videoType(beginning);
     if (!type) return reject("notVideo");
     // The still is a help, not a must: one that cannot be used is left out.
@@ -142,19 +173,22 @@ export async function finishUpload(db: Db, staff: Staff, details: UploadDetails)
     const copies = still?.ok ? still.copies : [];
     const storageKey = `${mediaFolder(id)}video.${type.ending}`;
     added = sizeOf(copies);
+    const notes = type.ending === "mp4" ? await withoutNotes((start, end) => readFileRange(db, key, start, end, info), info.bytes) : [];
     statements = [
       holdBeginning(db, key, beginning),
+      ...notes.flatMap((stretch) => overwriteRange(db, key, info.chunkBytes ?? uploadLimits.chunkBytes, stretch)),
       renameFile(db, key, { key: storageKey, contentType: type.contentType }),
       ...keep(copies),
       db.insert(media).values({ ...about, kind: "video", storageKey, variants: variantsOf(copies), contentType: type.contentType, width: side(details.width), height: side(details.height), bytes: info.bytes }),
     ];
   }
-  if ((await storedBytes(db)) + added > privateStorageCapBytes) return refuse("full");
+  // Most pictures free room here, because their copies are smaller than the file that waits. That is never refused.
+  if (added > 0 && (await storedBytes(db)) + added > libraryStorageCapBytes) return refuse("full");
 
   try {
     await db.batch([holdFile(db, key), ...statements]);
   } catch (error) {
-    if (wasStopped(error)) return finishedBefore(db, staff, id);
+    if (wasStopped(error)) return finishedBefore(db, staff, details);
     throw error;
   }
   const item = await getMedia(db, staff, id);
@@ -165,5 +199,5 @@ export async function finishUpload(db: Db, staff: Staff, details: UploadDetails)
 export async function cancelUpload(db: Db, staff: Staff, uploadId: string): Promise<"cancelled" | "finished"> {
   if (!isUuid(uploadId)) return "cancelled";
   await deleteFiles(db, [waitingKey(staff, uploadId)]);
-  return (await finishedBefore(db, staff, uploadId)).ok ? "finished" : "cancelled";
+  return (await isAdded(db, staff, uploadId)) ? "finished" : "cancelled";
 }

@@ -8,7 +8,7 @@ import { getCatalogueProduct } from "@/features/products/queries";
 import { defaultLocale, isLocale, localePath } from "@/i18n/config";
 import { translationFiles } from "@/i18n/dictionaries";
 import { addressFrom, countAttempt, visitorKey } from "@/lib/rate-limit";
-import { privateStorageCapBytes, storedBytes } from "@/lib/storage";
+import { customerPhotosFit } from "@/lib/storage";
 import { storableText } from "@/lib/text";
 import { customOrderFields } from "./custom";
 import { saveOrder } from "./save";
@@ -62,7 +62,7 @@ export async function submitOrder(formData: FormData): Promise<OrderFormResult> 
     if ((await countAttempt(db, "order", visitor)) > orderLimits.attemptsPerHour) return { formProblem: { kind: "rateLimited" } };
 
     const photoBytes = photos.reduce((sum, photo) => sum + photo.data.length, 0);
-    if (photoBytes > 0 && (await storedBytes(db)) + photoBytes > privateStorageCapBytes) return { formProblem: { kind: "storageFull" } };
+    if (photoBytes > 0 && !(await customerPhotosFit(db, photoBytes))) return { formProblem: { kind: "storageFull" } };
 
     orderCode = await saveOrder(db, {
       ...checked.order,

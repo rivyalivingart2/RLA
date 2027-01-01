@@ -109,7 +109,7 @@ npm run dev                  # http://localhost:3000
 | What | Where it is kept | Who can open it |
 |---|---|---|
 | The product images that came with the site | Files in `public/media`, part of the repository | Everyone, at `/media/…` |
-| Pictures and videos added in Studio (Photos and videos) | This site's own database: the `media` table says what each one is, `stored_files` and `stored_file_chunks` hold the files. A picture is kept as WebP copies at most 640, 960 and 1,600 px wide, without the original; a video as it came, in parts of 2 MB, with a still picture of it where the browser could take one | Everyone who has the address, at `/uploads/<id>/<file>` |
+| Pictures and videos added in Studio (Photos and videos) | This site's own database: the `media` table says what each one is, `stored_files` and `stored_file_chunks` hold the files. A picture is kept as WebP copies at most 640, 960 and 1,600 px wide, without the original; a video as it came (an MP4 without the notes of where it was taken), in parts of 2 MB, with a still picture of it where the browser could take one | Everyone who has the address, at `/uploads/<id>/<file>` |
 | Customers' photos, sent with an order or a review | The same `stored_files` table, but with no entry in `media`, so they never appear in the library or at `/uploads` | Only logged-in staff, in Studio |
 
 So an upload made on the live site is never in the repository, and a copy of the repository does not contain it. Backing up the database backs up the files.

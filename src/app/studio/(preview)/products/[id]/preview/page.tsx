@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { SitePicture, visualizationCaption, VisualizationMark } from "@/components/site/picture";
+import { PictureMark, SitePicture, visualizationCaption } from "@/components/site/picture";
 import { ProductView, similarPieces } from "@/components/site/product-view";
 import { dateTime } from "@/components/studio/format";
 import { StickyBar } from "@/components/studio/sticky-bar";
@@ -178,7 +178,7 @@ function FramedGallery({ pictures, t }: { pictures: PreviewPicture[]; t: Diction
               sizes={index === 0 ? "(min-width: 1024px) 55vw, 92vw" : "(min-width: 1024px) 27vw, 45vw"}
               frame={4 / 5}
             />
-            {marked && picture.visualization ? <VisualizationMark>{t.common.visualization}</VisualizationMark> : null}
+            {marked && picture.visualization ? <PictureMark>{t.common.visualization}</PictureMark> : null}
           </div>
         ) : (
           <p key={index} className={cn(emptyFrame, tileShape(index, picture, pictures.length))}>

@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import type { ProductSummary } from "@/features/products/summary";
 import { cn } from "@/lib/utils";
-import { SitePicture } from "./picture";
+import { PictureMark, SitePicture } from "./picture";
 
 type ProductCardProps = {
   product: ProductSummary;
@@ -12,6 +12,10 @@ type ProductCardProps = {
   priority?: boolean;
   /** How wide the card is shown, for choosing the picture size. */
   sizes?: string;
+  /** What the picture is, where it is not what the line under the list says: from `listCaption`. */
+  mark?: string;
+  /** The level of its name as a heading: "h2" where the list stands straight under the page's own heading. */
+  heading?: "h2" | "h3";
   /** Buttons laid over the picture's corner: save, quick view. */
   children?: ReactNode;
   className?: string;
@@ -24,6 +28,8 @@ export function ProductCard({
   price,
   priority = false,
   sizes = "(min-width: 1024px) 30vw, 46vw",
+  mark,
+  heading: Heading = "h3",
   children,
   className,
 }: ProductCardProps) {
@@ -41,12 +47,13 @@ export function ProductCard({
               className="transition-transform duration-700 ease-(--ease-luxury) group-hover:scale-[1.05] motion-reduce:transition-none"
             />
           ) : null}
+          {mark ? <PictureMark bottom>{mark}</PictureMark> : null}
         </div>
-        <h3 className="mt-3 transition-colors duration-(--duration-micro) group-hover:text-accent-strong">{product.name}</h3>
+        <Heading className="mt-3 text-(length:--text-h3) transition-colors duration-(--duration-micro) group-hover:text-accent-strong">{product.name}</Heading>
         <p className="type-caption mt-1">{product.subtitle}</p>
         <p className="mt-1 text-(length:--text-small) text-accent">{price}</p>
       </Link>
-      {children ? <div className="absolute right-2 top-2 flex flex-col gap-2">{children}</div> : null}
+      {children ? <div className="absolute right-2 top-2 flex flex-col items-end gap-2">{children}</div> : null}
     </article>
   );
 }

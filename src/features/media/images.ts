@@ -3,10 +3,26 @@ import { uploadLimits, type UploadProblem } from "./rules";
 
 export type PreparedImage = { data: Buffer; contentType: "image/webp"; width: number; height: number };
 
-const accepted = new Set(["jpeg", "png", "webp"]);
 const quality = 82;
 /** The longest side the WebP format allows. */
 const webpSide = 16_383;
+
+/**
+ * Whether a file begins as a JPG, a PNG or a WebP does. Asked before sharp is
+ * given the file, because sharp opens far more formats than these, and only to
+ * look at an SVG drawing that was made to be slow takes it half a minute.
+ */
+function beginsAsPicture(file: Uint8Array): boolean {
+  const start = Buffer.from(file.subarray(0, 12)).toString("latin1");
+  return start.startsWith("\xff\xd8\xff") || start.startsWith("\x89PNG\r\n\x1a\n") || (start.startsWith("RIFF") && start.endsWith("WEBP"));
+}
+
+/**
+ * How a picture is opened for its pixels. "error" and not stricter: photos
+ * from some phones have small faults that do not show, and may be sent. A file
+ * that was cut off is still refused.
+ */
+const opened = { limitInputPixels: uploadLimits.pixels, failOn: "error" } as const;
 
 /**
  * Makes an uploaded picture safe to keep: checks it really is a JPG, PNG or
@@ -16,12 +32,10 @@ const webpSide = 16_383;
  * Returns null when the file is not one of those pictures.
  */
 export async function preparePhoto(input: Uint8Array, longestSide = 1800): Promise<PreparedImage | null> {
+  if (!beginsAsPicture(input)) return null;
   try {
-    const image = sharp(input, { limitInputPixels: uploadLimits.pixels });
-    const { format } = await image.metadata();
-    if (!format || !accepted.has(format)) return null;
-    const { data, info } = await image
-      .rotate()
+    const { data, info } = await sharp(input, opened)
+      .autoOrient()
       .resize({ width: longestSide, height: longestSide, fit: "inside", withoutEnlargement: true })
       .webp({ quality })
       .toBuffer({ resolveWithObject: true });
@@ -47,12 +61,11 @@ export function copyWidths(width: number): number[] {
  */
 export async function prepareCopies(input: Uint8Array, minSide: number = uploadLimits.minSide): Promise<{ ok: true; copies: PreparedImage[] } | { ok: false; problem: PictureProblem }> {
   const refuse = (problem: PictureProblem) => ({ ok: false as const, problem });
+  if (!beginsAsPicture(input)) return refuse("notPicture");
   let size: { width: number; height: number };
   try {
     // Only the beginning of the file is read here, so the pixel limit can be checked first and named.
-    const { format, autoOrient } = await sharp(input, { limitInputPixels: false }).metadata();
-    if (!accepted.has(format)) return refuse("notPicture");
-    size = autoOrient;
+    size = (await sharp(input, { limitInputPixels: false }).metadata()).autoOrient;
   } catch {
     return refuse("notPicture");
   }
@@ -63,8 +76,7 @@ export async function prepareCopies(input: Uint8Array, minSide: number = uploadL
   if ((size.height * largest) / size.width > webpSide) return refuse("tooNarrow");
 
   try {
-    // "error" and not stricter: photos from some phones have small faults that do not show, and may be added.
-    const { data, info } = await sharp(input, { limitInputPixels: uploadLimits.pixels, failOn: "error" }).autoOrient().resize({ width: largest }).raw().toBuffer({ resolveWithObject: true });
+    const { data, info } = await sharp(input, opened).autoOrient().resize({ width: largest }).raw().toBuffer({ resolveWithObject: true });
     const raw = { width: info.width, height: info.height, channels: info.channels };
     const copies = await Promise.all(
       widths.map(async (width): Promise<PreparedImage> => {

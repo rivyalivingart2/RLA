@@ -1,6 +1,7 @@
 /**
  * Tells what a video is by its first bytes, whatever its name or the browser
- * says. The video itself is never opened or changed.
+ * says, and finds the notes a phone leaves in one. The film itself is never
+ * opened or changed.
  */
 export type VideoType = { contentType: "video/mp4" | "video/webm"; ending: "mp4" | "webm" };
 
@@ -48,4 +49,65 @@ export function videoType(beginning: Buffer): VideoType | undefined {
   if (isMp4(beginning)) return { contentType: "video/mp4", ending: "mp4" };
   if (isWebm(beginning)) return { contentType: "video/webm", ending: "webm" };
   return undefined;
+}
+
+/* -------------------------------------------------------------------------- */
+/* What a phone notes in a film, such as where it was taken.                   */
+/* -------------------------------------------------------------------------- */
+
+/** One box of an MP4: its name, where it starts, where what it holds starts, and where it ends. */
+type Box = { name: string; start: number; body: number; end: number };
+
+/** The boxes that hold notes about a film (its place, its maker, its phone). A player needs none of them. */
+const notes = new Set(["udta", "meta", "uuid"]);
+/** More boxes than any film has beside each other, so that a file made to be slow is not followed for ever. */
+const mostBoxes = 100;
+
+/** The box that starts at `at`, inside something that ends at `limit`. `head` holds its first 16 bytes. Nothing when there is no box to follow. */
+function boxAt(head: Buffer, at: number, limit: number): Box | undefined {
+  const long = head.length >= 8 && head.readUInt32BE(0) === 1;
+  if (head.length < (long ? 16 : 8)) return undefined;
+  // A length of 1 says that the real one follows the name, and 0 that the box goes on to the end.
+  const length = long ? Number(head.readBigUInt64BE(8)) : head.readUInt32BE(0) || limit - at;
+  const body = at + (long ? 16 : 8);
+  return at + length < body ? undefined : { name: head.toString("latin1", 4, 8), start: at, body, end: Math.min(at + length, limit) };
+}
+
+/** The boxes of a film's index (`moov`) that hold notes: its own, and those of each of its tracks. */
+function notesIn(index: Buffer, start: number, ofTrack = false): Box[] {
+  const found: Box[] = [];
+  for (let at = start, looked = 0; at < index.length && looked < mostBoxes; looked += 1) {
+    const box = boxAt(index.subarray(at, at + 16), at, index.length);
+    if (!box) break;
+    if (notes.has(box.name)) found.push(box);
+    if (box.name === "trak" && !ofTrack) found.push(...notesIn(index.subarray(0, box.end), box.body, true));
+    at = box.end;
+  }
+  return found;
+}
+
+/**
+ * What to write over an MP4 so that the notes in it are gone: each box of
+ * notes becomes an empty one of the same size, named "free", which players
+ * pass over. Nothing in the film moves. `read` gives the bytes from a point up
+ * to, not including, another.
+ */
+export async function withoutNotes(read: (start: number, end: number) => Promise<Buffer | undefined>, bytes: number): Promise<{ start: number; end: number; data: Buffer }[]> {
+  const found: Box[] = [];
+  for (let at = 0, looked = 0; at < bytes && looked < mostBoxes; looked += 1) {
+    const box = boxAt((await read(at, at + 16)) ?? Buffer.alloc(0), at, bytes);
+    // After the first "moof" a film goes on in many small pieces, and its index lies before them.
+    if (!box || box.name === "moof") break;
+    if (notes.has(box.name)) found.push(box);
+    if (box.name === "moov") {
+      const index = (await read(box.start, box.end)) ?? Buffer.alloc(0);
+      found.push(...notesIn(index, box.body - box.start).map((inside) => ({ ...inside, start: box.start + inside.start, body: box.start + inside.body, end: box.start + inside.end })));
+    }
+    at = box.end;
+  }
+  // First the name, then everything the box holds. Its length is left as it is, on either side of the name.
+  return found.flatMap(({ start, body, end }) => [
+    { start: start + 4, end: start + 8, data: Buffer.from("free") },
+    ...(end > body ? [{ start: body, end, data: Buffer.alloc(0) }] : []),
+  ]);
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type ReactElement, type ReactNode } from "react";
+import { useCallback, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
 import { useWindow } from "./use-window";
@@ -123,8 +123,9 @@ export function ConfirmDialog({ trigger, children, blocked = false, ask = true, 
 
 /**
  * A question asked from the middle of something, such as sending a form.
- * `ask(question, goAhead)` opens it and calls `goAhead` only for a yes. Draw
- * the returned window anywhere in the component; closed, it takes no room.
+ * `ask(question, goAhead)` opens it and calls `goAhead` only for a yes; it is
+ * the same function at every drawing. Draw the returned window anywhere in the
+ * component; closed, it takes no room.
  */
 export function useQuestion(): [ask: (question: Question, goAhead: () => void) => void, questionWindow: ReactNode] {
   const [open, setOpen, life] = useWindow();
@@ -132,11 +133,14 @@ export function useQuestion(): [ask: (question: Question, goAhead: () => void) =
   /** What had keyboard focus when the question was asked. It gets it back. */
   const pressed = useRef<HTMLElement | null>(null);
 
-  const ask = (question: Question, goAhead: () => void) => {
-    pressed.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    setAsked({ question, goAhead });
-    setOpen(true);
-  };
+  const ask = useCallback(
+    (question: Question, goAhead: () => void) => {
+      pressed.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      setAsked({ question, goAhead });
+      setOpen(true);
+    },
+    [setOpen],
+  );
 
   const questionWindow = (
     <Dialog key={life} open={open} onOpenChange={setOpen}>

@@ -4,7 +4,7 @@ import { refresh, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getDb } from "@/db/client";
-import { mediaSearchLimit, searchMedia, type StudioMedia } from "@/features/media/studio";
+import { logMediaEdit, mediaSearchLimit, searchMedia, type StudioMedia } from "@/features/media/studio";
 import type { ActionState } from "@/features/staff/actions";
 import { logActivity, type Staff } from "@/features/staff/store";
 import { loginEnded } from "@/lib/auth/constants";
@@ -94,6 +94,8 @@ export async function publishProductAction(input: unknown): Promise<EditorResult
   if (result.version === parsed.data.version) return { ok: true, version: result.version, message: "This product is already published as it is. There was nothing new to publish." };
   const { doc, name } = await shownNow(owner, id);
   await logActivity(getDb(), owner, "product.publish", `Published ${name}${result.changed.length > 0 ? ` (${result.changed.join(", ")})` : ""}`, { type: "product", id });
+  // A description belongs to its picture, which other places may show too, so its change has a line of its own.
+  for (const { mediaId, alt } of result.described ?? []) await logMediaEdit(getDb(), owner, mediaId, `${alt.en} (by publishing ${name})`);
   return { ok: true, version: result.version, message: "Published. Visitors see this version now.", doc };
 }
 

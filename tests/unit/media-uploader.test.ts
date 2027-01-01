@@ -193,12 +193,34 @@ test("pressed while it is still being sent, a file is added as soon as it has ar
   for (const key of [a, b]) queue.edit(key, { alt: "A tray" });
   queue.submit([a, b]);
   assert.ok(rows().every((row) => row.wanted));
-  queue.edit(a, { alt: "A green tray" });
-  queue.edit(b, { alt: "" });
+  queue.edit(b, { alt: "A gre" });
+  assert.match(queue.get().news, /^b\.jpg is not added by itself any more/);
   door.open();
   await settled();
-  assert.deepEqual(log.finished.map((upload) => upload.alt.en), ["A green tray"], "what stands in the field at that moment counts");
-  assert.deepEqual([rows()[1].phase, rows()[1].wanted, missingIn(rows()[1]).alt], ["sent", false, "Write a description first."]);
+  assert.deepEqual(log.finished.map((upload) => upload.alt.en), ["A tray"], "nothing is added while its words are being changed");
+  assert.deepEqual([rows()[1].phase, rows()[1].wanted, rows()[1].held], ["sent", false, true]);
+  queue.edit(b, { alt: "A green tray" });
+  queue.submit([b]);
+  await settled();
+  assert.deepEqual(log.finished.map((upload) => upload.alt.en), ["A tray", "A green tray"]);
+  assert.equal(rows()[1].phase, "added");
+});
+
+test("correcting the words of a file that stopped takes nothing back: it goes on when asked to", async () => {
+  let lost = true;
+  const { queue, log, rows } = makeQueue({ put: async () => (lost ? Promise.reject(new Error("offline")) : answer()) });
+  queue.add([file("a.jpg")]);
+  const [{ key }] = rows();
+  queue.edit(key, { alt: "A tabel", visualization: true });
+  queue.submit([key]);
+  await settled();
+  assert.equal(rows()[0].phase, "stopped");
+  queue.edit(key, { alt: "A table" });
+  assert.deepEqual([rows()[0].wanted, rows()[0].held], [true, undefined]);
+  lost = false;
+  queue.again(key);
+  await settled();
+  assert.deepEqual(log.finished.map((upload) => upload.alt.en), ["A table"]);
 });
 
 test("marking the rest leaves the answered ones alone", async () => {

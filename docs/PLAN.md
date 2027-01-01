@@ -8,7 +8,7 @@ Where this plan differs from the original brief (`RLA build brief`), this plan w
 | Thing | Where it is |
 |---|---|
 | Code | GitHub `rivyalivingart2/RLA` (public). All current work is on the branch **`phase-1-foundation`**. `main` holds an older version. |
-| Database | Neon project **`rla-website`**. All 30 tables exist since the first deploy on 31 December 2026: 120 products, and as drafts 120 questions, 120 journal articles and 7 pages. No orders or reviews yet. Two extra branches hold copies made that day: `backup-before-first-deploy` (the database as it was before, untouched) and `rehearsal-first-deploy` (where the changes were tried first). Both can be deleted by the owner once the site has been checked. |
+| Database | Neon project **`rla-website`**. 30 tables exist since the first deploy on 31 December 2026 (the branch adds one more with migration `0007`, not deployed yet): 120 products, and as drafts 120 questions, 120 journal articles and 7 pages. No orders or reviews yet. Two extra branches hold copies made that day: `backup-before-first-deploy` (the database as it was before, untouched) and `rehearsal-first-deploy` (where the changes were tried first). Both can be deleted by the owner once the site has been checked. |
 | Hosting | Netlify project **`rla2`** (`rla2.netlify.app`), locked behind the Netlify team login. It builds `main` only. Its variables are set. Last deploy: 31 December 2026, commit `493f11d` (phases 1 to 3 and the first part of phase 4). It changed nothing in the database; no Studio account exists yet. |
 | Project rules for AI tools | `AGENTS.md` in the repo (short; current rules only) |
 | Brand guide | `docs/brand/brand-guidelines-dark.md` and `docs/brand/brand-board-dark.png` |
@@ -25,6 +25,8 @@ Phase 3: the order form for every product and the custom order form (three steps
 Phase 4, first part (deployed to the private site on 31 December 2026 with the owner's permission): Studio login with owner and staff accounts; the first owner account made once at `/studio/setup`; the dashboard; the order list with search and status filter; the order page (customer, what they sent, reference photos, status with history, staff notes with follow-up dates, assigning); review approval; publishing, hiding and returning to draft for pages, questions and articles, one at a time or a whole list; editing a question's wording; the contact details in Settings; staff accounts through one-time links; the activity log. 54 passing tests. Before the deploy it was tried only on the throwaway local database, so the owner's first login on the private site is the first real one. Still to build in phase 4: see section 14.
 
 Phase 4, batch A, products (1 January 2027, on the branch only, not deployed): the product list with search, filters, sorting, column choice and bulk hide or show; the product editor (texts in three languages, size, material, price, delivery days, featured, order, variants, pictures with drag-to-reorder and required descriptions, order-form questions); draft, full-width preview, publish; edit history; the two-editors warning; collections and categories. On the public side: variants with their prices on the product page, the order form, the receipt and the WhatsApp text; old addresses lead to the new one; "Featured" decides which pieces the home page shows. No database change. 118 passing tests. Tried in Chrome on the throwaway local database only.
+
+Phase 4, batch B, photos and videos (1 January 2027, on the branch only, not deployed): the library at `/studio/media` with search and filters; several files added at once, sent in parts, going on after a lost connection; a page for each item with its description in three languages, the point that must stay in view with the four crops, where it is used, and deleting; uploading from inside the product editor. On the public side every picture goes through `src/components/site/picture.tsx`, which serves ready copies of uploads and follows the chosen point. One database change, `0007_files_in_parts`, which adds and moves nothing. 190 passing tests. Tried in Chrome on the throwaway local database only.
 
 The journal (120 articles), the questions (120), the policies and the three information pages are **drafts** brought over from the previous website's repository (its files, not its database). They are visible, marked as drafts, only while the site is private, and need the owner's approval. Their text lives in the database, where Studio publishes them (and, from the next part of phase 4, edits pages and articles; questions can be edited now).
 
@@ -62,6 +64,7 @@ src/
 │   ├── [locale]/layout.tsx      Outer frame of the public site (sets the page language)
 │   ├── [locale]/(site)/         Public pages under /en, /hi, /gu, and their not-found page
 │   ├── studio/                  Admin area, with its own outer frame
+│   ├── uploads/                 Library pictures and films, at /uploads/<id>/<file>
 │   ├── api/                     Only where a page cannot do the job (private file download)
 │   └── global-not-found.tsx, robots.ts, sitemap.ts, opengraph-image.tsx
 ├── styles/                      tokens.css, motion.css, palette.ts
@@ -92,7 +95,7 @@ Visitor-facing text is stored per language as `{ en, hi, gu }`. Editable records
 | `product_images` | Ordered product photos |
 | `product_fields` | The customization questions for a product's order form |
 | `media` | Every image and video: where stored, alt text (required), size, type |
-| `stored_files` | Private files themselves (customer photos, Studio uploads), so they do not depend on the host |
+| `stored_files`, `stored_file_chunks` | The files themselves (customers' photos, Studio uploads), so they do not depend on the host. A large file is kept in parts of 2 MB. A customer's photo has no entry in `media`, so it never appears in the library or at a public address |
 | `orders` | Order ID, status, product and variant (name and price copied in), answers (in question order), notes, quantity, date needed, name, phone, email, address, consent time, language |
 | `order_photos` | Up to 3 private reference photos per order |
 | `order_notes` | Staff notes and follow-up dates. The customer's original brief is never edited; changes are added as notes |
@@ -114,7 +117,7 @@ Visitor-facing text is stored per language as `{ en, hi, gu }`. Editable records
 
 The six existing tables are changed by migrations; the 120 products are kept. `npm run build` applies migrations on any host.
 
-State on 31 December 2026: all tables above are defined in `src/db/schema.ts`. Six migrations were applied to the live database by the first deploy. They were first tried on a Neon copy, whose result matched, table for table and product for product, what the tests expect:
+State on 1 January 2027: all tables above are defined in `src/db/schema.ts`. Six migrations were applied to the live database by the first deploy. They were first tried on a Neon copy, whose result matched, table for table and product for product, what the tests expect:
 
 - `0001_full_schema` creates the new tables and moves each product's category, pictures and order-form questions into `categories`, `media`, `product_images` and `product_fields`. It deletes nothing.
 - `0002_drop_moved_product_columns` first checks that every category, picture and question arrived, and only then removes the old columns.
@@ -122,6 +125,10 @@ State on 31 December 2026: all tables above are defined in `src/db/schema.ts`. S
 - `0004_contact_address_hours` adds the address and the opening hours to `site_settings`.
 - `0005_contact_reply_time` adds the usual reply time to `site_settings`.
 - `0006_order_answers_in_order` keeps an order's answers as a list, in the order the questions were asked.
+
+On the branch, not deployed yet:
+
+- `0007_files_in_parts` adds the table `stored_file_chunks` and the column `stored_files.chunks`. It changes no row.
 
 After the migrations, the same build step loads the draft journal, questions, policy pages and contact details from `db/seed/content`, only where the database has nothing (see `db/seed/README.md`).
 
@@ -169,7 +176,7 @@ Studio (English, private): login; dashboard (needs attention, new orders, due so
 | Consent | Must be ticked before saving |
 | Product | Only a published product can be ordered |
 | Attempts | At most 6 per visitor per hour |
-| Photos | Up to 3, each 3 MB or less, JPG, PNG or WebP only; resized to 1,800 px at most and stored privately; total private storage capped (start at 300 MB) |
+| Photos | Up to 3, each 3 MB or less, JPG, PNG or WebP only; resized to 1,800 px at most and stored privately; total storage capped at 300 MB, shared with the library, whose uploads stop at 250 MB so that customers always have room |
 
 Process: (1) validate on the server and save the order and photos, (2) create the order ID, (3) show the receipt with a WhatsApp message to the shop's number holding the order ID, product, customization, address, date needed, price or "to be confirmed", and a Studio link. Photo addresses never go in the message. The customer presses Send; the site never sends it. Submitting the form does not confirm an order or take payment. Design, size, spelling, colours, price and start date need the customer's recorded approval before work begins.
 
@@ -195,10 +202,11 @@ Deletion is run by the owner from Studio, not automatically; an open order or a 
 
 ## 8. Content and image rules
 
-- Design images are labelled "Design visualization". Real photos of finished work go in Creations.
+- Design images are labelled "Design visualization". Real photos of finished work go in Creations. The owner may also add one to a product; it is then marked "Photo of a real finished piece" and never captioned as a visualization.
 - A testimonial or creation story needs its source, permission and approval date before publishing. Only a real testimonial shows a rating or customer photo. A new FAQ answer needs a source or a linked policy.
 - Limits: title 120 characters, description 300, menu label 60, at most 12 links in a menu and 20 sections on a page. Addresses use small letters, numbers and hyphens.
-- Uploads: images JPG, PNG or WebP up to 20 MB and at least 320 px a side, saved as WebP at 640, 960 and 1,600 px; video MP4 or WebM up to 40 MB. File type and size are checked on the server. Every image needs alt text.
+- Uploads: images JPG, PNG or WebP up to 20 MB and at least 320 px a side, saved as WebP at 640, 960 and 1,600 px, never larger than it was, without the original and without the place where it was taken; video MP4 or WebM up to 40 MB, kept as it came, except that the notes a phone leaves in an MP4 (such as the place) are emptied. File type and size are checked on the server, by the file's contents. Every image needs alt text.
+- Films from the library never play by themselves on a public page: a still with a play button, loaded only when pressed. The film on the home page is a file in `public/videos`, never an upload. Reason and numbers: `docs/HOSTING.md`, "Traffic".
 
 ## 9. Design
 
@@ -264,6 +272,8 @@ Studio design puts speed of work before decoration: collapsible sidebar, breadcr
 | Publish or hide | Yes | No |
 | See orders | All | Only those assigned |
 | Add notes and follow-up dates | Yes | On assigned orders |
+| Add to the photo and video library | Yes | Yes |
+| Change the details of a library item that is on the website, say whether it is a visualization, delete an upload | Yes | No |
 | Assign orders, add manual orders | Yes | No |
 | Export orders, delete customer data | Yes | No |
 | Manage staff, settings, menus | Yes | No |
@@ -273,7 +283,7 @@ Studio design puts speed of work before decoration: collapsible sidebar, breadcr
 - The first owner account is made at `/studio/setup`. That page works only while the site is private and no account exists; afterwards it sends everyone to the login page. Staff accounts are made by the owner on the Staff screen: Studio shows a one-time link, and the owner sends it to the person. There is no email sending and no public "request an account" form.
 - If the only owner forgets the password, nobody in Studio can make a new link. Recovery is done in the database by whoever maintains the site (delete that owner's sessions and set a new password link by hand). A second owner account avoids this.
 - Choices made while building, open to change: assigned staff may change an order's status; a reason is required to cancel an order or move it back a step, not to move it forward; review photos are shown to the owner only; reviews are approved by the owner only.
-- An action on a screen that may hold unsaved work calls `requireStaff({ stay: true })` or `requireOwner({ stay: true })`. When the login has ended it does nothing and answers with the sentence `loginEnded`, and the page keeps what was typed. Without `stay` the person is sent to the login page. `src/proxy.ts` lets Studio server actions through without a cookie for this reason; each action makes the real check itself.
+- An action on a screen that may hold unsaved work calls `requireStaff({ stay: true })` or `requireOwner({ stay: true })`. When the login has ended it does nothing and answers with the sentence `loginEnded`, and the page keeps what was typed. Without `stay` the person is sent to the login page. `src/proxy.ts` lets Studio server actions, and the address that receives the parts of an upload (`/studio/files/upload`), through without a cookie for this reason; each of them makes the real check itself.
 - Choices made while building the product screens (batch A), open to change:
   - Staff make and edit drafts. Only the owner publishes, hides, shows again, and changes collections and categories.
   - A draft holds the whole product, including the order of its pictures. A picture's description belongs to the picture in the library, so publishing a changed description changes it wherever that picture is used.
@@ -287,6 +297,15 @@ Studio design puts speed of work before decoration: collapsible sidebar, breadcr
   - The preview opens at full width without the Studio menu, at the same address. It does not draw the site's header and footer, and says so.
   - Every saved draft writes a line in the activity log. If that line cannot be written, the save still counts.
   - The editor is one column with a list of its parts beside it, so wide screens have empty space on the right.
+- Choices made while building the photo and video library (batch B), open to change:
+  - Staff change an item's description, caption and point to keep in view only while visitors do not see it (unused, or used in a saved draft only). Once it is on the website only the owner does, because the change shows at once.
+  - The two-editors warning works here too. When a description was changed both in a product's draft and in the library, publishing stops and asks which one to keep.
+  - Only an upload that is used nowhere can be deleted, and a saved draft counts as a use. The site's own files cannot be deleted in Studio. Deleting warns when an earlier version of a product shows the picture.
+  - Lists of pieces carry one quiet line, "The pictures are design visualizations", under the list instead of a mark on every card. A real photograph among them carries its own mark.
+  - An upload left unfinished for a day is removed when anyone starts the next one.
+  - The original file and its name are not kept, so the search finds words of the description, not file names. Whether a browser can play a film is tried in the browser of the person adding it, not on the server.
+  - The caption can be written but no page shows it yet; Creations (batch D) will. The same goes for films.
+  - In a product's gallery the last of an even number of pictures takes the whole row.
 - A session is checked against the clock, so `getCurrentStaff()` calls `io()` first: Studio pages are rendered for a real request only, never prepared ahead for a link.
 - A public page with a changing address part (`[product]`, `[slug]`) exports `ensureStatic = "navigation"`. Without it, the first visitor after a change in Studio was handed the copy made at the last build (found in testing: an approved review or an edited answer appeared only on the second visit).
 - Draft, preview and publish are separate steps. If two people edit the same record, the second is warned instead of overwriting.
@@ -297,7 +316,7 @@ Nothing is listed until `SITE_INDEXABLE=true`. Studio, order forms, receipts, se
 
 ## 13. Quality bar
 
-Lighthouse 90+ on mobile for Performance, SEO and Accessibility (measured in phase 6, with the pinned sequences as the main risk). `next/image` everywhere, lazy loading below the fold, GSAP only on pages that use it. Clean, typed, commented code. Unit tests for business rules, browser tests for the order flow and Studio login.
+Lighthouse 90+ on mobile for Performance, SEO and Accessibility (measured in phase 6, with the pinned sequences as the main risk). `next/image` for the site's own files; uploads are plain images with ready-made copies, because the host's image service cannot pass the login lock. Lazy loading below the fold, GSAP only on pages that use it. Clean, typed, commented code. Unit tests for business rules, browser tests for the order flow and Studio login.
 
 ## 14. Phases
 
@@ -308,7 +327,7 @@ At the start of each page's design: reference research, recorded in the matrix. 
 | 1. Foundation and design system | Tokens, fonts, icons, UI parts, full schema and migrations, language routes, style-guide page | Done; deployed to the private site |
 | 2. Public pages | Reference research, then home (redesigned), shop with search and quick view, product, creations, journal, testimonials, FAQ, information and policy pages, saved pieces | Home, shop, collections, product, saved pieces, journal, questions, policies, contact, Our story, Process and Materials and care done. Still to build: creations and testimonials pages (they start empty, so they appear when the first real entry exists) |
 | 3. Order flow and reviews | Order and custom forms, photo upload and storage, receipt, WhatsApp, review form, rate limits | Done and deployed to the private site; before that it was tried on a local stand-in database only, so the owner's first order on the private site is the first real one. Reviews appear once the owner approves them in Studio. Automated browser tests are not written yet; the browser checks used so far are hand-run scripts in `tests/e2e/manual` (see its README) |
-| 4. Studio | Login and roles, orders, products, import, content screens, media, staff, settings, history, activity log | First part done and deployed to the private site: login and roles, first-owner setup, dashboard, orders (list, page, status, notes, follow-ups, assigning, photos), reviews, publish and hide for content, question editing, contact settings, staff accounts, activity log. Second part (products, batch A) done on the branch. Still to build: Excel import, photo and video library, the editor for pages and articles, home sections, creations and testimonials, redirects, CSV export, order board, printable order card, manual orders, deleting a customer's data, quick search |
+| 4. Studio | Login and roles, orders, products, import, content screens, media, staff, settings, history, activity log | First part done and deployed to the private site: login and roles, first-owner setup, dashboard, orders (list, page, status, notes, follow-ups, assigning, photos), reviews, publish and hide for content, question editing, contact settings, staff accounts, activity log. Second part (products, batch A; photo and video library, batch B) done on the branch. Still to build: Excel import, the editor for pages and articles, home sections, creations and testimonials, redirects, CSV export, order board, printable order card, manual orders, deleting a customer's data, quick search |
 | 5. Languages and SEO | Hindi and Gujarati, sitemap, structured data, hreflang, redirects | Language addresses and switcher done; menus translated, page text still English |
 | 6. Polish and performance | Full motion set, pause control, Lighthouse and accessibility pass, final visual QA and scorecard | First CSS animations done, and the hero heading rises line by line |
 
@@ -319,7 +338,7 @@ Given by the owner on 31 December 2026. Built in this order, one batch at a time
 Phase 4, the rest of Studio:
 
 - [x] **A. Products.** (Finished 1 January 2027, not deployed.) List with search and filters; edit text, size, material, price, delivery days, featured, order; variants; pictures with drag-to-reorder and required alt text; the order-form questions; collections and categories; draft, preview, publish; edit history (latest 20); a warning when two people edit the same record.
-- [ ] **B. Photo and video library**, with the upload rules of section 8.
+- [x] **B. Photo and video library**, with the upload rules of section 8. (Finished 1 January 2027, not deployed. Its migration `0007` has to be tried on a Neon branch before a deploy.)
 - [ ] **C. Editor** (Tiptap) for pages and journal articles; add and delete questions; home page sections; announcement bar.
 - [ ] **D. Creations, testimonials and Instagram posts.** Studio screens and the public pages. They start empty and stay hidden until a real entry exists. No sample entries.
 - [ ] **E. Orders.** Board view, printable order card, manual orders, CSV export (5,000 rows at most, logged), deleting a customer's data under the rules of section 7 (owner only; an open order or a hold stops it).
@@ -344,7 +363,7 @@ Phase 6, polish:
 ## 15. Needed from the owner
 
 - An official light version of the logo, if one exists.
-- The hero film and other videos (they are still only on Google Drive; a zip upload is quickest).
+- The hero film and other videos (they are still only on Google Drive; a zip upload is quickest). The hero film becomes a file of the site. Other films can be added in Studio: short ones, under 10 MB, because each one played counts towards the free database plan's monthly traffic.
 - Real photos of finished pieces for Creations; Instagram post links; real testimonials with permission.
 - Approval of the drafts: 120 journal articles, 120 questions, four policy pages and three information pages (answered 31 December 2026: bring them in as drafts, editable from Studio). The privacy draft was corrected for this site. When the order form was built the privacy draft was corrected again (photos travel only with an order; the receipt shows details for 24 hours); the owner should read it once more before publishing.
 - The Google listing behind the map link is still named "Resin Riva" and shows the old phone number (+91 95108 91776); the owner confirmed +91 8320404132 is the right one. The listing is the owner's to update. The contact page prints the listing's address under the name Rivya Living Art.

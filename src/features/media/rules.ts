@@ -6,6 +6,7 @@
  */
 import { z } from "zod";
 import { localizedSchema, textSchema } from "@/features/products/doc";
+import { storableText } from "@/lib/text";
 
 const MB = 1024 * 1024;
 
@@ -25,7 +26,7 @@ export const uploadLimits = {
   stillBytes: 2 * MB,
   /** Files one person may have waiting: sent, but not yet added to the library. */
   waiting: 10,
-  /** A waiting file older than this is removed when the same person starts another upload. */
+  /** A waiting file older than this is removed when anyone starts an upload. A login ends long before, so nobody is still sending it. */
   waitingHours: 24,
   altMin: 2,
   altMax: 300,
@@ -50,8 +51,9 @@ export const uploadProblems = {
   tooManyPixels: `This picture has more than ${uploadLimits.pixels / 1_000_000} million pixels, which is more than the website can open. Save a smaller copy and add that.`,
   tooNarrow: "This picture is too tall and narrow for the website. Cut it into a less narrow shape and add that.",
   damaged: "This picture cannot be opened. The file may be damaged. Save it again or choose another one.",
-  full: "There is no room left for it. All files together, customers' photos included, may take up 300 MB. Once the owner has deleted uploads that are not used, try again.",
-  many: `${uploadLimits.waiting} of your files are waiting already. Add them to the library or remove them first.`,
+  // The number is `libraryStorageCapBytes` in src/lib/storage, which the browser cannot read.
+  full: "There is no room left for it. Nothing more can be added here once all files together, customers' photos included, take up 250 MB: the rest is kept for the photos customers send. Once the owner has deleted uploads that are not used, try again.",
+  many: `${uploadLimits.waiting} of your files are waiting already. Add them to the library or remove them first: here, or on the page Photos and videos.`,
   missing: "Some of this file did not arrive. Try again.",
   unknown: "This upload is no longer there. Choose the file again.",
 } as const;
@@ -137,3 +139,24 @@ const percent = z.number("The point to keep in view must be 0 to 100.").min(0, "
 /** What the page of one library item saves. `visualization` is sent only when the owner changes it. */
 export const mediaDetailsSchema = z.object({ id: z.uuid(), alt: altSchema, caption: captionSchema, focalX: percent, focalY: percent, visualization: chosenKind.optional() });
 export type MediaDetailsForm = z.input<typeof mediaDetailsSchema>;
+
+/** A text as the library gave it to the page. It is only compared, so nothing about it is tidied or judged. */
+const seenText = z.string().max(5000).overwrite(storableText);
+const seenTexts = z.object({ en: seenText, hi: seenText.nullish(), gu: seenText.nullish() });
+const seenPercent = z.number().int().min(0).max(100);
+
+/**
+ * What the page sends: the form, and in `seen` the values it was opened with,
+ * which tell whether someone else has changed the item since. `overwrite` is
+ * "Save mine anyway": it saves whatever the item says by now.
+ */
+export const saveMediaSchema = mediaDetailsSchema.extend({
+  seen: z.object({ alt: seenTexts, caption: seenTexts.nullish(), focalX: seenPercent, focalY: seenPercent, visualization: z.boolean() }),
+  overwrite: z.literal(true).optional(),
+});
+export type SaveMedia = z.input<typeof saveMediaSchema>;
+/** What an item says, as one form showed it. */
+export type MediaSeen = z.output<typeof saveMediaSchema>["seen"];
+
+/** Why staff cannot change an item that visitors see. */
+export const ownerChangesIt = "This is on the website, so only the owner can change it here. In a product's draft you can suggest a new description.";

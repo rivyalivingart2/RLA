@@ -1,6 +1,6 @@
 import { ArrowRight, MessageCircle } from "lucide-react";
 import Link from "next/link";
-import { HeroPicture, SitePicture } from "@/components/site/picture";
+import { HeroPicture, listCaption, ListNote, SitePicture } from "@/components/site/picture";
 import { ProductCard } from "@/components/site/product-card";
 import { buttonVariants } from "@/components/ui/button";
 import { homePicks } from "@/features/products/home";
@@ -14,7 +14,9 @@ import { getText } from "@/i18n/server";
 export default async function HomePage() {
   const { locale, t, href } = await getText();
   const products = await getProducts(locale);
-  const { hero, collections: picked, row, closing } = homePicks(products);
+  const { hero, collections: picked, row: picks, closing } = homePicks(products);
+  const row = picks.map(toSummary);
+  const rowCaption = listCaption(row, t.shop);
   const collections = picked.map((collection, index) => ({ ...collection, flip: index % 2 === 1 }));
   // What the owner wrote about a collection in Studio comes before the site's own short text for it.
   const described = await getCollectionDescriptions(locale);
@@ -67,8 +69,8 @@ export default async function HomePage() {
           </div>
           {hero ? (
             <p className="type-caption mt-8">
-              <Link href={href(`/shop/${hero.slug}`)} className="link-underline pb-0.5 hover:text-accent-strong">
-                {hero.name}
+              <Link href={href(`/shop/${hero.slug}`)} className="-my-3 inline-block py-3 hover:text-accent-strong">
+                <span className="link-underline pb-0.5">{hero.name}</span>
               </Link>
               {/* The two crops can be of different kinds: each screen is told about the one it shows. */}
               {heroWide?.visualization ? (
@@ -158,14 +160,18 @@ export default async function HomePage() {
           {row.map((product) => (
             <li key={product.id} className="w-[62vw] shrink-0 snap-start sm:w-64">
               <ProductCard
-                product={toSummary(product)}
+                product={product}
                 href={href(`/shop/${product.slug}`)}
-                price={priceLine(toSummary(product), locale, t)}
+                price={priceLine(product, locale, t)}
                 sizes="(min-width: 640px) 16rem, 62vw"
+                mark={rowCaption.markOf(product)}
               />
             </li>
           ))}
         </ul>
+        <div className="wrap">
+          <ListNote className="mt-4">{rowCaption.note}</ListNote>
+        </div>
       </section>
 
       {/* How ordering works: a real sequence, so it is numbered, along one gold line. */}

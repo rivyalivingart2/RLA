@@ -7,12 +7,12 @@ import { asc, eq } from "drizzle-orm";
 import { neonExecutor } from "../../src/db/neon-executor";
 import { categories, collections, media, productFields, productImages, productVariants, products, redirects, revisions } from "../../src/db/schema";
 import { seedProductsIfEmpty } from "../../src/db/seed";
-import { searchMedia } from "../../src/features/media/studio";
+import { searchMedia, updateMedia } from "../../src/features/media/studio";
 import { getOrderReceipt, saveOrder } from "../../src/features/orders/save";
 import { answerName, checkOrder, variantField } from "../../src/features/orders/schema";
 import { getOrder } from "../../src/features/orders/studio";
 import { findProduct, loadCatalogue, loadCollectionDescriptions, loadMovedAddresses } from "../../src/features/products/catalogue";
-import { changedParts, draftDocSchema, fieldKeyFor, localizedSchema, publishProblems, taxonomyLimits, type ProductDoc } from "../../src/features/products/doc";
+import { changedParts, describedTwice, draftDocSchema, fieldKeyFor, localizedSchema, publishProblems, taxonomyLimits, type ProductDoc } from "../../src/features/products/doc";
 import { categoriesOf, collectionsOf } from "../../src/features/products/listing";
 import { productFromDoc } from "../../src/features/products/preview";
 import {
@@ -353,7 +353,13 @@ test("publishing applies every part of the document", async () => {
   const saved = await saveProductDraft(db, owner, "DP001", 1, doc, minute(1));
   assert.ok(saved.ok);
   const result = await publishProduct(db, owner, "DP001", saved.version, minute(2));
-  assert.deepEqual(result, { ok: true, version: 3, changed: ["Name", "Subtitle", "Story", "Material", "Size", "Category", "Price", "Delivery days", "Featured", "Order in lists", "Variants", "Pictures", "Order questions", "Translations"] });
+  assert.deepEqual(result, {
+    ok: true,
+    version: 3,
+    changed: ["Name", "Subtitle", "Story", "Material", "Size", "Category", "Price", "Delivery days", "Featured", "Order in lists", "Variants", "Pictures", "Order questions", "Translations"],
+    // For the activity line of the picture, which other places may show too.
+    described: [{ mediaId: detail.mediaId, alt: { en: "The resin river seen from above", hi: "ऊपर से नदी" } }],
+  });
 
   // In Studio: no draft is left, and what is published is the document, with lasting ids for the new variants.
   const after = await open(db, owner, "DP001");
@@ -701,7 +707,7 @@ test("the history keeps the starting version, shows the latest 20 and can bring 
   assert.deepEqual(await restoreRevision(db, helper, "DP001", history[1].id, version, minute(2)), { ok: true, version: version + 1 });
   assert.equal((await onSite(db, "DP001"))?.name.en, "Version 1");
   const { draft } = await open(db, owner, "DP001");
-  assert.deepEqual(draft, { doc: withoutLibrary(loaded.published), savedBy: { id: helper.id, name: "Helper" }, savedAt: minute(2).toISOString() });
+  assert.deepEqual(draft, { doc: loaded.published, savedBy: { id: helper.id, name: "Helper" }, savedAt: minute(2).toISOString() });
   assert.deepEqual(await publishProduct(db, owner, "DP001", version + 1, minute(3)), { ok: true, version: version + 2, changed: ["Name", "Price"] });
   assert.deepEqual(await onSite(db, "DP001"), original, "the product is exactly as it started");
 
@@ -766,6 +772,70 @@ test("a draft that has waited does not bring an old picture description back", a
   assert.ok(original && (await restoreRevision(db, owner, "DP001", original.id, version, minute(6))).ok);
   assert.ok((await publishProduct(db, owner, "DP001", version + 1, minute(7))).ok);
   assert.equal(await alt(shared.mediaId), "A better description", "as it was before the owner wrote another");
+});
+
+test("a description changed in the draft and in the library meanwhile waits until the owner has chosen one", async () => {
+  const { db, owner, helper } = await studio();
+  const loaded = await open(db, helper, "DP001");
+  const [hero] = loaded.published.images;
+  const library = async () => (await db.select({ alt: media.alt }).from(media).where(eq(media.id, hero.mediaId)))[0].alt;
+  const inLibrary = (alt: { en: string; hi?: string }) => updateMedia(db, owner, hero.mediaId, { alt, caption: null, focalX: 50, focalY: 50 });
+  const withHero = (change: Partial<ProductDoc["images"][number]>): ProductDoc => ({ ...loaded.published, images: loaded.published.images.map((image, index) => (index === 0 ? { ...image, ...change } : image)) });
+
+  // Monday: the helper suggests other words in a draft. Tuesday: the owner puts the picture right in the library. Wednesday: the owner publishes.
+  const suggested = { en: "The helper's words" };
+  const right = { en: "The owner's words", hi: "मालिक के शब्द" };
+  const draft = await saveProductDraft(db, helper, "DP001", loaded.version, withHero({ alt: suggested }));
+  assert.ok(draft.ok && (await inLibrary(right)).ok);
+  const refused = await publishProduct(db, owner, "DP001", draft.version);
+  assert.ok(!refused.ok && refused.reason === "invalid");
+  assert.match(refused.problems.join(), /^Picture 1: its description was changed in the library .* now says "The owner's words"/);
+  assert.deepEqual([await library(), (await open(db, owner, "DP001")).version], [right, draft.version], "nothing was written");
+
+  // The editor is given both, and knows that somebody has to choose.
+  const opened = await open(db, owner, "DP001");
+  const waiting = opened.draft?.doc.images[0];
+  assert.ok(waiting);
+  assert.deepEqual([waiting.alt, opened.pictures[hero.mediaId].alt], [suggested, right]);
+  assert.ok(describedTwice(waiting, right));
+  assert.ok(!describedTwice({ alt: suggested, libraryAlt: hero.alt }, hero.alt), "the library has not changed");
+  assert.ok(!describedTwice({ alt: hero.alt, libraryAlt: hero.alt }, right), "the draft has not: it follows the library");
+  assert.ok(!describedTwice({ alt: right, libraryAlt: hero.alt }, right), "both say the same by now");
+
+  // Choosing either one is enough.
+  const kept = await saveProductDraft(db, owner, "DP001", draft.version, withHero({ alt: right, libraryAlt: right }));
+  assert.ok(kept.ok);
+  const published = await publishProduct(db, owner, "DP001", kept.version);
+  assert.ok(published.ok && !published.described);
+  assert.deepEqual(await library(), right);
+  const mine = await saveProductDraft(db, owner, "DP001", published.version, withHero({ alt: suggested, libraryAlt: right }));
+  assert.ok(mine.ok);
+  const over = await publishProduct(db, owner, "DP001", mine.version);
+  assert.ok(over.ok);
+  assert.deepEqual([over.described, await library()], [[{ mediaId: hero.mediaId, alt: suggested }], suggested]);
+
+  // An earlier version that is brought back counts as written at that moment, so a later change in the library is not lost either.
+  const [, earlier] = await listRevisions(db, owner, "DP001");
+  const restored = await restoreRevision(db, owner, "DP001", earlier.id, over.version);
+  assert.ok(restored.ok && (await inLibrary({ en: "Words of today" })).ok);
+  const late = await publishProduct(db, owner, "DP001", restored.version);
+  assert.ok(!late.ok && late.reason === "invalid" && /now says "Words of today"/.test(late.problems.join()));
+
+  // And a change in the very moment of publishing stops it, with nothing written.
+  const last = await saveProductDraft(db, owner, "DP001", restored.version, withHero({ alt: { en: "Written last" }, libraryAlt: { en: "Words of today" } }));
+  assert.ok(last.ok);
+  const send = neonConfig.fetchFunction;
+  neonConfig.fetchFunction = async (address: unknown, init?: { body?: unknown }) => {
+    if (String(init?.body).includes("for update")) {
+      neonConfig.fetchFunction = send;
+      await inLibrary({ en: "Words of this moment" });
+    }
+    return send(address, init);
+  };
+  const beaten = await publishProduct(db, owner, "DP001", last.version);
+  assert.equal(neonConfig.fetchFunction, send, "the publish reached the point where it writes");
+  assert.ok(!beaten.ok && beaten.reason === "invalid" && /changed in the library just now/.test(beaten.problems.join()));
+  assert.deepEqual([await library(), (await open(db, owner, "DP001")).version], [{ en: "Words of this moment" }, last.version]);
 });
 
 test("text with characters the database refuses is saved without them, and a failed activity line does not undo a change", async () => {
@@ -834,7 +904,7 @@ test("a new product starts as a draft that only Studio sees", async () => {
   );
   assert.equal((await listStudioProducts(db, helper)).length, 124);
 
-  assert.deepEqual(await publishProduct(db, owner, "DP121", saved.version, minute(1)), { ok: true, version: saved.version + 1, changed: ["First published"] });
+  assert.deepEqual(await publishProduct(db, owner, "DP121", saved.version, minute(1)), { ok: true, version: saved.version + 1, changed: ["First published"], described: [{ mediaId: picture.mediaId, alt: { en: "A blue tray" } }] });
   const shown = await onSite(db, "DP121");
   assert.deepEqual([shown?.name.en, shown?.priceInr, shown?.images.length], ["Ocean serving tray", 4_500, 1]);
   const published = await open(db, owner, "DP121");

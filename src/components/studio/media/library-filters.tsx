@@ -52,7 +52,7 @@ export function LibraryFilters({ view, typed, onType, onChange, total }: Library
   return (
     <div ref={block} role="group" aria-label="Search and filters" tabIndex={-1} className="flex flex-col gap-3">
       <div className="grid gap-3 md:grid-cols-4 md:items-end xl:grid-cols-[minmax(0,1.5fr)_repeat(4,minmax(0,1fr))]">
-        <Field label="Search by description or file name" className="md:col-span-4 xl:col-span-1">
+        <Field label="Search by description or caption" className="md:col-span-4 xl:col-span-1">
           <Input type="search" value={typed} onChange={(event) => onType(event.target.value)} maxLength={searchLimit} autoComplete="off" enterKeyHint="search" />
         </Field>
         <div className="hidden md:contents">{fields}</div>

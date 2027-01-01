@@ -54,8 +54,8 @@ const gone = randomUUID();
 
 /** The library's entries: one picture with an address, one upload without one yet. The third picture of the draft is not in the library. */
 const pictures: Record<string, StudioPicture> = {
-  [shown]: { src: "/products/river-channel.webp", width: 1600, height: 1200, visualization: true, focalX: 40, focalY: 60 },
-  [uploaded]: { src: null, width: 1200, height: 800, visualization: true, focalX: 50, focalY: 50 },
+  [shown]: { src: "/products/river-channel.webp", alt: { en: "A table" }, width: 1600, height: 1200, visualization: true, focalX: 40, focalY: 60 },
+  [uploaded]: { src: null, alt: { en: "A table in a room" }, width: 1200, height: 800, visualization: true, focalX: 50, focalY: 50 },
 };
 
 /** A draft as the editor saves it: partly translated, with a variant switched off and pictures in every state. */
@@ -208,7 +208,7 @@ test("the notes warn when publishing would not put the product on the website", 
 
 test("the preview of an upload carries its ready copies, its size and its focus point", () => {
   const src = "/uploads/a/1600.webp";
-  const upload: StudioPicture = { src, srcSet: `/uploads/a/640.webp 640w, ${src} 1600w`, width: 1600, height: 1067, visualization: false, focalX: 30, focalY: 80 };
+  const upload: StudioPicture = { src, srcSet: `/uploads/a/640.webp 640w, ${src} 1600w`, alt: { en: "What the library calls it" }, width: 1600, height: 1067, visualization: false, focalX: 30, focalY: 80 };
   assert.deepEqual(picturesFromDoc({ ...draft, images: draft.images.slice(1, 2) }, { [uploaded]: upload }, "en"), [
     { src, srcSet: upload.srcSet, width: 1600, height: 1067, alt: "The table in a dining room", role: "scene", visualization: false, focalX: 30, focalY: 80 },
   ]);

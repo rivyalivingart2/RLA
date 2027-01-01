@@ -7,7 +7,7 @@ import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { middle, type Point } from "./item-doc";
 
-type Picture = { src: string; srcSet?: string; width: number | null; height: number | null };
+export type Picture = { src: string; srcSet?: string; width: number | null; height: number | null };
 
 const percent = (share: number) => Math.round(Math.min(Math.max(share, 0), 1) * 100);
 const within = (value: number) => Math.min(Math.max(value, 0), 100);
@@ -102,9 +102,7 @@ export function FocusPoint({ picture, alt, hint, point, onChange }: FocusPointPr
     move({ x: within(point.x + arrow.x * step), y: within(point.y + arrow.y * step) });
   };
 
-  const { src, srcSet, width, height } = picture;
-  /** The size of an upload is known, so its place is kept while it loads. */
-  const known = width && height ? { width, height } : undefined;
+  const frame = frameOf(picture);
   const centred = point.x === middle.x && point.y === middle.y;
 
   return (
@@ -123,19 +121,10 @@ export function FocusPoint({ picture, alt, hint, point, onChange }: FocusPointPr
           onPointerUp={letGo}
           onPointerCancel={letGo}
           onClick={onClick}
-          style={known ? ({ "--own": `${known.width}px`, "--ratio": known.width / known.height } as CSSProperties) : undefined}
-          className={`relative cursor-crosshair touch-manipulation select-none [--most:60svh] md:[--most:70svh] ${known ? "w-[min(100%,var(--own),calc(var(--most)*var(--ratio)))]" : "w-fit"}`}
+          style={frame.style}
+          className={`relative cursor-crosshair touch-manipulation select-none [&>img]:pointer-events-none ${frame.className}`}
         >
-          {/* eslint-disable-next-line @next/next/no-img-element -- the whole picture in its own shape, which is not known for the site's own files */}
-          <img
-            sizes="(min-width: 1280px) 50rem, 100vw"
-            srcSet={srcSet}
-            src={src}
-            alt={alt}
-            width={known?.width}
-            height={known?.height}
-            className={`pointer-events-none block rounded-(--radius-image) bg-surface ${known ? "h-auto w-full" : "h-auto max-h-(--most) min-h-11 w-auto max-w-full"}`}
-          />
+          <WholePicture picture={picture} alt={alt} />
           <button
             ref={ring}
             type="button"
@@ -167,8 +156,36 @@ export function FocusPoint({ picture, alt, hint, point, onChange }: FocusPointPr
         {said}
       </p>
 
-      <Crops src={src} srcSet={srcSet} point={point} />
+      <Crops picture={picture} point={point} />
     </section>
+  );
+}
+
+/** The size of an upload is known, so its place is kept while it loads. */
+const sizeOf = ({ width, height }: Picture) => (width && height ? { width, height } : undefined);
+
+/** The frame around a whole picture: as large as the picture is, as the page is wide, and as the screen lets it be high. */
+export function frameOf(picture: Picture): { className: string; style?: CSSProperties } {
+  const known = sizeOf(picture);
+  const most = "[--most:60svh] md:[--most:70svh]";
+  if (!known) return { className: `w-fit ${most}` };
+  return { className: `w-[min(100%,var(--own),calc(var(--most)*var(--ratio)))] ${most}`, style: { "--own": `${known.width}px`, "--ratio": known.width / known.height } as CSSProperties };
+}
+
+/** A picture in its own shape, with nothing cut. Put it in the frame of `frameOf`. */
+export function WholePicture({ picture, alt }: { picture: Picture; alt: string }) {
+  const known = sizeOf(picture);
+  return (
+    // eslint-disable-next-line @next/next/no-img-element -- the whole picture in its own shape, which is not known for the site's own files
+    <img
+      sizes="(min-width: 1280px) 50rem, 100vw"
+      srcSet={picture.srcSet}
+      src={picture.src}
+      alt={alt}
+      width={known?.width}
+      height={known?.height}
+      className={`block rounded-(--radius-image) bg-surface ${known ? "h-auto w-full" : "h-auto max-h-(--most) min-h-11 w-auto max-w-full"}`}
+    />
   );
 }
 
@@ -209,13 +226,13 @@ const frames = [
 ] as const;
 
 /** The picture as the website cuts it, in each of its shapes. They follow the point while it moves. */
-function Crops({ src, srcSet, point }: { src: string; srcSet?: string; point: Point }) {
+export function Crops({ picture: { src, srcSet }, point, level: Heading = "h3" }: { picture: Picture; point: Point; /** The level of its heading. */ level?: "h2" | "h3" }) {
   const heading = useId();
   return (
     <div className="mt-6">
-      <h3 id={heading} className="type-studio-heading">
+      <Heading id={heading} className="type-studio-heading">
         How the website cuts it
-      </h3>
+      </Heading>
       <ul role="list" aria-labelledby={heading} className="mt-2 flex flex-wrap items-start gap-x-4 gap-y-3">
         {frames.map(({ name, shape }) => (
           <li key={name} className="flex w-min flex-col items-start">

@@ -1,6 +1,6 @@
 /* What the page of one library item works with, and how it tells a change. No server imports. */
 import type { LocalizedText } from "@/db/schema";
-import { mediaDetailsSchema, type MediaDetailsForm, type MediaKind } from "@/features/media/rules";
+import { mediaDetailsSchema, type SaveMedia } from "@/features/media/rules";
 import type { MediaItem } from "@/features/media/studio";
 
 /** The point that stays in view, in percent from the left and from the top. */
@@ -31,44 +31,37 @@ const parts = ["alt", "caption", "point", "visualization"] as const;
 
 export const sameForm = (a: ItemForm, b: ItemForm): boolean => parts.every((part) => written(a[part]) === written(b[part]));
 
-/** The form after the page has come afresh from the server: what was changed here stays, the rest is what the server holds now. */
-export function followServer(form: ItemForm, before: ItemForm, now: ItemForm): ItemForm {
-  const changed = (part: keyof ItemForm) => written(form[part]) !== written(before[part]);
-  return {
-    alt: changed("alt") ? form.alt : now.alt,
-    caption: changed("caption") ? form.caption : now.caption,
-    point: changed("point") ? form.point : now.point,
-    visualization: changed("visualization") ? form.visualization : now.visualization,
-  };
-}
-
-/** What is sent. Whether it is a design visualization goes along only when that was changed: staff may not send it at all. */
-export const detailsOf = (id: string, form: ItemForm, before: ItemForm): MediaDetailsForm => ({
+/**
+ * What is sent. Whether it is a design visualization goes along only when that
+ * was changed: staff may not send it at all. `before` is what the form was
+ * opened with. The server compares it with what it holds, and so notices when
+ * someone else has changed the item in the meantime.
+ */
+export const detailsOf = (id: string, form: ItemForm, before: ItemForm): SaveMedia => ({
   id,
   alt: form.alt,
   caption: form.caption,
   focalX: form.point.x,
   focalY: form.point.y,
   ...(form.visualization === before.visualization ? {} : { visualization: form.visualization }),
+  seen: { alt: before.alt, caption: isEmpty(before.caption) ? null : before.caption, focalX: before.point.x, focalY: before.point.y, visualization: before.visualization },
 });
+const isEmpty = (text: LocalizedText) => !(text.en || text.hi || text.gu);
 
 /** What is wrong, at the field it belongs to. */
 export type ItemProblems = { alt?: string; caption?: string; other?: string };
 
-/** What the server would refuse, found before anything is sent. Undefined when it may be sent. */
-export function problemsOf(details: MediaDetailsForm): ItemProblems | undefined {
+/** Looks at a form before it is sent: what the server would refuse, or else the form as the server will keep it. */
+export function checkForm(details: SaveMedia, form: ItemForm): { ok: true; kept: ItemForm } | { ok: false; problems: ItemProblems } {
   const checked = mediaDetailsSchema.safeParse(details);
-  if (checked.success) return undefined;
+  if (checked.success) {
+    const { alt, caption, focalX, focalY } = checked.data;
+    return { ok: true, kept: { alt, caption: caption ?? { en: "" }, point: { x: focalX, y: focalY }, visualization: form.visualization } };
+  }
   const problems: ItemProblems = {};
   for (const { path, message } of checked.error.issues) {
     const field = path[0] === "alt" || path[0] === "caption" ? path[0] : "other";
     problems[field] ??= message;
   }
-  return problems;
+  return { ok: false, problems };
 }
-
-/** The names of both kinds of picture and film, as the library calls them everywhere. */
-export const shows = (kind: MediaKind, visualization: boolean): string => (visualization ? "Design visualization" : `${kind === "video" ? "Film" : "Photo"} of a real finished piece`);
-
-/** What the item is called in a sentence. */
-export const nounOf = (kind: MediaKind): "picture" | "video" => (kind === "video" ? "video" : "picture");

@@ -1,7 +1,7 @@
 "use client";
 
 import { Upload } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { focusIsLost, useQuestion } from "@/components/studio/confirm-dialog";
 import { MB } from "@/components/studio/format";
 import { Button } from "@/components/ui/button";
@@ -25,7 +25,7 @@ type UploadAreaProps = {
   /** How full the store is, for better words when there is no room left. */
   storage?: Storage;
   /** What to say beside "Added", such as where the item is now. */
-  noteOn?: (item: MediaItem) => ReactNode;
+  noteOn?: (item: MediaItem) => string | undefined;
   /** Gives each added item a link to its own page. */
   withLinks?: boolean;
   /** How much room there is, in the same strip. */
@@ -54,13 +54,6 @@ export function UploadArea({ uploads, only, label = "Choose files", dropWords = 
   const stopped = open.filter((row) => row.phase === "stopped");
   const crowded = open.filter((row) => row.phase !== "checking" && row.phase !== "waiting").length >= uploadLimits.waiting;
 
-  /** Puts keyboard focus on what a file still needs: its description, or else what it shows. */
-  const focusOn = (row: UploadRow, options?: FocusOptions) => {
-    const field = !missingIn(row).alt && row.visualization === null ? "input[type=radio]" : "textarea";
-    rowOf(row.key)?.querySelector<HTMLElement>(field)?.focus(options);
-  };
-  const rowOf = (key: string) => section.current?.querySelector<HTMLElement>(`[data-row="${key}"]`);
-
   /** What had keyboard focus last in the list, with its row, and the rows as they stood before the latest change. */
   const held = useRef<{ element: HTMLElement; key?: string } | undefined>(undefined);
   const before = useRef<readonly UploadRow[]>(rows);
@@ -72,25 +65,41 @@ export function UploadArea({ uploads, only, label = "Choose files", dropWords = 
     held.current = undefined;
     // What had the focus is gone, as its file was added or removed. The keyboard carries on with the next file. Somebody who is elsewhere by now stays there.
     if (!focusIsLost()) return;
+    const list = section.current;
     const quietly = { preventScroll: true };
     const now = rows.find((row) => row.key === key);
     const place = was.findIndex((row) => row.key === key);
     const next = place < 0 ? undefined : was.slice(place + 1).flatMap((row) => rows.find((other) => other.key === row.key && isOpen(other)) ?? [])[0];
-    if (now && isOpen(now)) rowOf(now.key)?.focus(quietly);
-    else if (next) focusOn(next, quietly);
-    else if (now) rowOf(now.key)?.focus(quietly);
-    else (section.current ?? button.current)?.focus(quietly);
+    if (now && isOpen(now)) rowOf(list, now.key)?.focus(quietly);
+    else if (next) focusOn(list, next, quietly);
+    else if (now) rowOf(list, now.key)?.focus(quietly);
+    else (list ?? button.current)?.focus(quietly);
   });
 
-  const add = (keys: string[]) => {
-    const first = queue.submit(keys);
-    const row = rows.find((candidate) => candidate.key === first);
-    if (row) focusOn(row);
-  };
-  const remove = (row: UploadRow) => {
-    if (!isOpen(row) || !row.alt.trim()) return queue.remove(row.key);
-    ask({ title: "Remove this file?", text: `${row.name} is not in the library yet. What you wrote about it goes too.`, confirm: "Remove the file", cancel: "Keep it", danger: true }, () => queue.remove(row.key));
-  };
+  // These three stay the same functions, so that a file is drawn again only for a change of its own.
+  const add = useCallback(
+    (keys: readonly string[]) => {
+      const first = queue.submit(keys);
+      const row = queue.get().rows.find((candidate) => candidate.key === first);
+      if (row) focusOn(section.current, row);
+    },
+    [queue],
+  );
+  const addOne = useCallback(
+    (key: string) => {
+      setTogether([]);
+      add([key]);
+    },
+    [add],
+  );
+  const remove = useCallback(
+    (key: string) => {
+      const row = queue.get().rows.find((candidate) => candidate.key === key);
+      if (!row || !isOpen(row) || !row.alt.trim()) return queue.remove(key);
+      ask({ title: "Remove this file?", text: `${row.name} is not in the library yet. What you wrote about it goes too.`, confirm: "Remove the file", cancel: "Keep it", danger: true }, () => queue.remove(key));
+    },
+    [queue, ask],
+  );
 
   const limits = `Pictures: JPG, PNG or WebP, up to ${uploadLimits.imageBytes / MB} MB, at least ${uploadLimits.minSide} pixels a side.${only ? "" : ` Videos: MP4 or WebM, up to ${uploadLimits.videoBytes / MB} MB.`}`;
 
@@ -139,7 +148,7 @@ export function UploadArea({ uploads, only, label = "Choose files", dropWords = 
                 Mark the rest as design visualizations
               </Button>
               <Button variant="outline" size="sm" className="min-h-11" onClick={() => queue.markRest(false)}>
-                Mark the rest as real pieces
+                Mark the rest as real finished pieces
               </Button>
             </div>
           ) : null}
@@ -151,11 +160,8 @@ export function UploadArea({ uploads, only, label = "Choose files", dropWords = 
                 row={row}
                 queue={queue}
                 crowded={crowded}
-                onAdd={() => {
-                  setTogether([]);
-                  add([row.key]);
-                }}
-                onRemove={() => remove(row)}
+                onAdd={addOne}
+                onRemove={remove}
                 // The page's own figure can be older than the server's answer. Where it would not explain the refusal, the server's words stand.
                 error={row.full && storage && storage.usedBytes + row.size > storage.capBytes ? noRoomFor(storage) : undefined}
                 note={row.item ? noteOn?.(row.item) : undefined}
@@ -197,6 +203,15 @@ export function UploadArea({ uploads, only, label = "Choose files", dropWords = 
       {questionWindow}
     </div>
   );
+}
+
+/** The place of a file in the list on the screen. */
+const rowOf = (list: HTMLElement | null, key: string) => list?.querySelector<HTMLElement>(`[data-row="${key}"]`);
+
+/** Puts keyboard focus on what a file still needs: its description, or else what it shows. */
+function focusOn(list: HTMLElement | null, row: UploadRow, options?: FocusOptions): void {
+  const field = !missingIn(row).alt && row.visualization === null ? "input[type=radio]" : "textarea";
+  rowOf(list, row.key)?.querySelector<HTMLElement>(field)?.focus(options);
 }
 
 /** After "Add all": how many are in the library, and what the others still need. */

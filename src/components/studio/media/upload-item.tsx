@@ -2,35 +2,42 @@
 
 import { Check, Film, ImageIcon } from "lucide-react";
 import Link from "next/link";
-import { useId, type ReactNode } from "react";
+import { memo, useId } from "react";
 import { FillPicture } from "@/components/studio/fill-picture";
 import { fileSize } from "@/components/studio/format";
+import { LoginLink } from "@/components/studio/login-link";
 import { Button } from "@/components/ui/button";
 import { Radio } from "@/components/ui/choice";
 import { Field } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/input";
 import { uploadLimits } from "@/features/media/rules";
+import { loginEnded } from "@/lib/auth/constants";
 import { cn } from "@/lib/utils";
-import { missingIn, type UploadQueue, type UploadRow } from "./upload-queue";
+import { heldNews, missingIn, type UploadQueue, type UploadRow } from "./upload-queue";
+import { shows, videosWait } from "./words";
 
 type UploadItemProps = {
   row: UploadRow;
   queue: UploadQueue;
   /** Takes the file off the list, after a question when something was written about it. */
-  onRemove: () => void;
-  onAdd: () => void;
+  onRemove: (key: string) => void;
+  onAdd: (key: string) => void;
   /** As many files as one person may have waiting are on the server already, so the next have to wait for them. */
   crowded: boolean;
   /** Why it stopped, when the page knows better words than the server. */
   error?: string;
   /** What to say beside "Added", such as where the item is now. */
-  note?: ReactNode;
+  note?: string;
   /** The address of the finished item. Left out where a link would lead away from unsaved work. */
   href?: string;
 };
 
-/** One chosen file: how far it has come, what the person says about it, and the buttons that help at this moment. */
-export function UploadItem({ row, queue, onRemove, onAdd, crowded, error = row.error, note, href }: UploadItemProps) {
+/**
+ * One chosen file: how far it has come, what the person says about it, and the
+ * buttons that help at this moment. Drawn again only when something about this
+ * file changes: there may be many, and each letter typed changes the list.
+ */
+export const UploadItem = memo(function UploadItem({ row, queue, onRemove, onAdd, crowded, error = row.error, note, href }: UploadItemProps) {
   const id = useId();
   const film = row.kind === "video";
 
@@ -67,12 +74,12 @@ export function UploadItem({ row, queue, onRemove, onAdd, crowded, error = row.e
       ) : (
         // It can always be pressed: what is missing is then said at the field. While it is being added it only keeps its place.
         // The second press of a double click on "Try again", which stood in the same place, is not meant for it.
-        <Button size="sm" className="min-h-11" aria-disabled={adding || undefined} onClick={(event) => (event.detail > 1 ? undefined : onAdd())}>
+        <Button size="sm" className="min-h-11" aria-disabled={adding || undefined} onClick={(event) => (event.detail > 1 ? undefined : onAdd(row.key))}>
           {adding ? "Adding…" : "Add to the library"}
         </Button>
       )}
       {adding ? null : (
-        <Button variant={refused ? "outline" : "ghost"} size="sm" className="min-h-11" onClick={onRemove}>
+        <Button variant={refused ? "outline" : "ghost"} size="sm" className="min-h-11" onClick={() => onRemove(row.key)}>
           Remove
         </Button>
       )}
@@ -88,7 +95,10 @@ export function UploadItem({ row, queue, onRemove, onAdd, crowded, error = row.e
             <FileName name={row.name} />
           </p>
           {error && (refused || stopped) ? (
-            <p className="mt-1 text-(length:--text-small) leading-normal text-error">{error}</p>
+            <>
+              <p className="mt-1 text-(length:--text-small) leading-normal text-error">{error}</p>
+              {error === loginEnded ? <LoginLink className="text-(length:--text-small)" /> : null}
+            </>
           ) : (
             <Progress row={row} crowded={crowded} />
           )}
@@ -96,6 +106,7 @@ export function UploadItem({ row, queue, onRemove, onAdd, crowded, error = row.e
         </div>
         {refused ? null : (
           <div className="col-span-2 flex flex-col gap-4 md:col-span-1 md:col-start-2 md:max-w-(--container-text)">
+            {film ? <p className="type-caption">Short films work best: under 10 MB. Each time someone plays it, it uses some of the website&apos;s monthly traffic. {videosWait}</p> : null}
             <Field label="Description" hint="Say what can be seen, for people who cannot see it: the piece, its colours, where it stands." error={missing.alt} required>
               <Textarea rows={2} value={row.alt} readOnly={adding} maxLength={uploadLimits.altMax} onChange={(event) => queue.edit(row.key, { alt: event.target.value })} />
             </Field>
@@ -103,6 +114,7 @@ export function UploadItem({ row, queue, onRemove, onAdd, crowded, error = row.e
             <div className="flex flex-col gap-2">
               {buttons}
               {row.wanted && !stopped && !adding ? <p className="type-caption">It will be added as soon as it has been sent.</p> : null}
+              {row.held && !adding ? <p className="type-caption">It {heldNews}</p> : null}
               {film && row.unseen ? <p className="type-caption text-warning">This browser cannot show this film, so it has no still picture. Some visitors may not be able to play it either.</p> : null}
             </div>
           </div>
@@ -110,7 +122,7 @@ export function UploadItem({ row, queue, onRemove, onAdd, crowded, error = row.e
       </div>
     </li>
   );
-}
+});
 
 /** What the file looks like, at a small size. Square, so that rows of any pictures line up. */
 function Preview({ row }: { row: UploadRow }) {
@@ -158,9 +170,10 @@ type ShowsProps = { id: string; film: boolean; value: boolean | null; error?: st
 
 /** Whether the file is a design visualization or a real piece. Nothing is chosen at first, because only the person knows. */
 function Shows({ id, film, value, error, onChange }: ShowsProps) {
+  const kind = film ? "video" : "image";
   const choices = [
-    { is: true, name: "Design visualization", means: "Made on a computer. Visitors see these words with it." },
-    { is: false, name: film ? "Film of a real finished piece" : "Photo of a real finished piece", means: "The piece exists and looks like this. It gets no caption, so it must be true." },
+    { is: true, name: shows(kind, true), means: "Made on a computer. Visitors see these words with it." },
+    { is: false, name: shows(kind, false), means: "The piece exists and looks like this. Visitors are not told it is a design, so it must be true." },
   ];
   return (
     <fieldset aria-describedby={error ? `${id}-shows` : undefined} className="min-w-0">

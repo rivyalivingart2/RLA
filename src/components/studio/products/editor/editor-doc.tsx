@@ -3,15 +3,15 @@
  * the server, and the small checks the screen runs itself. Nothing in this
  * file is a component: the editor's parts all read from here.
  */
-import type { FieldOption, ProductStatus, StaffRole } from "@/db/schema";
+import type { FieldOption, LocalizedText, ProductStatus, StaffRole } from "@/db/schema";
 import { draftDocSchema, type DocField, type DocImage, type DocVariant, type ProductDoc } from "@/features/products/doc";
 
 /* -------------------------------------------------------------------------- */
 /* What the page hands to the editor: plain data, dates already written out.   */
 /* -------------------------------------------------------------------------- */
 
-/** A library picture as the editor shows it. `src` is null for a picture that cannot be shown yet; `srcSet` names the ready copies of an upload. */
-export type EditorPicture = { src: string | null; srcSet?: string; focalX?: number; focalY?: number; visualization: boolean };
+/** A library picture as the editor shows it. `src` is null for a picture that cannot be shown yet; `srcSet` names the ready copies of an upload. `alt` is its description in the library, which the one in the draft may differ from. */
+export type EditorPicture = { src: string | null; srcSet?: string; alt: LocalizedText; focalX?: number; focalY?: number; visualization: boolean };
 
 export type EditorProduct = {
   /** The reference, such as DP001. */
@@ -35,7 +35,7 @@ export type EditorRevision = { id: string; when: string; by: string; changed: st
 /** A collection and its categories, for the category list. Names are in English. */
 export type EditorCollection = { id: string; name: string; visible: boolean; categories: { id: string; name: string; visible: boolean }[] };
 
-export type EditorStaff = { name: string; role: StaffRole };
+export type EditorStaff = { id: string; name: string; role: StaffRole };
 
 /**
  * Why visitors do not see the products of a category, even published ones:

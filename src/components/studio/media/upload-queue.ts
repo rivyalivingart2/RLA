@@ -40,6 +40,8 @@ export type UploadRow = {
   asked: boolean;
   /** It is added as soon as it has been sent. */
   wanted: boolean;
+  /** It was to be added by itself, until something about it was changed: now the button has to be pressed again. */
+  held?: boolean;
   /** Why it is stopped or refused, in words. */
   error?: string;
   /** Stopped because there is no room left for it. */
@@ -90,8 +92,10 @@ type Halt = { error?: string; final?: boolean; lost?: boolean; full?: boolean; a
 
 const unreadable = "This file can no longer be read on this device. Choose it again.";
 
-/** True while the file is not in the library and could still be. Such a row is lost when the page is left. */
+/** True while the file is not in the library and could still be. */
 export const isOpen = (row: UploadRow) => row.phase !== "added" && row.phase !== "refused";
+/** True while the file is lost when its page is thrown away. One that is being added at this moment gets there all the same. */
+export const isLosable = (row: UploadRow) => isOpen(row) && row.phase !== "adding";
 
 /** What is still missing before a file can be added, in words for its fields. */
 export function missingIn(row: Pick<UploadRow, "alt" | "visualization">): { alt?: string; visualization?: string } {
@@ -147,15 +151,21 @@ export class UploadQueue {
     for (const row of taken) this.looking = this.looking.then(() => this.check(row.key));
   }
 
-  /** Changes what the person says about a file. */
+  /**
+   * Changes what the person says about a file. One that was to be added as
+   * soon as it has been sent no longer is: it would go with half a word.
+   */
   edit(key: string, change: Partial<Pick<UploadRow, "alt" | "visualization">>): void {
     const row = this.row(key);
-    if (row && isOpen(row) && row.phase !== "adding") this.change(key, change);
+    if (!row || !isLosable(row)) return;
+    // A file that stopped goes nowhere by itself: "Try again" is pressed once the words are right.
+    if (!row.wanted || row.phase === "stopped") return this.change(key, change);
+    this.change(key, { ...change, wanted: false, held: true }, `${row.name} ${heldNews}`);
   }
 
   /** Answers "What does it show?" for every file where it is not answered yet. */
   markRest(visualization: boolean): void {
-    this.show(this.state.rows.map((row) => (isOpen(row) && row.phase !== "adding" && row.visualization === null ? { ...row, visualization } : row)));
+    this.show(this.state.rows.map((row) => (isLosable(row) && row.visualization === null ? { ...row, visualization } : row)));
   }
 
   /**
@@ -167,9 +177,9 @@ export class UploadQueue {
     let first: string | undefined;
     for (const key of keys) {
       const row = this.row(key);
-      if (!row || !isOpen(row) || row.phase === "adding") continue;
+      if (!row || !isLosable(row)) continue;
       const ready = isReady(row);
-      this.change(key, { asked: true, wanted: ready });
+      this.change(key, { asked: true, wanted: ready, held: undefined });
       if (!ready) first ??= key;
       else if (row.phase === "stopped") this.again(key);
       else if (row.phase === "sent") void this.finish(key);
@@ -427,6 +437,8 @@ export class UploadQueue {
   }
 }
 
+/** Follows a file's name for a screen reader, and "It" on the screen. */
+export const heldNews = "is not added by itself any more, because you changed something. Press Add to the library when it is right.";
 const refusalNews = (row: Pick<UploadRow, "name" | "error">) => `${row.name}: ${row.error}`;
 
 /** What the server's refusal means for the file. */

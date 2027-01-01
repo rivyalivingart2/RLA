@@ -19,6 +19,8 @@ export function VideoPlayer({ src, label, poster, width, height }: VideoPlayerPr
   // Next keeps a page that was left alive, out of sight. Its video must not go on being heard.
   useLayoutEffect(() => {
     const player = video.current;
+    // On a page opened by its address the browser may have given up on the video before this code ran.
+    if (player?.error) setFailed(true);
     return () => player?.pause();
   }, []);
 

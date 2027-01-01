@@ -2,24 +2,25 @@ import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { eq, like } from "drizzle-orm";
+import { eq, like, sql } from "drizzle-orm";
 import sharp from "sharp";
 import { neonExecutor } from "../../src/db/neon-executor";
-import { blogPosts, collections, creationImages, creations, media, orderPhotos, productImages, products, staff as staffTable, storedFileChunks, storedFiles, testimonials } from "../../src/db/schema";
+import { blogPosts, collections, creationImages, creations, media, orderPhotos, pages, productImages, products, staff as staffTable, storedFileChunks, storedFiles, testimonials } from "../../src/db/schema";
 import { seedProductsIfEmpty } from "../../src/db/seed";
 import { mediaSrc, mediaSrcSet } from "../../src/features/media/address";
-import { copyWidths, prepareCopies } from "../../src/features/media/images";
+import { copyWidths, prepareCopies, preparePhoto } from "../../src/features/media/images";
 import { receivePart } from "../../src/features/media/receive";
-import { chunkLength, chunksOf, fileProblem, finishSchema, kindOfFile, mediaDetailsSchema, uploadLimits, uploadProblems } from "../../src/features/media/rules";
+import { chunkLength, chunksOf, fileProblem, finishSchema, kindOfFile, mediaDetailsSchema, saveMediaSchema, uploadLimits, uploadProblems, type MediaSeen } from "../../src/features/media/rules";
 import { serveUpload } from "../../src/features/media/serve";
-import { deleteMedia, getMedia, listMedia, searchMedia, storageUse, updateMedia } from "../../src/features/media/studio";
+import { deleteMedia, getMedia, listMedia, logMediaEdit, searchMedia, storageUse, updateMedia } from "../../src/features/media/studio";
 import { addPart, cancelUpload, finishUpload, startUpload, type UploadDetails } from "../../src/features/media/upload";
-import { videoType } from "../../src/features/media/video";
+import { videoType, withoutNotes } from "../../src/features/media/video";
 import { saveOrder } from "../../src/features/orders/save";
 import { loadCatalogue } from "../../src/features/products/catalogue";
+import type { ProductDoc } from "../../src/features/products/doc";
 import { getStudioProduct, publishProduct, saveProductDraft } from "../../src/features/products/studio";
 import type { Staff } from "../../src/features/staff/store";
-import { fileInfo, privateStorageCapBytes, readFile, readFileRange, storedBytes, storeFile } from "../../src/lib/storage";
+import { customerPhotosFit, fileInfo, libraryStorageCapBytes, privateStorageCapBytes, readFile, readFileRange, storedBytes, storeFile } from "../../src/lib/storage";
 import { config } from "../../src/proxy";
 import { createNeonTestDatabase, url } from "../helpers/neon-database";
 
@@ -95,7 +96,7 @@ test("a chosen file is checked for its kind and size before it is sent", () => {
   assert.equal(kindOfFile({ name: "clip.webm", type: "application/octet-stream" }), "video");
   assert.equal(fileProblem({ kind: "image", name: "a.mp4", type: "video/mp4", size: 10 }), "notPicture");
   assert.equal(fileProblem({ kind: "video", name: "a.png", type: "image/png", size: 10 }), "notVideo");
-  assert.match(uploadProblems.full, new RegExp(`\\b${privateStorageCapBytes / MB} MB`), "the sentence names the real limit");
+  assert.match(uploadProblems.full, new RegExp(`\\b${libraryStorageCapBytes / MB} MB`), "the sentence names the real limit");
 });
 
 test("the description is required in English, and so is the choice between visualization and real piece", () => {
@@ -121,6 +122,13 @@ test("the description is required in English, and so is the choice between visua
   const change = { id: randomUUID(), alt: { en: "A tray" }, caption: null, focalX: 33.4, focalY: 100 };
   assert.deepEqual(mediaDetailsSchema.parse(change), { ...change, focalX: 33 });
   assert.ok(!mediaDetailsSchema.safeParse({ ...change, focalY: 101 }).success);
+
+  // What the form was opened with has to come along, and is not tidied: it is compared with what the library says.
+  const seen = { alt: { en: " Old words " }, caption: null, focalX: 50, focalY: 50, visualization: true };
+  assert.ok(!saveMediaSchema.safeParse(change).success);
+  assert.deepEqual(saveMediaSchema.parse({ ...change, seen }).seen, seen);
+  assert.ok(saveMediaSchema.safeParse({ ...change, seen: { ...seen, alt: { en: "" } }, overwrite: true }).success, "an item without a description can be given one");
+  assert.ok(!saveMediaSchema.safeParse({ ...change, seen, overwrite: false }).success);
 });
 
 test("a picture is saved at the library's widths and never made larger", async () => {
@@ -166,20 +174,36 @@ test("a picture must be a JPG, PNG or WebP by its contents, and at least 320 pix
   assert.equal(await problem(noisy.subarray(0, noisy.length / 2)), "damaged", "half a picture is not a picture");
 });
 
+test("a file that does not begin as a picture is never opened to see what it is", async () => {
+  // Opening this drawing takes the picture library several seconds, and a larger one half a minute.
+  const rules = Array.from({ length: 3000 }, (_, index) => `.a${index} .b{fill:red}`).join("");
+  const drawing = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400"><style>${rules}</style>${'<g class="b"/>'.repeat(8000)}</svg>`);
+  const start = performance.now();
+  assert.deepEqual(await prepareCopies(drawing), { ok: false, problem: "notPicture" });
+  assert.equal(await preparePhoto(drawing), null);
+  assert.ok(performance.now() - start < 1000, `refused after ${Math.round(performance.now() - start)} ms`);
+});
+
 test("a picture is turned the right way up, and what a phone hides in it is gone", async () => {
-  const photo = await picture(1000, 500)
+  const colour = [230, 60, 40];
+  const photo = await picture(1000, 500, `rgb(${colour.join(", ")})`)
+    .withMetadata({ orientation: 6 })
     .withExif({ IFD0: { Model: "A phone" }, IFD3: { GPSLatitude: "21/1 10/1 0/1", GPSLongitude: "72/1 49/1 0/1" } })
     .withIccProfile("p3")
-    .withMetadata({ orientation: 6 })
-    .jpeg()
+    .jpeg({ quality: 100 })
     .toBuffer();
   const before = await sharp(photo).metadata();
   assert.ok(before.exif && before.orientation === 6);
+  const inFile = await sharp(photo).keepIccProfile().raw().toBuffer();
+  assert.ok(colour[0] - inFile[0] > 10, "the file holds the numbers of another colour space");
   const made = await prepareCopies(photo);
   assert.ok(made.ok);
   assert.deepEqual(made.copies.map((copy) => [copy.width, copy.height]), [[500, 1000]], "its width is counted after turning it");
   const after = await sharp(made.copies[0].data).metadata();
   assert.deepEqual([after.exif, after.icc, after.xmp, after.orientation], [undefined, undefined, undefined, undefined]);
+  // The colours of an iPhone are written in another way (Display P3). Without turning them into the web's own they would all look dull.
+  const pixels = await sharp(made.copies[0].data).raw().toBuffer();
+  colour.forEach((value, channel) => assert.ok(Math.abs(pixels[channel] - value) <= 4, `the colour stays: ${[...pixels.subarray(0, 3)].join(", ")}`));
   // A picture is also too small when only its turned shape is.
   const narrow = await prepareCopies(await picture(900, 300).withMetadata({ orientation: 8 }).jpeg().toBuffer());
   assert.deepEqual(narrow, { ok: false, problem: "tooSmall" });
@@ -194,6 +218,42 @@ test("a video's type is decided by its first bytes", () => {
   assert.equal(videoType(Buffer.from("<html><script>alert(1)</script></html>")), undefined);
   assert.equal(videoType(Buffer.from([0x1a, 0x45, 0xdf, 0xa3])), undefined);
   assert.equal(videoType(Buffer.alloc(0)), undefined);
+});
+
+/** One box of an MP4. With `long`, its length is written in the eight bytes after its name. */
+function box(name: string, held: Buffer | Buffer[], long = false): Buffer {
+  const body = Array.isArray(held) ? Buffer.concat(held) : held;
+  const head = Buffer.alloc(long ? 16 : 8);
+  head.writeUInt32BE(long ? 1 : 8 + body.length, 0);
+  head.write(name, 4, "latin1");
+  if (long) head.writeBigUInt64BE(BigInt(16 + body.length), 8);
+  return Buffer.concat([head, body]);
+}
+
+const place = "+21.1702+072.8311/";
+/** What a phone notes of a place in a film. */
+const placeNote = box("udta", box("\xa9xyz", Buffer.from(`\0\x12\x15\xc7${place}`, "latin1")));
+
+test("the notes in an MP4 are found wherever they lie, and nothing else is touched", async () => {
+  const track = (notes: Buffer[]) => box("trak", [box("tkhd", randomBytes(84)), ...notes, box("mdia", box("udta", Buffer.from("not notes")))]);
+  const index = box("moov", [box("mvhd", randomBytes(100)), track([box("meta", Buffer.from(place))]), track([]), placeNote, box("uuid", Buffer.from(place), true)], true);
+  const sound = Buffer.from(`sound and pictures udta ${place}`);
+  const film = Buffer.concat([box("ftyp", Buffer.from("isom\0\0\x02\0isomiso2", "latin1")), box("meta", Buffer.from(place)), box("mdat", sound), index, box("udta", Buffer.alloc(0))]);
+  const clean = Buffer.from(film);
+  const read = async (start: number, end: number) => film.subarray(start, end);
+  for (const { start, end, data } of await withoutNotes(read, film.length)) Buffer.concat([data, Buffer.alloc(end - start - data.length)]).copy(clean, start);
+
+  const names = (file: Buffer) => file.toString("latin1").match(/udta|meta|uuid|free|mdia|tkhd|mvhd|moov|trak/g)?.join(" ");
+  assert.equal(names(film), "meta udta moov mvhd trak tkhd meta mdia udta trak tkhd mdia udta udta uuid udta");
+  assert.equal(names(clean), "free udta moov mvhd trak tkhd free mdia udta trak tkhd mdia udta free free free");
+  assert.equal(clean.toString("latin1").split(place).length - 1, 1, "only what belongs to the sound is left");
+  assert.ok(clean.includes(sound) && clean.length === film.length);
+  assert.deepEqual(await withoutNotes(async (start, end) => clean.subarray(start, end), clean.length), [], "nothing is left to take out");
+
+  // Files that are not built like a film end the search, and so does a box that says it is longer than the file.
+  for (const odd of [Buffer.alloc(0), Buffer.from("ftyp"), Buffer.alloc(64), randomBytes(5000)]) assert.deepEqual(await withoutNotes(async (start, end) => odd.subarray(start, end), odd.length), []);
+  const cut = Buffer.concat([Buffer.from([0, 0, 255, 255]), Buffer.from("udta"), Buffer.from(place)]);
+  assert.deepEqual((await withoutNotes(async (start, end) => cut.subarray(start, end), cut.length)).map(({ start, end }) => [start, end]), [[4, 8], [8, cut.length]]);
 });
 
 /* -------------------------------------------------------------------------- */
@@ -238,6 +298,8 @@ test("a picture sent in parts becomes a library item with its copies, and nothin
     createdByName: "Helper",
     useCount: 0,
     usedIn: [],
+    canEdit: true,
+    earlierIn: [],
   });
 });
 
@@ -264,6 +326,25 @@ test("a video sent in parts is kept byte for byte, with its still, and can be re
   assert.deepEqual([webm.src, webm.videoSrc, webm.width], [null, `/uploads/${webm.id}/video.webm`, null], "a video without a still is allowed");
   const withBadStill = await add(db, owner, "video", film(900), { poster: Buffer.from("not a picture") });
   assert.equal(withBadStill.src, null, "a still that cannot be used is left out");
+});
+
+test("a film does not tell where it was taken, also when that is written across two parts", async () => {
+  const { db, helper } = await studio();
+  const beginning = box("ftyp", Buffer.from("isom\0\0\x02\0isomiso2", "latin1"));
+  // The name of the notes begins two bytes before the second part does.
+  const sound = box("mdat", randomBytes(2 * MB - beginning.length - 8 - 8 - 6));
+  const data = Buffer.concat([beginning, sound, box("moov", [placeNote, box("trak", randomBytes(600))])]);
+  assert.equal(data.indexOf("udta"), 2 * MB - 2);
+  const item = await add(db, helper, "video", data);
+
+  const served = await serveUpload(db, new Request(`https://rivya.example${item.videoSrc}`), { id: item.id, file: "video.mp4" });
+  const kept = Buffer.from(await served.arrayBuffer());
+  const notes = data.indexOf("udta");
+  assert.ok(data.includes(place) && !kept.includes(place));
+  assert.equal(kept.toString("latin1", notes, notes + 4), "free");
+  const end = notes - 4 + placeNote.length;
+  assert.ok(kept.subarray(0, notes).equals(data.subarray(0, notes)) && kept.subarray(end).equals(data.subarray(end)), "the film itself is as it was sent");
+  assert.ok(kept.subarray(notes + 4, end).every((byte) => byte === 0));
 });
 
 test("parts: missing, sent again, of the wrong size, outside the plan, and from someone else", async () => {
@@ -309,8 +390,23 @@ test("an upload finished twice is one item, also at the same moment", async () =
   const both = await Promise.all([finishUpload(db, helper, details(uploadId)), finishUpload(db, helper, details(uploadId))]);
   assert.ok(both.every((result) => result.ok && result.item.id === uploadId));
   assert.deepEqual(both.map((result) => result.ok && result.again).sort(), [false, true]);
-  const later = await finishUpload(db, helper, details(uploadId, { alt: { en: "Other words" } }));
-  assert.ok(later.ok && later.again && later.item.alt.en === "A green tray on a table");
+  assert.ok(both.every((result) => result.ok && !result.corrected));
+
+  // The answer got lost, and what was written is put right before trying again: that is what counts.
+  const later = await finishUpload(db, helper, details(uploadId, { alt: { en: "Other words" }, caption: { en: "Said since" }, visualization: true }));
+  assert.ok(later.ok && later.again && later.corrected);
+  assert.deepEqual([later.item.alt, later.item.caption, later.item.visualization], [{ en: "Other words" }, { en: "Said since" }, true]);
+  // Not any more once somebody else has changed it, or once it is used.
+  await logMediaEdit(db, owner, uploadId, "The owner's words");
+  const tooLate = await finishUpload(db, helper, details(uploadId));
+  assert.ok(tooLate.ok && tooLate.again && !tooLate.corrected && tooLate.item.alt.en === "Other words");
+  const usedId = await send(db, helper, "image", photo);
+  assert.ok((await finishUpload(db, helper, details(usedId))).ok);
+  await db.insert(blogPosts).values({ slug: "a", title: { en: "x" }, coverId: usedId });
+  const used = await finishUpload(db, helper, details(usedId, { visualization: true }));
+  assert.ok(used.ok && !used.corrected && !used.item.visualization);
+  await db.delete(blogPosts);
+  assert.ok((await deleteMedia(db, owner, usedId)).ok);
   assert.deepEqual(await finishUpload(db, owner, details(uploadId)), { ok: false, problem: "unknown" });
 
   const filmId = await send(db, owner, "video", film(3 * MB));
@@ -342,18 +438,36 @@ test("the room for files, the files one person may have waiting, and tidying up 
   const start = (staff: Staff, size: number, now?: Date) => startUpload(db, staff, { kind: "video", name: "a.mp4", type: "video/mp4", size }, now);
   const takeUp = (key: string, bytes: number) => db.insert(storedFiles).values({ key, contentType: "image/webp", bytes, data: Buffer.alloc(0) });
 
-  // A customer's photos take up all but 3 MB.
-  await takeUp("orders/1/a.webp", privateStorageCapBytes - 3 * MB);
+  // Customers' photos take up all but 3 MB of the room for uploads.
+  assert.deepEqual(await storageUse(db, helper), { usedBytes: 0, capBytes: 250 * MB });
+  await takeUp("orders/1/a.webp", libraryStorageCapBytes - 3 * MB);
   assert.deepEqual(await start(helper, 3 * MB + 1), { ok: false, problem: "full" });
   const data = film(2 * MB);
+  const still = await picture(900, 600).jpeg().toBuffer();
   const uploadId = await send(db, helper, "video", data);
   assert.deepEqual(await start(owner, 2 * MB), { ok: false, problem: "full" }, "a waiting file takes up room too");
-  // The room fills up while the file is on its way.
-  await takeUp("orders/2/a.webp", 2 * MB);
-  assert.deepEqual(await finishUpload(db, helper, details(uploadId)), { ok: false, problem: "full" });
-  await db.delete(storedFiles).where(eq(storedFiles.key, "orders/2/a.webp"));
-  assert.ok((await finishUpload(db, helper, details(uploadId))).ok, "the file waited, and fits again");
+
+  // With no room left for uploads, customers can still send photos: the last 50 MB are theirs.
+  await takeUp("orders/2/a.webp", MB);
+  assert.deepEqual(await start(owner, 1), { ok: false, problem: "full" });
+  assert.ok(await customerPhotosFit(db, 50 * MB));
+  assert.ok(!(await customerPhotosFit(db, 50 * MB + 1)));
+  assert.equal(privateStorageCapBytes, 300 * MB);
+
+  // A film with a still takes up more than it did while it waited, so it has to fit. Without one it takes no more.
+  assert.deepEqual(await finishUpload(db, helper, details(uploadId, { poster: still })), { ok: false, problem: "full" });
+  assert.ok((await finishUpload(db, helper, details(uploadId))).ok, "the file waited");
   await db.delete(storedFiles).where(like(storedFiles.key, "orders/%"));
+
+  // A picture that frees room is never refused, however full it is by then.
+  const large = await sharp(randomBytes(1300 * 700 * 3), { raw: { width: 1300, height: 700, channels: 3 } }).png().toBuffer();
+  const photoId = await send(db, helper, "image", large);
+  await takeUp("orders/3/a.webp", 290 * MB);
+  const before = await storedBytes(db);
+  assert.ok((await finishUpload(db, helper, details(photoId))).ok);
+  assert.ok((await storedBytes(db)) < before);
+  await db.delete(storedFiles).where(eq(storedFiles.key, "orders/3/a.webp"));
+  assert.ok((await deleteMedia(db, owner, photoId)).ok);
 
   const started = await Promise.all(Array.from({ length: 12 }, () => start(helper, 100)));
   assert.equal(started.filter((result) => result.ok).length, 10);
@@ -361,14 +475,16 @@ test("the room for files, the files one person may have waiting, and tidying up 
   const owners = await start(owner, 100);
   assert.ok(owners.ok, "each person has ten of their own");
 
-  // A day later the helper's own files are removed when they start again. The owner's are left alone, and so is what is in the library.
-  const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000 + 60_000);
-  const next = await start(helper, 100, tomorrow);
+  // Left for less than a day, a file may still be on its way. After that it goes when anyone starts an upload, whoever sent it: they may never come back. What is in the library stays.
+  const fresh = await start(owner, 100, new Date(Date.now() + 23 * 60 * 60 * 1000));
+  assert.ok(fresh.ok);
+  assert.equal((await keysOf(db)).length, 13);
+  const next = await start(owner, 100, new Date(Date.now() + 24 * 60 * 60 * 1000 + 60_000));
   assert.ok(next.ok);
-  assert.deepEqual(await keysOf(db), [`media/${uploadId}/video.mp4`, `uploads/pending/${helper.id}/${next.uploadId}`, `uploads/pending/${owner.id}/${owners.uploadId}`].sort());
+  assert.deepEqual(await keysOf(db), [`media/${uploadId}/video.mp4`, `uploads/pending/${owner.id}/${next.uploadId}`]);
 
-  assert.equal(await cancelUpload(db, helper, next.uploadId), "cancelled");
-  assert.equal(await cancelUpload(db, helper, next.uploadId), "cancelled", "taking it back twice is no problem");
+  assert.equal(await cancelUpload(db, owner, next.uploadId), "cancelled");
+  assert.equal(await cancelUpload(db, owner, next.uploadId), "cancelled", "taking it back twice is no problem");
   assert.ok(!(await keysOf(db)).some((key) => key.includes(next.uploadId)));
 });
 
@@ -440,7 +556,7 @@ test("visitors get an upload's files, and nothing else", async () => {
   assert.ok(bytes.equals((await readFile(db, `media/${item.id}/800.webp`))!.data));
   assert.deepEqual(
     ["content-type", "content-length", "cache-control", "x-content-type-options", "content-disposition"].map((name) => found.headers.get(name)),
-    ["image/webp", String(bytes.length), "public, max-age=31536000, s-maxage=2592000, immutable", "nosniff", "inline"],
+    ["image/webp", String(bytes.length), "public, max-age=31536000, s-maxage=604800, immutable", "nosniff", "inline"],
   );
   const head = await ask(item.src!, { method: "HEAD" });
   assert.deepEqual([head.status, head.headers.get("content-length"), (await head.arrayBuffer()).byteLength], [200, String(bytes.length), 0]);
@@ -466,9 +582,9 @@ test("visitors get an upload's files, and nothing else", async () => {
   assert.equal((await searchMedia(db, owner)).length, 2);
 });
 
-test("a video is answered in ranges, at most one part at a time", async () => {
+test("a video is answered in ranges, at most 6 MB at a time", async () => {
   const { db, owner } = await studio();
-  const data = film(4 * MB + 777);
+  const data = film(8 * MB + 777);
   const item = await add(db, owner, "video", data);
   const ask = (headers: Record<string, string> = {}, method = "GET") =>
     serveUpload(db, new Request(`https://rivya.example${item.videoSrc}`, { method, headers }), { id: item.id, file: "video.mp4" });
@@ -479,13 +595,16 @@ test("a video is answered in ranges, at most one part at a time", async () => {
     assert.equal(response.headers.get("content-range"), `bytes ${start}-${end}/${data.length}`, asked);
     assert.equal(response.headers.get("content-length"), String(end - start + 1), asked);
     assert.ok(body.equals(data.subarray(start, end + 1)), asked);
-    assert.match(response.headers.get("cache-control") ?? "", /^private/, "a shared cache must not keep a part as if it were the whole");
+    assert.equal(response.headers.get("cache-control"), "private, max-age=31536000, immutable", "the visitor's own browser keeps it. A shared cache must not keep a part as if it were the whole");
+    assert.equal(response.headers.get("etag"), `"${item.id}/video.mp4"`, "without it a browser keeps no part");
   };
   await range("bytes=0-1", 0, 1);
-  await range("bytes=0-", 0, 2 * MB - 1);
+  await range("bytes=0-", 0, 6 * MB - 1);
   await range(`bytes=${2 * MB - 3}-${2 * MB + 2}`, 2 * MB - 3, 2 * MB + 2);
-  await range(`bytes=${2 * MB - 3}-`, 2 * MB - 3, 4 * MB - 4);
+  await range(`bytes=${2 * MB - 3}-`, 2 * MB - 3, 8 * MB - 4);
   await range(`bytes=${4 * MB}-`, 4 * MB, data.length - 1);
+  // Chrome keeps a film for the next visit only when its second question is answered in full. It is for one of the size the uploader advises.
+  await range(`bytes=${6 * MB}-${data.length - 1}`, 6 * MB, data.length - 1);
   await range("bytes=-5", data.length - 5, data.length - 1);
   await range(`bytes=${data.length - 1}-999999999`, data.length - 1, data.length - 1);
 
@@ -576,20 +695,103 @@ test("the library is listed, searched and filtered, and says where each item is 
   assert.deepEqual(await ids({ source: "upload", use: "unused" }), [clip.id]);
   assert.equal(await getMedia(db, helper, randomUUID()), undefined);
   assert.equal(await getMedia(db, helper, "x"), undefined);
+
+  // The pictures of the information pages are fixed, and still a use: under the page's own title once it has one.
+  const [scene] = await db.select({ id: media.id }).from(media).where(eq(media.url, "/media/product-scene-001-16x9.webp"));
+  const onPage = { type: "page", id: "about", label: "about", href: null, draftOnly: false };
+  assert.deepEqual((await getMedia(db, helper, scene.id))?.usedIn.filter((use) => use.type === "page"), [onPage]);
+  await db.insert(pages).values({ slug: "about", title: { en: "Our story" } });
+  assert.deepEqual((await getMedia(db, helper, scene.id))?.usedIn.filter((use) => use.type === "page"), [{ ...onPage, label: "Our story" }]);
+  await db.delete(productImages).where(eq(productImages.mediaId, scene.id));
+  assert.ok(!(await listMedia(db, helper, { source: "site", use: "unused" })).items.some((item) => item.id === scene.id));
 });
 
-test("descriptions are changed by anyone in Studio, the visualization mark by the owner only", async () => {
-  const { db, owner, helper } = await studio();
+test("an item says which earlier versions of a product show it", async () => {
+  const { db, owner, helper } = await studio({ withProducts: true });
+  const item = await add(db, owner, "image", await picture(700, 700).jpeg().toBuffer());
+  const publish = async (images: ProductDoc["images"]) => {
+    const product = await getStudioProduct(db, owner, "DP001");
+    const draft = product && (await saveProductDraft(db, owner, "DP001", product.version, { ...product.published, images }));
+    assert.ok(draft?.ok && (await publishProduct(db, owner, "DP001", draft.version)).ok);
+    return product;
+  };
+  const before = await publish([{ mediaId: item.id, role: "gallery", alt: item.alt }]);
+  await publish(before!.published.images);
+  const found = await getMedia(db, helper, item.id);
+  assert.deepEqual([found?.useCount, found?.earlierIn], [0, [{ id: "DP001", label: before!.published.name.en }]]);
+  assert.ok((await deleteMedia(db, owner, item.id)).ok, "it can be deleted all the same");
+});
+
+test("staff change an item until visitors see it, and the visualization mark is the owner's alone", async () => {
+  const { db, owner, helper } = await studio({ withProducts: true });
   const item = await add(db, helper, "image", await picture(400, 400).png().toBuffer());
   const change = { alt: { en: "A round tray", gu: "ટ્રે" }, caption: { en: "Made in Surat" }, focalX: 10, focalY: 90 };
   assert.deepEqual(await updateMedia(db, helper, item.id, change), { ok: true });
   const saved = await getMedia(db, helper, item.id);
-  assert.deepEqual([saved?.alt, saved?.caption, saved?.focalX, saved?.focalY, saved?.visualization], [change.alt, change.caption, 10, 90, false]);
+  assert.deepEqual([saved?.alt, saved?.caption, saved?.focalX, saved?.focalY, saved?.visualization, saved?.canEdit], [change.alt, change.caption, 10, 90, false, true]);
   assert.deepEqual(await updateMedia(db, helper, item.id, { ...change, alt: { en: "Other" }, visualization: true }), { ok: false, reason: "forbidden" });
   assert.equal((await getMedia(db, helper, item.id))?.alt.en, "A round tray", "nothing of a refused change is saved");
   assert.deepEqual(await updateMedia(db, owner, item.id, { ...change, caption: null, visualization: true }), { ok: true });
   assert.deepEqual([(await getMedia(db, owner, item.id))?.visualization, (await getMedia(db, owner, item.id))?.caption], [true, null]);
   assert.deepEqual(await updateMedia(db, owner, randomUUID(), change), { ok: false, reason: "unknown" });
+  assert.deepEqual(await updateMedia(db, helper, randomUUID(), change), { ok: false, reason: "unknown" });
+
+  // In a saved draft it is not on the website yet. Once it is published, only the owner may change it.
+  const product = await getStudioProduct(db, helper, "DP001");
+  assert.ok(product);
+  const draft = await saveProductDraft(db, helper, "DP001", product.version, { ...product.published, images: [{ mediaId: item.id, role: "gallery", alt: change.alt, libraryAlt: change.alt }] });
+  assert.ok(draft.ok);
+  assert.equal((await getMedia(db, helper, item.id))?.canEdit, true);
+  assert.deepEqual(await updateMedia(db, helper, item.id, change), { ok: true });
+  assert.ok((await publishProduct(db, owner, "DP001", draft.version)).ok);
+  assert.deepEqual([(await getMedia(db, helper, item.id))?.canEdit, (await getMedia(db, owner, item.id))?.canEdit], [false, true]);
+  const mine = { ...change, alt: { en: "The helper's words" } };
+  assert.deepEqual(await updateMedia(db, helper, item.id, mine), { ok: false, reason: "onWebsite" });
+  assert.deepEqual((await getMedia(db, helper, item.id))?.alt, change.alt);
+  assert.deepEqual(await updateMedia(db, owner, item.id, mine), { ok: true });
+});
+
+test("the second of two people who change one item is told who was first, and nothing is lost", async () => {
+  const { db, owner, helper } = await studio();
+  const item = await add(db, helper, "image", await picture(400, 400).png().toBuffer());
+  const opened: MediaSeen = { alt: item.alt, caption: item.caption, focalX: item.focalX, focalY: item.focalY, visualization: item.visualization };
+  const words = (en: string) => ({ alt: { en }, caption: null, focalX: 50, focalY: 50 });
+  const reads = async () => (await getMedia(db, owner, item.id))?.alt.en;
+  /** Saves as the action does, with its activity line. */
+  const save = async (staff: Staff, details: Parameters<typeof updateMedia>[3], seen?: MediaSeen) => {
+    const result = await updateMedia(db, staff, item.id, details, seen);
+    if (result.ok) await logMediaEdit(db, staff, item.id, details.alt.en);
+    return result;
+  };
+
+  assert.deepEqual(await save(helper, words("The helper's words"), opened), { ok: true });
+  const start = Date.now();
+  const refused = await save(owner, words("The owner's words"), opened);
+  assert.ok(!refused.ok && refused.reason === "conflict");
+  assert.equal(refused.by, "Helper", "not the person who added it, and not nobody");
+  assert.ok(Math.abs(Date.parse(refused.at) - start) < 60_000 && refused.at.endsWith("Z"));
+  assert.equal(await reads(), "The helper's words");
+
+  // Each thing on the page counts: a caption, the point to keep in view, and what it shows.
+  const now = { ...opened, alt: { en: "The helper's words" } };
+  const elsewhere: Partial<MediaSeen>[] = [{ caption: { en: "Another" } }, { focalX: 51 }, { focalY: 49 }, { visualization: true }, { alt: { en: "The helper's words", hi: "ट्रे" } }];
+  for (const seen of elsewhere) assert.equal((await save(owner, words("The owner's words"), { ...now, ...seen })).ok, false, JSON.stringify(seen));
+  // An empty text and one left out are the same.
+  assert.deepEqual(await save(owner, words("The owner's words"), { ...now, alt: { ...now.alt, hi: "" }, caption: { en: "" } }), { ok: true });
+
+  // The answer got lost and the same is sent again: it is saved already, which is no conflict.
+  assert.deepEqual(await save(owner, words("The owner's words"), now), { ok: true });
+
+  // "Save mine anyway".
+  const again = await save(helper, words("Mine"), now);
+  assert.ok(!again.ok && again.reason === "conflict" && again.by === "Owner");
+  assert.deepEqual(await save(helper, words("Mine")), { ok: true });
+  assert.equal(await reads(), "Mine");
+
+  // A change whose line is missing is still a change.
+  await db.execute(sql`delete from activity_log`);
+  const unnamed = await save(owner, words("x"), now);
+  assert.ok(!unnamed.ok && unnamed.reason === "conflict" && unnamed.by === "Someone else" && !Number.isNaN(Date.parse(unnamed.at)));
 });
 
 test("only an upload that is used nowhere can be deleted, by the owner, and its files go with it", async () => {

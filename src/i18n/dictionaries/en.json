@@ -104,7 +104,10 @@
     "none": "No design matches.",
     "noneHelp": "Try fewer words, or clear the filters.",
     "allDesigns": "All designs",
-    "collections": "Collections"
+    "collections": "Collections",
+    "finishedPiece": "Photo of a real finished piece",
+    "picturesNote": "The pictures are design visualizations, for reference only. They are not photographs of completed customer projects.",
+    "picturesNoteMixed": "The pictures are design visualizations, for reference only, except those marked as a photo of a real finished piece."
   },
   "product": {
     "breadcrumb": "Breadcrumb",

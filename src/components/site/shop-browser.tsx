@@ -21,7 +21,7 @@ import {
   type SizeClass,
 } from "@/features/products/summary";
 import type { Dictionary } from "@/i18n/dictionaries";
-import { SitePicture } from "./picture";
+import { listCaption, ListNote, SitePicture } from "./picture";
 import { ProductCard } from "./product-card";
 import { SaveButton } from "./save-button";
 
@@ -83,6 +83,8 @@ export function ShopBrowser({ products, shopHref, labels, prices, showCollection
   const categories = categoriesOf(products.filter((product) => filters.collections.length === 0 || filters.collections.includes(product.collection.slug)));
   const hasPrices = products.some((product) => product.priceInr !== undefined);
   const results = filterProducts(products, filters);
+  const { note, markOf } = listCaption(results, labels);
+  const quickCaption = quickView?.image?.visualization ? labels.visualization : quickView ? markOf(quickView) : undefined;
   const count = results.length === 1 ? labels.resultsOne : fill(labels.results, { count: results.length });
 
   const applied = [
@@ -155,7 +157,7 @@ export function ShopBrowser({ products, shopHref, labels, prices, showCollection
             {/* Phone: the filters open in a sheet from the bottom edge. */}
             <Dialog>
               <DialogTrigger asChild>
-                <Button variant="outline" className="flex-1 lg:hidden">
+                <Button variant="outline" className="shrink-0 lg:hidden">
                   <SlidersHorizontal aria-hidden="true" /> {labels.filters}
                   {applied.length > 0 ? <span className="tabular-nums">({applied.length})</span> : null}
                 </Button>
@@ -170,7 +172,7 @@ export function ShopBrowser({ products, shopHref, labels, prices, showCollection
                 </div>
               </DialogContent>
             </Dialog>
-            <div className="flex-1 sm:w-52 sm:flex-none">
+            <div className="min-w-0 flex-1 sm:w-52 sm:flex-none">
               <Select
                 aria-label={labels.sort}
                 value={filters.sort}
@@ -215,28 +217,33 @@ export function ShopBrowser({ products, shopHref, labels, prices, showCollection
         </div>
 
         {results.length > 0 ? (
-          <ul className="mt-4 grid grid-cols-2 gap-x-4 gap-y-10 sm:gap-x-6 md:grid-cols-3 3xl:grid-cols-4">
-            {results.map((product, index) => (
-              <li key={product.id}>
-                <ProductCard
-                  product={product}
-                  href={`${shopHref}/${product.slug}`}
-                  price={prices[product.id] ?? labels.priceOnRequest}
-                  priority={index < 3}
-                  sizes="(min-width: 1024px) 24vw, (min-width: 768px) 30vw, 46vw"
-                >
-                  <SaveButton productId={product.id} labels={{ save: fill(labels.save, { name: product.name }), unsave: fill(labels.unsave, { name: product.name }) }} />
-                  <button
-                    type="button"
-                    onClick={() => setQuickView(product)}
-                    className="type-nav hidden min-h-10 rounded-full bg-scrim px-4 text-foreground opacity-0 backdrop-blur-sm transition-opacity duration-(--duration-hover) hover:text-accent-strong focus-visible:opacity-100 group-hover:opacity-100 lg:block"
+          <>
+            <ul className="mt-4 grid grid-cols-2 gap-x-4 gap-y-10 sm:gap-x-6 md:grid-cols-3 3xl:grid-cols-4">
+              {results.map((product, index) => (
+                <li key={product.id}>
+                  <ProductCard
+                    product={product}
+                    href={`${shopHref}/${product.slug}`}
+                    price={prices[product.id] ?? labels.priceOnRequest}
+                    priority={index < 3}
+                    sizes="(min-width: 1024px) 24vw, (min-width: 768px) 30vw, 46vw"
+                    mark={markOf(product)}
+                    heading="h2"
                   >
-                    {labels.quickView}
-                  </button>
-                </ProductCard>
-              </li>
-            ))}
-          </ul>
+                    <SaveButton productId={product.id} labels={{ save: fill(labels.save, { name: product.name }), unsave: fill(labels.unsave, { name: product.name }) }} />
+                    <button
+                      type="button"
+                      onClick={() => setQuickView(product)}
+                      className="type-nav hidden min-h-10 rounded-full bg-scrim px-4 text-foreground opacity-0 backdrop-blur-sm transition-opacity duration-(--duration-hover) hover:text-accent-strong focus-visible:opacity-100 group-hover:opacity-100 lg:block"
+                    >
+                      {labels.quickView}
+                    </button>
+                  </ProductCard>
+                </li>
+              ))}
+            </ul>
+            <ListNote>{note}</ListNote>
+          </>
         ) : (
           <div className="mt-10 max-w-(--container-text)">
             <p className="type-h3">{labels.none}</p>
@@ -254,7 +261,7 @@ export function ShopBrowser({ products, shopHref, labels, prices, showCollection
                   <div className="relative aspect-[4/5] overflow-hidden rounded-(--radius-image) border border-line bg-surface">
                     <SitePicture picture={quickView.image} alt={quickView.image.alt} sizes="(min-width: 640px) 22rem, 90vw" frame={4 / 5} />
                   </div>
-                  {quickView.image.visualization ? <figcaption className="type-caption mt-2">{labels.visualization}</figcaption> : null}
+                  {quickCaption ? <figcaption className="type-caption mt-2">{quickCaption}</figcaption> : null}
                 </figure>
               ) : null}
               <div className="flex flex-col">

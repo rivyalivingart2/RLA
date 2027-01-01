@@ -68,7 +68,7 @@ export type Translated = {
 export function Translations({ items, className }: { items: Translated[]; className?: string }) {
   const written = items.reduce((total, item) => total + (item.text.hi?.trim() ? 1 : 0) + (item.text.gu?.trim() ? 1 : 0), 0);
   return (
-    <details className={cn("group rounded-(--radius-card) border border-line", className)}>
+    <details className={cn("group @container rounded-(--radius-card) border border-line", className)}>
       <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-x-2 rounded-(--radius-card) px-3 py-2 text-(length:--text-small) [&::-webkit-details-marker]:hidden">
         <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-accent transition-transform duration-(--duration-micro) group-open:rotate-90" />
         <span className="font-semibold">Hindi and Gujarati</span>
@@ -76,7 +76,7 @@ export function Translations({ items, className }: { items: Translated[]; classN
           {written} of {items.length * 2} written
         </span>
       </summary>
-      <div className="grid gap-4 border-t border-line p-3 sm:grid-cols-2">
+      <div className="grid gap-4 border-t border-line p-3 @lg:grid-cols-2">
         {items.map((item, index) =>
           translations.map((language) => (
             <TextField

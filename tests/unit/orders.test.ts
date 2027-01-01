@@ -164,6 +164,14 @@ test("a reference photo is checked by its contents, shrunk and re-saved", async 
   assert.equal(small?.width, 400, "a small picture is not enlarged");
   assert.equal(await preparePhoto(await picture(10, 10, "gif")), null, "only JPG, PNG and WebP");
   assert.equal(await preparePhoto(Buffer.from("<script>alert(1)</script>")), null, "a file that is not a picture");
+
+  // Some phones write a few bytes too many into a photo, which nobody can see. A photo that was cut off is another matter.
+  const photo = await sharp({ create: { width: 800, height: 800, channels: 3, background: "#000", noise: { type: "gaussian", mean: 128, sigma: 40 } } }).jpeg().toBuffer();
+  const pixelsBegin = photo.indexOf(Buffer.from([0xff, 0xda]));
+  const faulty = Buffer.concat([photo.subarray(0, pixelsBegin), Buffer.from([1, 2, 3]), photo.subarray(pixelsBegin)]);
+  await assert.rejects(sharp(faulty).webp().toBuffer(), /extraneous bytes/, "the fault is a real one");
+  assert.equal((await preparePhoto(faulty))?.width, 800);
+  assert.equal(await preparePhoto(photo.subarray(0, photo.length / 2)), null);
 });
 
 test("an order, its photos and its history are saved together and read back", async () => {

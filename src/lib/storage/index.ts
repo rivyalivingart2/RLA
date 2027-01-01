@@ -19,8 +19,12 @@ export type PrivateFile = { key: string; contentType: string; data: Buffer };
 /** What is known of a file without reading it. `chunkBytes` is the size of its parts, when it is kept in parts and the first has arrived. */
 export type FileInfo = { contentType: string; bytes: number; chunks: number; chunkBytes?: number };
 
-/** All private files together may not pass this, to stay inside the free database plan. */
-export const privateStorageCapBytes = 300 * 1024 * 1024;
+const MB = 1024 * 1024;
+
+/** All files together may not pass this, to stay inside the free database plan. Customers' photos are taken up to here. */
+export const privateStorageCapBytes = 300 * MB;
+/** Uploads to the library stop when all files together have reached this, so that the last 50 MB stay free for customers' photos. */
+export const libraryStorageCapBytes = 250 * MB;
 
 /** How many parts of one file are read at the same time. */
 const readTogether = 4;
@@ -37,19 +41,23 @@ export function storeFile(db: Db, file: PrivateFile) {
 
 /**
  * Makes room for a file that will arrive in parts: an empty file that already
- * counts with its full size. Refused when all files together would pass the
- * limit (`full`), or when `most` files wait under `folder` already (`many`).
- * Two people asking at the same moment are answered one after the other, so
- * together they cannot pass the limit.
+ * counts with its full size. Refused when all files together would pass
+ * `capBytes` (`full`), or when `most` files wait under `folder` already
+ * (`many`). Two people asking at the same moment are answered one after the
+ * other, so together they cannot pass the limit.
  */
-export async function openFile(db: Db, file: { key: string; contentType: string; bytes: number; chunks: number }, { folder, most }: { folder: string; most: number }): Promise<"ok" | "full" | "many"> {
+export async function openFile(
+  db: Db,
+  file: { key: string; contentType: string; bytes: number; chunks: number },
+  { folder, most, capBytes }: { folder: string; most: number; capBytes: number },
+): Promise<"ok" | "full" | "many"> {
   const inFolder = sql`starts_with(${storedFiles.key}, ${folder})`;
   const [, made, [waiting]] = await db.batch([
     db.execute(sql`select pg_advisory_xact_lock(hashtext('stored_files'))`),
     db.execute(sql`
       insert into ${storedFiles} ("key", "content_type", "bytes", "data", "chunks")
       select ${file.key}, ${file.contentType}, ${file.bytes}::integer, ''::bytea, ${file.chunks}::integer
-      where (select coalesce(sum(${storedFiles.bytes}), 0) from ${storedFiles}) + ${file.bytes}::integer <= ${privateStorageCapBytes}::bigint
+      where (select coalesce(sum(${storedFiles.bytes}), 0) from ${storedFiles}) + ${file.bytes}::integer <= ${capBytes}::bigint
         and (select count(*) from ${storedFiles} where ${inFolder}) < ${most}::integer
       returning "key"`),
     db.select({ total: count() }).from(storedFiles).where(inFolder),
@@ -97,6 +105,25 @@ export function wasStopped(error: unknown): boolean {
   return typeof source === "object" && source !== null && "code" in source && source.code === "22012";
 }
 
+/**
+ * The statements that write over one stretch of a file kept in parts, from
+ * `start` up to, not including, `end`: first `data`, then zeros. The file
+ * keeps its size. There is one statement for each part the stretch lies in.
+ */
+export function overwriteRange(db: Db, key: string, chunkBytes: number, { start, end, data }: { start: number; end: number; data: Buffer }) {
+  const first = Math.floor(start / chunkBytes);
+  return Array.from({ length: Math.ceil(end / chunkBytes) - first }, (_, index) => {
+    const position = first + index;
+    const from = Math.max(start, position * chunkBytes);
+    const length = Math.min(end, (position + 1) * chunkBytes) - from;
+    const piece = data.subarray(from - start, from - start + length);
+    return db
+      .update(storedFileChunks)
+      .set({ data: sql`overlay(${storedFileChunks.data} placing ${piece}::bytea || decode(repeat('00', ${length - piece.length}::integer), 'hex') from ${from - position * chunkBytes + 1}::integer for ${length}::integer)` })
+      .where(and(eq(storedFileChunks.fileKey, key), eq(storedFileChunks.position, position)));
+  });
+}
+
 /** The statement that gives a file its lasting name and type. Its parts follow. */
 export function renameFile(db: Db, key: string, next: { key: string; contentType: string }) {
   return db.update(storedFiles).set(next).where(eq(storedFiles.key, key));
@@ -120,6 +147,9 @@ export async function storedBytes(db: Db): Promise<number> {
   const [row] = await db.select({ total: sql<string>`coalesce(sum(${storedFiles.bytes}), 0)` }).from(storedFiles);
   return Number(row?.total ?? 0);
 }
+
+/** Whether there is room for a customer's photos of this size. */
+export const customerPhotosFit = async (db: Db, bytes: number): Promise<boolean> => (await storedBytes(db)) + bytes <= privateStorageCapBytes;
 
 /** A file's type and size, or nothing when there is no such file. The file itself is not read. */
 export async function fileInfo(db: Db, key: string): Promise<FileInfo | undefined> {

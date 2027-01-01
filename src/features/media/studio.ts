@@ -1,11 +1,13 @@
-import { and, asc, count, desc, eq, ilike, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, ilike, isNotNull, isNull, not, or, sql, type SQL } from "drizzle-orm";
+import type { PgColumn } from "drizzle-orm/pg-core";
 import type { Db } from "@/db/client";
-import { blogPosts, collections, creationImages, creations, type LocalizedText, media, productImages, products, staff as staffTable, testimonials } from "@/db/schema";
-import type { Staff } from "@/features/staff/store";
+import { activityLog, blogPosts, collections, creationImages, creations, type LocalizedText, media, pages, productImages, products, revisions, staff as staffTable, testimonials } from "@/db/schema";
+import { infoPages } from "@/features/content/info-pages";
+import { logActivity, type Staff } from "@/features/staff/store";
 import { isUuid } from "@/features/products/doc";
-import { deleteFolder, privateStorageCapBytes, storedBytes, wasStopped } from "@/lib/storage";
+import { deleteFolder, libraryStorageCapBytes, storedBytes, wasStopped } from "@/lib/storage";
 import { mediaSrc, mediaSrcSet, mediaVideoSrc } from "./address";
-import type { MediaKind } from "./rules";
+import type { MediaKind, MediaSeen } from "./rules";
 
 /* -------------------------------------------------------------------------- */
 /* What the screens are given.                                                 */
@@ -43,9 +45,19 @@ export type MediaItem = {
   useCount: number;
 };
 
-export type MediaPlace = "product" | "collection" | "creation" | "post" | "testimonial";
+/** `page`: a fixed picture of an information page, which has its own description and crop (src/features/content/info-pages.ts). */
+export type MediaPlace = "product" | "collection" | "creation" | "post" | "testimonial" | "page";
 /** One place where a picture is used. `href` is its page in Studio, when there is one. `draftOnly`: only a saved draft uses it, so visitors do not see it there yet. */
 export type MediaUse = { type: MediaPlace; id: string; label: string; href: string | null; draftOnly: boolean };
+
+/** One item for its own page. */
+export type MediaDetail = MediaItem & {
+  usedIn: MediaUse[];
+  /** Whether this person may change its description, caption and point to keep in view: the owner always, staff only while visitors do not see it. */
+  canEdit: boolean;
+  /** The products with an earlier published version that shows it. Such a version can be brought back with the picture only as long as it is in the library. */
+  earlierIn: { id: string; label: string }[];
+};
 
 export type MediaFilters = { search?: string; kind?: MediaKind; source?: "upload" | "site"; use?: "used" | "unused"; visualization?: boolean; page?: number; perPage?: number };
 
@@ -70,6 +82,7 @@ export const mediaFolder = (id: string) => `media/${id}/`;
  * cached tag goes in `pictureTags` as well.
  */
 function mediaUses(): SQL {
+  const pagePictures = Object.entries(infoPages).flatMap(([slug, page]) => page.images.map((image) => sql`(${slug}, ${image.src})`));
   // A product that was never published is called what its draft calls it, as in the product list.
   const productName = sql`case when ${products.publishedAt} is null then coalesce(nullif(${products.draft}->'doc'->'name'->>'en', ''), ${products.name}->>'en') else ${products.name}->>'en' end`;
   const draftImages = sql`${products.draft}->'doc'->'images'`;
@@ -85,6 +98,8 @@ function mediaUses(): SQL {
         from ${creationImages} inner join ${creations} on ${creations.id} = ${creationImages.creationId}
       union select ${testimonials.photoId}::text, 'testimonial', ${testimonials.id}::text, ${testimonials.authorName}, false from ${testimonials} where ${testimonials.photoId} is not null
       union select ${blogPosts.coverId}::text, 'post', ${blogPosts.id}::text, ${blogPosts.title}->>'en', false from ${blogPosts} where ${blogPosts.coverId} is not null
+      union select ${media.id}::text, 'page', fixed.slug, coalesce(nullif(${pages.title}->>'en', ''), fixed.slug), false
+        from (values ${sql.join(pagePictures, sql`, `)}) as fixed (slug, url) inner join ${media} on ${media.url} = fixed.url left join ${pages} on ${pages.slug} = fixed.slug
     ) as every_use group by media_id, type, id, label`;
 }
 
@@ -98,6 +113,7 @@ const studioPage: Record<MediaPlace, (id: string) => string | null> = {
   creation: () => null,
   post: () => null,
   testimonial: () => null,
+  page: () => null,
 };
 
 /* -------------------------------------------------------------------------- */
@@ -198,26 +214,36 @@ export async function listMedia(db: Db, staff: Staff, filters: MediaFilters = {}
 }
 
 /** One item with the places that use it, or nothing when it is not in the library. Every signed-in staff member may see it. */
-export async function getMedia(db: Db, staff: Staff, id: string): Promise<(MediaItem & { usedIn: MediaUse[] }) | undefined> {
-  void staff;
+export async function getMedia(db: Db, staff: Staff, id: string): Promise<MediaDetail | undefined> {
   if (!isUuid(id)) return undefined;
-  const [[found], places] = await db.batch([
+  const shows = JSON.stringify([{ mediaId: id.toLowerCase() }]);
+  const [[found], places, earlierIn] = await db.batch([
     db.select({ row: media, createdByName: staffTable.name }).from(media).leftJoin(staffTable, eq(media.createdBy, staffTable.id)).where(eq(media.id, id)).limit(1),
     db
       .select({ type: sql<MediaPlace>`type`, id: sql<string>`id`, label: sql<string | null>`label`, draftOnly: sql<boolean>`draft_only` })
       .from(sql`(${mediaUses()}) as places`)
       .where(sql`media_id = ${id.toLowerCase()}`)
       .orderBy(sql`type, label, id`),
+    db
+      .selectDistinct({ id: products.id, label: sql<string>`coalesce(nullif(${products.name}->>'en', ''), ${products.id})`.as("label") })
+      .from(revisions)
+      .innerJoin(products, and(eq(revisions.entityType, "product"), eq(revisions.entityId, products.id)))
+      .where(sql`${revisions.snapshot}->'doc'->'images' @> ${shows}::jsonb`)
+      .orderBy(asc(products.id)),
   ]);
   if (!found) return undefined;
   const usedIn = places.map((place): MediaUse => ({ type: place.type, id: place.id, label: place.label || place.id, href: studioPage[place.type](place.id), draftOnly: place.draftOnly }));
-  return { ...toItem(found.row, found.createdByName, usedIn.length), usedIn };
+  return { ...toItem(found.row, found.createdByName, usedIn.length), usedIn, canEdit: staff.role === "owner" || usedIn.every((use) => use.draftOnly), earlierIn };
 }
 
-/** How much of the room for files is used, in bytes: by uploads, by customers' photos, and by uploads that are still on their way. */
+/**
+ * How much room there is for uploads and how much of it is used, in bytes: by
+ * uploads, by customers' photos, and by uploads that are still on their way.
+ * Customers may go on past it, so more than all of it can be used.
+ */
 export async function storageUse(db: Db, staff: Staff): Promise<{ usedBytes: number; capBytes: number }> {
   void staff;
-  return { usedBytes: await storedBytes(db), capBytes: privateStorageCapBytes };
+  return { usedBytes: await storedBytes(db), capBytes: libraryStorageCapBytes };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -225,22 +251,83 @@ export async function storageUse(db: Db, staff: Staff): Promise<{ usedBytes: num
 /* -------------------------------------------------------------------------- */
 
 export type MediaDetails = { alt: LocalizedText; caption: LocalizedText | null; focalX: number; focalY: number; visualization?: boolean };
+export type UpdateMediaResult =
+  | { ok: true }
+  | { ok: false; reason: "unknown" | "forbidden" | "onWebsite" }
+  /** Someone else saved first: who, and when (ISO time). */
+  | { ok: false; reason: "conflict"; by: string; at: string };
+
+/** True in the database while a text still reads like this. A language left out and an empty one are the same. */
+const reads = (column: PgColumn, text: MediaSeen["caption"]): SQL =>
+  sql`(coalesce(${column}->>'en', ''), coalesce(${column}->>'hi', ''), coalesce(${column}->>'gu', '')) = (${text?.en ?? ""}, ${text?.hi ?? ""}, ${text?.gu ?? ""})`;
+const says = (item: Pick<MediaSeen, "alt" | "caption" | "visualization">) => and(reads(media.alt, item.alt), reads(media.caption, item.caption), eq(media.visualization, item.visualization));
+const stands = (item: MediaSeen) => and(says(item), eq(media.focalX, item.focalX), eq(media.focalY, item.focalY));
+
+/** True in the database while visitors do not see the item: it is used nowhere, or in saved drafts only. */
+const offWebsite = (): SQL => sql`not exists (select 1 from (${mediaUses()}) as places where media_id = ${media.id}::text and not draft_only)`;
+
+/** Writes the activity line of a change to an item. Every change has one, because it is how the next person is told who was first. */
+export const logMediaEdit = (db: Db, staff: Staff, id: string, alt: string) => logActivity(db, staff, "media.edit", `Changed the details of a library item: ${alt}`, { type: "media", id });
+
+/** Who changed an item last, and when, from its activity lines. */
+async function lastChange(db: Db, id: string): Promise<{ by: string; at: string }> {
+  const [line] = await db
+    .select({ by: activityLog.staffName, at: activityLog.createdAt })
+    .from(activityLog)
+    .where(and(eq(activityLog.entityType, "media"), eq(activityLog.entityId, id), eq(activityLog.action, "media.edit")))
+    .orderBy(desc(activityLog.createdAt))
+    .limit(1);
+  // The line is written just after the change, so without one the change was made this moment.
+  return { by: line?.by || "Someone else", at: (line?.at ?? new Date()).toISOString() };
+}
 
 /**
  * Saves the description, the caption and the point to keep in view. They show
  * at once wherever the picture is used, because they belong to the picture.
- * Only the owner may say whether it is a design visualization: leave
+ * So once visitors see it, only the owner may change them (`onWebsite`), and
+ * only the owner may ever say whether it is a design visualization: leave
  * `visualization` out for staff.
+ *
+ * `seen` is what the form was opened with. When the item says something else
+ * by now, nothing is written and the answer says who changed it and when.
+ * Without `seen` it is saved all the same ("Save mine anyway").
  */
-export async function updateMedia(db: Db, staff: Staff, id: string, details: MediaDetails): Promise<{ ok: true } | { ok: false; reason: "unknown" | "forbidden" }> {
+export async function updateMedia(db: Db, staff: Staff, id: string, details: MediaDetails, seen?: MediaSeen): Promise<UpdateMediaResult> {
   if (details.visualization !== undefined && staff.role !== "owner") return { ok: false, reason: "forbidden" };
   if (!isUuid(id)) return { ok: false, reason: "unknown" };
+  const { alt, caption, focalX, focalY, visualization } = details;
   const [saved] = await db
     .update(media)
-    .set({ alt: details.alt, caption: details.caption, focalX: details.focalX, focalY: details.focalY, ...(details.visualization === undefined ? {} : { visualization: details.visualization }) })
-    .where(eq(media.id, id))
+    .set({ alt, caption, focalX, focalY, ...(visualization === undefined ? {} : { visualization }) })
+    .where(
+      and(
+        eq(media.id, id),
+        staff.role === "owner" ? undefined : offWebsite(),
+        // Also when it says what is being saved already: the answer to the first try may have been lost.
+        seen && or(stands(seen), stands({ alt, caption, focalX, focalY, visualization: visualization ?? seen.visualization })),
+      ),
+    )
     .returning({ id: media.id });
-  return saved ? { ok: true } : { ok: false, reason: "unknown" };
+  if (saved) return { ok: true };
+  const item = await getMedia(db, staff, id);
+  if (!item) return { ok: false, reason: "unknown" };
+  return item.canEdit ? { ok: false, reason: "conflict", ...(await lastChange(db, item.id)) } : { ok: false, reason: "onWebsite" };
+}
+
+/**
+ * Puts right what a person said of a file they have just added, when they
+ * send it once more with other words. Only while it is used nowhere and
+ * nobody has changed it since. True when something was put right.
+ */
+export async function correctAdded(db: Db, staff: Staff, id: string, { alt, caption, visualization }: Pick<MediaSeen, "visualization"> & { alt: LocalizedText; caption: LocalizedText | null }): Promise<boolean> {
+  const unused = sql`not exists (select 1 from (${mediaUses()}) as places where media_id = ${media.id}::text)`;
+  const untouched = sql`not exists (select 1 from ${activityLog} where ${activityLog.entityType} = 'media' and ${activityLog.entityId} = ${media.id}::text and ${activityLog.action} = 'media.edit' and ${activityLog.staffId} is distinct from ${staff.id}::uuid)`;
+  const corrected = await db
+    .update(media)
+    .set({ alt, caption, visualization })
+    .where(and(eq(media.id, id), eq(media.createdBy, staff.id), not(says({ alt, caption, visualization })!), unused, untouched))
+    .returning({ id: media.id });
+  return corrected.length > 0;
 }
 
 /**

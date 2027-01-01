@@ -3,15 +3,13 @@
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 import { counted } from "@/components/studio/format";
-import { LeaveGuard } from "@/components/studio/leave-guard";
 import { Button } from "@/components/ui/button";
-import { isNarrowed, searchAnswered, searchSent, wholeLibrary, whyNotShown, writeMediaView, type MediaView, type SearchBox } from "@/features/media/list-view";
+import { isNarrowed, searchAnswered, searchSent, wholeLibrary, writeMediaView, type MediaView, type SearchBox } from "@/features/media/list-view";
 import { cn } from "@/lib/utils";
 import { LibraryFilters } from "./library-filters";
+import { LibraryUploads } from "./library-uploads";
 import { gridClasses, MediaTile, type LibraryItem } from "./media-tile";
-import { StorageLine, type Storage } from "./storage-line";
-import { UploadArea } from "./upload-area";
-import { useUploads } from "./use-upload";
+import type { Storage } from "./storage-line";
 
 type LibraryProps = {
   /** The items of this page of the library, newest first. */
@@ -22,6 +20,8 @@ type LibraryProps = {
   /** What the address asked for, and these items answer. */
   view: MediaView;
   storage: Storage;
+  /** The person who is logged in. */
+  staffId: string;
 };
 
 /** How long the typing has to pause before the library is searched. */
@@ -31,12 +31,11 @@ const typingPause = 400;
  * The photo and video library: the place to add files, the search and the
  * filters, and the items as a grid. The server finds the items, one page at a
  * time; what was asked for stands in the address. The files being added live
- * here, so another page or filter does not disturb them.
+ * in a part of their own, which another page or filter does not disturb.
  */
-export function Library({ items, total, pages, view, storage }: LibraryProps) {
+export function Library({ items, total, pages, view, storage, staffId }: LibraryProps) {
   const router = useRouter();
   const pathname = usePathname();
-  const uploads = useUploads();
   const [busy, startLooking] = useTransition();
   // A filter shows as chosen straight away; the items follow when the server has answered.
   const [shown, setShown] = useOptimistic(view);
@@ -76,25 +75,17 @@ export function Library({ items, total, pages, view, storage }: LibraryProps) {
   };
 
   const count = counted(total, "item", "items");
-  const left = uploads.unfinished;
+  const nothing = isNarrowed(view) ? "Nothing matches. Try fewer words, or take a filter away." : "The library is empty. Choose files above to add the first ones.";
 
   return (
     <div className="flex flex-col gap-6">
-      <LeaveGuard
-        active={left > 0}
-        title={`Leave without adding ${counted(left, "file", "files")}?`}
-        text={`${left === 1 ? "It is" : "They are"} not in the library yet.`}
-        leaveLabel="Leave"
-      />
-      <UploadArea uploads={uploads} storage={storage} withLinks noteOn={(item) => whyNotShown(item, view)}>
-        <StorageLine storage={storage} onShowUnused={() => change({ ...wholeLibrary, source: "upload", use: "unused" })} />
-      </UploadArea>
+      <LibraryUploads staffId={staffId} view={view} storage={storage} onShowUnused={() => change({ ...wholeLibrary, source: "upload", use: "unused" })} />
 
       <LibraryFilters view={shown} typed={box.typed} onType={type} onChange={change} total={busy ? undefined : total} />
 
       <div ref={grid} className="flex scroll-mt-4 flex-col gap-3" aria-busy={busy || undefined}>
-        <p className="text-muted">{busy ? "Looking…" : total === 0 ? "Nothing found." : pages > 1 ? `${count}, page ${view.page} of ${pages}` : count}</p>
-        <Announcer message={total === 0 ? "No items found." : `${count}, page ${view.page} of ${pages}.`} />
+        <p className="text-muted">{busy ? "Looking…" : total === 0 ? nothing : pages > 1 ? `${count}, page ${view.page} of ${pages}` : count}</p>
+        <Announcer message={total === 0 ? nothing : `${count}, page ${view.page} of ${pages}.`} />
         {items.length > 0 ? (
           <ul role="list" aria-label="Photos and videos" className={cn(gridClasses, "transition-opacity duration-(--duration-component)", busy && "opacity-50")}>
             {items.map((item) => (
@@ -103,9 +94,7 @@ export function Library({ items, total, pages, view, storage }: LibraryProps) {
               </li>
             ))}
           </ul>
-        ) : (
-          <p className={cn("py-6 text-muted", busy && "opacity-50")}>{isNarrowed(view) ? "Nothing matches. Try fewer words, or take a filter away." : "The library is empty. Choose files above to add the first ones."}</p>
-        )}
+        ) : null}
         {pages > 1 ? (
           <nav aria-label="Pages of the library" className="flex flex-wrap items-center justify-between gap-3 pt-3">
             <p className="text-muted">

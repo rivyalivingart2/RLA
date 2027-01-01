@@ -6,7 +6,7 @@ import type { Db } from "@/db/client";
 import { categories, collections, media, productFields, productImages, productVariants, products, redirects, revisions, staff as staffTable, type LocalizedText, type ProductStatus } from "@/db/schema";
 import { mediaSrc, mediaSrcSet, mediaThumbSrc } from "@/features/media/address";
 import type { Staff } from "@/features/staff/store";
-import { changedParts, draftDocSchema, draftEnvelopeSchema, isUuid, productReferencePattern, publishProblems, reservedSlugs, type DocField, type DocImage, type DraftEnvelope, type ProductDoc } from "./doc";
+import { changedParts, describedTwice, draftDocSchema, draftEnvelopeSchema, isUuid, productReferencePattern, publishProblems, reservedSlugs, sameText, type DocField, type DocImage, type DraftEnvelope, type ProductDoc } from "./doc";
 import { slugify } from "./types";
 
 /* -------------------------------------------------------------------------- */
@@ -38,8 +38,12 @@ export type StudioProductRow = {
   image?: { src: string; alt: string; visualization: boolean };
 };
 
-/** A library picture that a product uses. `src` is null for a picture that cannot be shown yet; `srcSet` names the ready copies of an upload. */
-export type StudioPicture = { src: string | null; srcSet?: string; width: number | null; height: number | null; visualization: boolean; focalX: number; focalY: number };
+/**
+ * A library picture that a product uses. `src` is null for a picture that
+ * cannot be shown yet; `srcSet` names the ready copies of an upload. `alt` is
+ * its description in the library as it is now, which a draft's may differ from.
+ */
+export type StudioPicture = { src: string | null; srcSet?: string; alt: LocalizedText; width: number | null; height: number | null; visualization: boolean; focalX: number; focalY: number };
 
 /** One product, for the editor. */
 export type StudioProduct = {
@@ -60,9 +64,13 @@ export type StudioProduct = {
 /** Someone else saved first: the version now, and who saved last and when (ISO time). */
 export type Conflict = { ok: false; reason: "conflict"; version: number; by: string; at: string };
 export type SaveResult = { ok: true; version: number } | { ok: false; reason: "unknown" } | Conflict;
-/** `changed` names the parts that were published. It is empty when nothing visible changed. */
+/**
+ * `changed` names the parts that were published. It is empty when nothing
+ * visible changed. `described` is there when the description of a picture was
+ * changed in the library with it: the picture's id and what it says now.
+ */
 export type PublishResult =
-  | { ok: true; version: number; changed: string[] }
+  | { ok: true; version: number; changed: string[]; described?: { mediaId: string; alt: LocalizedText }[] }
   | { ok: false; reason: "forbidden" }
   | { ok: false; reason: "unknown" }
   | Conflict
@@ -93,8 +101,6 @@ function readDraft(value: unknown): DraftEnvelope | undefined {
   const parsed = draftEnvelopeSchema.safeParse(value);
   return parsed.success ? parsed.data : undefined;
 }
-
-const sameText = (a: LocalizedText, b: LocalizedText) => a.en === b.en && (a.hi ?? "") === (b.hi ?? "") && (a.gu ?? "") === (b.gu ?? "");
 
 /**
  * A draft's pictures with the descriptions they have in the library today,
@@ -234,6 +240,7 @@ export async function getStudioProduct(db: Db, staff: Staff, id: string): Promis
     {
       src: mediaSrc(picture),
       srcSet: mediaSrcSet(picture),
+      alt: picture.alt,
       width: picture.width,
       height: picture.height,
       visualization: picture.visualization,
@@ -423,7 +430,13 @@ export async function publishProduct(db: Db, staff: Staff, id: string, version: 
   if (categoryRows.length === 0) problems.push("Choose a category.");
   if (slugRows.length > 0) problems.push(addressTaken(wanted.slug));
   wanted.images.forEach((image, index) => {
-    if (!pictureOf.has(image.mediaId)) problems.push(`Picture ${index + 1} is no longer in the library. Remove it from the product.`);
+    const picture = pictureOf.get(image.mediaId);
+    if (!picture) problems.push(`Picture ${index + 1} is no longer in the library. Remove it from the product.`);
+    // Two people wrote one: neither may replace the other's without the owner having seen both.
+    else if (describedTwice(image, picture.alt)) {
+      const now = picture.alt.en === image.alt.en ? "It differs in Hindi or Gujarati." : `It now says "${picture.alt.en}".`;
+      problems.push(`Picture ${index + 1}: its description was changed in the library after this draft was written. ${now} Choose at the picture which one to keep.`);
+    }
   });
   if (problems.length > 0) return { ok: false, reason: "invalid", problems };
 
@@ -438,6 +451,8 @@ export async function publishProduct(db: Db, staff: Staff, id: string, version: 
   const originalAt = row.publishedAt && changed.length > 0 && revisionRows.length === 0 ? new Date(Math.min(row.publishedAt.getTime(), now.getTime() - 1)) : undefined;
   const oldPath = `/shop/${row.slug}`;
   const newPath = `/shop/${doc.slug}`;
+  // A picture's description belongs to the picture, so one that was changed here is kept with it in the library.
+  const described = doc.images.filter((image) => !sameText(pictureOf.get(image.mediaId)!.alt, image.alt)).map(({ mediaId, alt }) => ({ mediaId, alt, before: pictureOf.get(mediaId)!.alt }));
 
   const statements: BatchItem<"pg">[] = [
     db.delete(productVariants).where(and(eq(productVariants.productId, id), keptIds.length > 0 ? notInArray(productVariants.id, keptIds) : undefined)),
@@ -451,8 +466,11 @@ export async function publishProduct(db: Db, staff: Staff, id: string, version: 
 
     db.delete(productImages).where(eq(productImages.productId, id)),
     db.insert(productImages).values(doc.images.map((image, index) => ({ productId: id, mediaId: image.mediaId, role: image.role, sortOrder: index + 1 }))),
-    // A picture's description belongs to the picture, so one that was changed here is kept with it in the library.
-    ...doc.images.flatMap((image) => (sameText(pictureOf.get(image.mediaId)!.alt, image.alt) ? [] : [db.update(media).set({ alt: image.alt }).where(eq(media.id, image.mediaId))])),
+    ...described.flatMap(({ mediaId, alt, before }): BatchItem<"pg">[] => [
+      // Stops the batch in the same way when the library says something else than it did a moment ago.
+      db.execute(sql`select 1 / count(*) as current from (select 1 from ${media} where ${media.id} = ${mediaId} and ${media.alt} = ${JSON.stringify(before)}::jsonb for update) as held`),
+      db.update(media).set({ alt }).where(eq(media.id, mediaId)),
+    ]),
 
     db.delete(productFields).where(eq(productFields.productId, id)),
     ...(doc.fields.length > 0
@@ -523,10 +541,15 @@ export async function publishProduct(db: Db, staff: Staff, id: string, version: 
         .returning({ version: products.version }),
       ...statements,
     ]);
-    return { ok: true, version: saved.version, changed };
+    return { ok: true, version: saved.version, changed, ...(described.length > 0 ? { described: described.map(({ mediaId, alt }) => ({ mediaId, alt })) } : {}) };
   } catch (error) {
     const failure = databaseError(error);
-    if (failure.code === divisionByZero) return refusal(db, id);
+    if (failure.code === divisionByZero) {
+      const refused = await refusal(db, id);
+      // The product itself is as it was, so it was the description of a picture that somebody changed meanwhile.
+      const pictures = refused.reason === "conflict" && refused.version === version;
+      return pictures ? { ok: false, reason: "invalid", problems: ["A picture's description was changed in the library just now. Publish again to see what it says."] } : refused;
+    }
     // Another product took the address between the check above and the save.
     if (failure.constraint === "products_slug_unique") return { ok: false, reason: "invalid", problems: [addressTaken(doc.slug)] };
     throw error;
@@ -570,7 +593,10 @@ export async function listRevisions(db: Db, staff: Staff, id: string): Promise<R
 
 /**
  * Puts an earlier published version back as the draft. Nothing is published:
- * the owner looks at it and publishes it like any other draft.
+ * the owner looks at it and publishes it like any other draft. That brings
+ * back how its pictures were described then, too, which the library may have
+ * bettered since: each goes in beside what the library says today, as if it
+ * had been written in the draft just now.
  */
 export async function restoreRevision(db: Db, staff: Staff, id: string, revisionId: string, version: number, now = new Date()): Promise<SaveResult> {
   if (!isUuid(revisionId)) return { ok: false, reason: "unknown" };
@@ -581,5 +607,9 @@ export async function restoreRevision(db: Db, staff: Staff, id: string, revision
     .limit(1);
   const snapshot = snapshotSchema.safeParse(revision?.snapshot);
   if (!snapshot.success) return { ok: false, reason: "unknown" };
-  return saveProductDraft(db, staff, id, version, snapshot.data.doc, now);
+  const { doc } = snapshot.data;
+  const library = doc.images.length > 0 ? await db.select({ id: media.id, alt: media.alt }).from(media).where(inArray(media.id, doc.images.map((image) => image.mediaId))) : [];
+  const altOf = new Map(library.map((picture) => [picture.id, picture.alt]));
+  const images = doc.images.map((image) => ({ ...image, ...(altOf.has(image.mediaId) ? { libraryAlt: altOf.get(image.mediaId) } : {}) }));
+  return saveProductDraft(db, staff, id, version, { ...doc, images }, now);
 }

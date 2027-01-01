@@ -128,6 +128,22 @@ test("the home page's picture in two crops is as it was, and takes uploads and t
   assert.ok(uploaded.includes(`src="/uploads/${id}/1600.webp"`) && uploaded.includes(`srcSet="${copies}"`) && !uploaded.includes("--focus"));
 });
 
+test("no picture of the gallery stands beside an empty place, and one with a row to itself asks for a copy as wide as that row", () => {
+  const t = getDictionary("en");
+  const asked = (...roles: ProductImage["role"][]) => {
+    const images = roles.map((role, index): ProductImage => ({ ...centred, src: `/uploads/${id}/${index}.webp`, alt: "", role, visualization: true }));
+    const html = renderToStaticMarkup(createElement(ProductGallery, { images, productName: "Tray", labels: { ...t.product, ...t.common } }));
+    return html.split("<button").slice(1).map((tile) => [/ (aspect-\S+?)[ "]/.exec(tile)?.[1], /sizes="[^"]* (\d+vw)"/.exec(tile)?.[1]]);
+  };
+  const tile = ["aspect-[4/5]", "75vw"];
+  const first = ["aspect-[4/5]", "153vw"];
+  assert.deepEqual(asked("gallery", "gallery", "scene", "gallery"), [first, tile, ["aspect-video", "92vw"], tile]);
+  assert.deepEqual(asked("gallery", "scene", "gallery"), [first, tile, tile], "with an odd number a room scene is a tile like the others");
+  assert.deepEqual(asked("gallery", "gallery"), [first, ["aspect-[5/4]", "98vw"]], "without a room scene the last picture takes the row");
+  assert.deepEqual(asked("scene", "gallery", "gallery", "gallery"), [first, tile, tile, ["aspect-[5/4]", "98vw"]]);
+  assert.deepEqual(asked("gallery"), [first]);
+});
+
 /* -------------------------------------------------------------------------- */
 /* "Design visualization"                                                      */
 /* -------------------------------------------------------------------------- */

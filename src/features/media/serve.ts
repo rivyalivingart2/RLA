@@ -6,10 +6,26 @@ import { fileInfo, readFile, readFileRange, type FileInfo } from "@/lib/storage"
 import { uploadLimits } from "./rules";
 import { mediaFolder } from "./studio";
 
-/** An item's files never change, so a browser may keep them for a year, and a host's shared cache for a month. */
-const keepPublic = "public, max-age=31536000, s-maxage=2592000, immutable";
-/** For a part of a video: a shared cache could mistake the part for the whole file, so only the visitor's own browser keeps it. */
+/**
+ * An item's files never change, so a browser may keep them for a year. A
+ * host's shared cache may keep them for a week only, because it goes on giving
+ * out a picture that was deleted. The question before deleting says so.
+ */
+const keepPublic = "public, max-age=31536000, s-maxage=604800, immutable";
+/**
+ * For a part of a video: a shared cache could mistake the part for the whole
+ * file, so only the visitor's own browser keeps it. Playing a film again then
+ * costs the website nothing.
+ */
 const keepPrivate = "private, max-age=31536000, immutable";
+
+/**
+ * The most of a video that one answer holds: three parts, 6 MB. The browser
+ * asks for the rest by itself. Chrome keeps a film for the next visit only
+ * when everything after the first answer fits in the second, so a short film
+ * (under 10 MB, as the uploader advises) is read from the database once.
+ */
+const mostInAnswer = 3 * uploadLimits.chunkBytes;
 
 const gone = () => new Response("Not found", { status: 404, headers: { "Cache-Control": "no-store" } });
 
@@ -26,18 +42,21 @@ function askedRange(header: string | null, bytes: number): { start: number; end:
   return { start: Number(from), end: to ? Math.min(Number(to), bytes - 1) : bytes - 1 };
 }
 
-/** A whole file, read and sent piece by piece, so that it is never in memory as a whole. Reading stops when the visitor leaves. */
-function streamed(db: Db, key: string, info: FileInfo): ReadableStream<Uint8Array> {
-  let sent = 0;
-  return new ReadableStream({
+/** A file from `start` up to, not including, `end`, read and sent part by part, so that it is never in memory as a whole. Reading stops when the visitor leaves. */
+function streamed(db: Db, key: string, info: FileInfo, start = 0, end = info.bytes): ReadableStream<Uint8Array> {
+  const size = info.chunkBytes ?? uploadLimits.chunkBytes;
+  let at = start;
+  const source: UnderlyingDefaultSource<Uint8Array> = {
     async pull(controller) {
-      const piece = await readFileRange(db, key, sent, sent + (info.chunkBytes ?? uploadLimits.chunkBytes), info);
+      const piece = await readFileRange(db, key, at, Math.min((Math.floor(at / size) + 1) * size, end), info);
       if (!piece) return controller.error(new Error("A part of the file is not there"));
-      sent += piece.length;
+      at += piece.length;
       if (piece.length > 0) controller.enqueue(new Uint8Array(piece));
-      if (sent >= info.bytes) controller.close();
+      if (at >= end) controller.close();
     },
-  });
+  };
+  // 0: no part is read before the one in front of it is on its way, as the visitor may be gone by then.
+  return new ReadableStream(source, { highWaterMark: 0 });
 }
 
 /**
@@ -76,12 +95,9 @@ export async function serveUpload(db: Db, request: Request, { id, file }: { id: 
   if (range === "impossible") return new Response(null, { status: 416, headers: { "Content-Range": `bytes */${info.bytes}`, "Accept-Ranges": "bytes", "Cache-Control": "no-store" } });
   if (range === "none") return new Response(streamed(db, key, info), { headers: whole });
 
-  // At most one part's worth in each answer. A browser asks for the rest by itself.
-  const end = Math.min(range.end, range.start + uploadLimits.chunkBytes - 1);
-  const data = await readFileRange(db, key, range.start, end + 1, info);
-  if (!data) return gone();
-  return new Response(new Uint8Array(data), {
+  const end = Math.min(range.end + 1, range.start + mostInAnswer);
+  return new Response(streamed(db, key, info, range.start, end), {
     status: 206,
-    headers: { ...whole, "Cache-Control": keepPrivate, "Content-Length": String(data.length), "Content-Range": `bytes ${range.start}-${end}/${info.bytes}` },
+    headers: { ...whole, "Cache-Control": keepPrivate, "Content-Length": String(end - range.start), "Content-Range": `bytes ${range.start}-${end - 1}/${info.bytes}` },
   });
 }

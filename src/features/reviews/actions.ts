@@ -6,7 +6,7 @@ import { preparePhoto } from "@/features/media/images";
 import { getCatalogueProduct } from "@/features/products/queries";
 import { defaultLocale, isLocale } from "@/i18n/config";
 import { addressFrom, countAttempt, visitorKey } from "@/lib/rate-limit";
-import { privateStorageCapBytes, storedBytes } from "@/lib/storage";
+import { customerPhotosFit } from "@/lib/storage";
 import { storableText } from "@/lib/text";
 import { checkReview, reviewLimits, type ReviewProblem } from "./schema";
 import { savePendingReview } from "./store";
@@ -38,7 +38,7 @@ export async function submitReview(formData: FormData): Promise<ReviewFormResult
     const visitor = visitorKey(addressFrom(await headers()), process.env.SESSION_SECRET || process.env.DATABASE_URL);
     if ((await countAttempt(db, "review", visitor)) > reviewLimits.attemptsPerHour) return { formProblem: "rateLimited" };
     // A full photo store never blocks a review: it is saved without its photo.
-    const room = photo ? (await storedBytes(db)) + photo.data.length <= privateStorageCapBytes : false;
+    const room = photo ? await customerPhotosFit(db, photo.data.length) : false;
     await savePendingReview(db, product.id, checked.review, isLocale(raw.locale) ? raw.locale : defaultLocale, room && photo ? photo : undefined);
   } catch (error) {
     console.error("Review could not be saved", error);

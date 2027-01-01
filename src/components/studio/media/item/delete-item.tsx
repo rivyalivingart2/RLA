@@ -4,12 +4,13 @@ import { LoaderCircle } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { ConfirmDialog } from "@/components/studio/confirm-dialog";
+import { counted } from "@/components/studio/format";
 import { sentElsewhere } from "@/components/studio/sent-elsewhere";
 import { Button } from "@/components/ui/button";
 import type { MediaKind } from "@/features/media/rules";
 import { deleteMediaAction } from "@/features/media/studio-actions";
 import { rememberDeleted } from "./deleted-note";
-import { nounOf } from "./item-doc";
+import { nounOf } from "../words";
 
 type DeleteItemProps = {
   id: string;
@@ -19,10 +20,12 @@ type DeleteItemProps = {
   owner: boolean;
   source: "upload" | "site";
   used: boolean;
+  /** The names of the products with an earlier published version that shows it. */
+  earlierIn: string[];
 };
 
 /** The last thing on the page: the button that deletes the item, or the one line that says why it cannot be deleted. */
-export function DeleteItem({ id, kind, name, owner, source, used }: DeleteItemProps) {
+export function DeleteItem({ id, kind, name, owner, source, used, earlierIn }: DeleteItemProps) {
   const router = useRouter();
   const [error, setError] = useState("");
   const [deleting, startDeleting] = useTransition();
@@ -36,6 +39,9 @@ export function DeleteItem({ id, kind, name, owner, source, used }: DeleteItemPr
         : used
           ? `This ${noun} is used, so it cannot be deleted. Take it out of the places above first.`
           : undefined;
+
+  const [first, ...others] = earlierIn;
+  const lostWith = first ? ` An earlier version of ${others.length === 0 ? first : `${first} and of ${counted(others.length, "other product", "other products")}`} shows it. Should you bring that version back, this ${noun} will be missing from it.` : null;
 
   const remove = () => {
     if (deleting) return;
@@ -74,7 +80,7 @@ export function DeleteItem({ id, kind, name, owner, source, used }: DeleteItemPr
           blocked={deleting}
           onConfirm={remove}
         >
-          It leaves the library and its files are removed. This cannot be undone.
+          It leaves the library and its files are removed. This cannot be undone. Someone who has its address may still see a copy for up to a week.{lostWith}
         </ConfirmDialog>
       )}
       <p role="alert" className="text-(length:--text-small) text-error">

@@ -9,6 +9,7 @@ import {
   ResinDropIcon,
   ResinPieceIcon,
 } from "@/components/icons";
+import { listCaption, ListNote } from "@/components/site/picture";
 import { ProductCard } from "@/components/site/product-card";
 import { Accordion, AccordionItem } from "@/components/ui/accordion";
 import { Button } from "@/components/ui/button";
@@ -575,7 +576,7 @@ export default async function StyleGuidePage() {
                 </AccordionItem>
                 <AccordionItem value="pictures" question="How are product pictures captioned?">
                   Product pictures are design visualizations and always say so. Real photographs of finished pieces
-                  belong in Creations.
+                  are never captioned that way.
                 </AccordionItem>
               </Accordion>
             </Part>
@@ -610,6 +611,7 @@ export default async function StyleGuidePage() {
                 {sample ? (
                   <div className="max-w-64">
                     <ProductCard product={toSummary(sample)} href={href(`/shop/${sample.slug}`)} price={priceLine(toSummary(sample), locale, t)} />
+                    <ListNote className="mt-4">{listCaption([toSummary(sample)], t.shop).note}</ListNote>
                   </div>
                 ) : null}
               </Part>
@@ -643,7 +645,7 @@ export default async function StyleGuidePage() {
                   <dd className="type-studio-metric mt-1">{groups.length}</dd>
                 </div>
               </dl>
-              <div className="mt-8 overflow-x-auto">
+              <div role="region" aria-label="Example of a data table" tabIndex={0} className="mt-8 overflow-x-auto">
                 <table className="type-studio-table w-full min-w-[34rem]">
                   <thead>
                     <tr>

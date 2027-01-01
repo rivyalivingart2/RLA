@@ -15,6 +15,10 @@ type LeaveGuardProps = {
   title?: string;
   text?: string;
   leaveLabel?: string;
+  /** Done when the person chooses to leave, before the other page opens: for work that would otherwise wait out of sight. */
+  onLeave?: () => void;
+  /** True where the part of the address after the question mark only changes what the page lists. A link to the same page is then no leaving. */
+  samePage?: boolean;
 };
 
 /**
@@ -36,6 +40,8 @@ export function LeaveGuard({
   title = "Leave without saving?",
   text = "This page has changes that are not saved. Save them first if you want to keep them.",
   leaveLabel = "Leave without saving",
+  onLeave,
+  samePage = false,
 }: LeaveGuardProps) {
   const router = useRouter();
   // The question is gone when the person comes back to the page they chose to leave.
@@ -65,7 +71,7 @@ export function LeaveGuard({
       const to = new URL(link.href, window.location.href);
       // Another site is the browser's warning to give. The same page is no leaving at all.
       if (to.origin !== window.location.origin) return;
-      if (to.pathname === window.location.pathname && to.search === window.location.search) return;
+      if (to.pathname === window.location.pathname && (samePage || to.search === window.location.search)) return;
       event.preventDefault();
       pressed.current = link;
       leave.current = () => router.push(`${to.pathname}${to.search}${to.hash}`);
@@ -98,7 +104,7 @@ export function LeaveGuard({
       window.removeEventListener("click", onClick, true);
       window.removeEventListener("submit", onSubmit, true);
     };
-  }, [active, own, router, setAsking]);
+  }, [active, own, router, samePage, setAsking]);
 
   return (
     <Dialog key={life} open={asking} onOpenChange={setAsking}>
@@ -128,6 +134,7 @@ export function LeaveGuard({
               const go = leave.current;
               leave.current = null;
               setAsking(false);
+              onLeave?.();
               go?.();
             }}
           >

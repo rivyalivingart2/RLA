@@ -1,6 +1,7 @@
 import { MessageCircle } from "lucide-react";
 import Link from "next/link";
 import { Fragment, type ReactNode } from "react";
+import { listCaption, ListNote } from "@/components/site/picture";
 import { ProductCard } from "@/components/site/product-card";
 import { ProductGallery } from "@/components/site/product-gallery";
 import { SaveButton } from "@/components/site/save-button";
@@ -89,6 +90,7 @@ export function ProductView({ product, similar, locale, t, href, whatsapp, previ
   const delivery = product.deliveryDays === 1 ? t.product.deliveryOne : product.deliveryDays ? format(t.product.delivery, { days: product.deliveryDays }) : "";
   const terms = !starting.priceInr ? t.product.priceOnRequestNote : starting.priceFrom ? "" : t.product.madeToOrder;
   const small = [delivery, terms].filter(Boolean).join(" ");
+  const similarCaption = listCaption(similar, t.shop);
   const saveLabels = { save: format(t.common.save, { name: product.name }), unsave: format(t.common.unsave, { name: product.name }) };
   const askLine = "mt-3 inline-flex min-h-11 items-center gap-2 text-(length:--text-small) text-muted transition-colors duration-(--duration-micro) hover:text-accent-strong";
   const ask = (
@@ -224,10 +226,11 @@ export function ProductView({ product, similar, locale, t, href, whatsapp, previ
             <ul inert={preview} className="mt-8 grid grid-cols-2 gap-x-4 gap-y-10 sm:gap-x-6 lg:grid-cols-4">
               {similar.map((other) => (
                 <li key={other.id}>
-                  <ProductCard product={other} href={href(`/shop/${other.slug}`)} price={priceLine(other, locale, t)} sizes="(min-width: 1024px) 22vw, 46vw" />
+                  <ProductCard product={other} href={href(`/shop/${other.slug}`)} price={priceLine(other, locale, t)} sizes="(min-width: 1024px) 22vw, 46vw" mark={similarCaption.markOf(other)} />
                 </li>
               ))}
             </ul>
+            <ListNote>{similarCaption.note}</ListNote>
           </section>
         ) : null}
       </div>

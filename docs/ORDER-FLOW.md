@@ -19,7 +19,7 @@ The rules for each field are in section 6 of `docs/PLAN.md` and live in one plac
 
 - **Questions.** A product's own questions come from `product_fields`. Two of them, "Delivery city" and "Preferred timing", are not shown, because the delivery step already asks for the full address and the date needed. A custom order uses a fixed set of questions (`src/features/orders/custom.ts`).
 - **Answers** are saved in English, in the order they were asked, so Studio and the WhatsApp message read the same in every language.
-- **Photos.** The browser makes each photo smaller before sending, because hosts refuse requests much above 4 MB. The server never trusts that: it checks and shrinks every photo itself. All private files together are capped at 300 MB.
+- **Photos.** The browser makes each photo smaller before sending, because hosts refuse requests much above 4 MB. The server never trusts that: it checks and shrinks every photo itself. Customers' photos and the library's uploads share 300 MB. Uploads to the library stop at 250 MB, so that the last 50 MB stay free for customers.
 - **Attempts.** At most 6 orders an hour from one visitor. The visitor is counted by a hash of their network address mixed with a secret, never by the address itself.
 - **Order ID.** `RLA-` and ten random characters, for example `RLA-7KQ4M-X2PDB`.
 - **Receipt.** Its address holds the order ID. For 24 hours it shows what the customer sent; after that only the piece and the status. It is never listed by search engines and never cached.

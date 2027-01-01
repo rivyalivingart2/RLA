@@ -7,7 +7,7 @@ import { logActivity } from "@/features/staff/store";
 import { loginEnded } from "@/lib/auth/constants";
 import { requireStaff } from "@/lib/auth/session";
 import { finishSchema, startSchema, uploadProblems } from "./rules";
-import type { MediaItem } from "./studio";
+import { logMediaEdit, type MediaItem } from "./studio";
 import { cancelUpload, finishUpload, startUpload } from "./upload";
 
 /** `gone`: the upload cannot be tried again, the file has to be chosen anew. `loggedOut`: the login has ended, and nothing was changed. */
@@ -43,6 +43,7 @@ export async function finishUploadAction(input: unknown): Promise<FinishUploadRe
   }
   const { item } = result;
   if (!result.again) await logActivity(getDb(), staff, "media.add", `Added a ${item.kind === "video" ? "video" : "picture"} to the library: ${item.alt.en}`, { type: "media", id: item.id });
+  else if (result.corrected) await logMediaEdit(getDb(), staff, item.id, item.alt.en);
   // So that the library the browser kept has the new item in it. Work typed on the open page stays.
   refresh();
   return { ok: true, item };

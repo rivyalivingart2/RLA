@@ -5,8 +5,10 @@ import { useEffect, useRef, useState, useTransition, type RefObject } from "reac
 import { useQuestion } from "@/components/studio/confirm-dialog";
 import { counted } from "@/components/studio/format";
 import { LeaveGuard } from "@/components/studio/leave-guard";
+import { LoginLink } from "@/components/studio/login-link";
 import { UploadArea } from "@/components/studio/media/upload-area";
 import { useUploads } from "@/components/studio/media/use-upload";
+import { shows } from "@/components/studio/media/words";
 import { useWindow } from "@/components/studio/use-window";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
@@ -23,6 +25,8 @@ import { Thumb } from "./thumb";
 const searchLimit = 60;
 
 type MediaPickerProps = {
+  /** The person who is logged in. */
+  staffId: string;
   /** The library ids of the pictures the product has already. They are not offered again. */
   used: string[];
   /** How many more pictures the product may take. */
@@ -38,7 +42,7 @@ type MediaPickerProps = {
  * first, with a search box. Tick some, then add them together. A new picture
  * is ticked as soon as it is in the library.
  */
-export function MediaPicker({ used, room, onAdd, buttonRef }: MediaPickerProps) {
+export function MediaPicker({ staffId, used, room, onAdd, buttonRef }: MediaPickerProps) {
   // A window left open is gone when the person comes back to the page.
   const [open, setOpen, life] = useWindow();
   const [search, setSearch] = useState("");
@@ -59,8 +63,8 @@ export function MediaPicker({ used, room, onAdd, buttonRef }: MediaPickerProps) 
 
   const tick = (before: StudioMedia[], picture: StudioMedia) => (before.length >= room || before.some((candidate) => candidate.id === picture.id) ? before : [...before, picture]);
   const uploads = useUploads({
+    staffId,
     only: "image",
-    whenLeft: "drop",
     onAdded: (picture) => {
       setFresh((before) => [picture, ...before]);
       setChosen((before) => tick(before, picture));
@@ -100,22 +104,35 @@ export function MediaPicker({ used, room, onAdd, buttonRef }: MediaPickerProps) 
     }
   };
 
-  /** Closes the window, after a question when an upload would be lost with it. `first` is done on the way. */
-  const close = (first?: () => void) => {
+  /** Closes the window, after a question when something would be lost or left out with it. */
+  const close = (adding?: StudioMedia[]) => {
     const go = () => {
-      first?.();
+      if (adding) onAdd(adding);
       onOpenChange(false);
     };
     const left = uploads.unfinished;
-    if (left === 0) return go();
     const one = left === 1;
+    if (left > 0) {
+      return ask(
+        {
+          title: one ? "Close without adding 1 file?" : `Close without adding ${left} files?`,
+          text: `${one ? "It is" : "They are"} not in the library yet. What was sent of ${one ? "it" : "them"}, and what you wrote, is thrown away.`,
+          confirm: one ? "Close without it" : "Close without them",
+          cancel: "Keep the window open",
+          danger: true,
+        },
+        go,
+      );
+    }
+    // Too late to stop, so nothing is lost. But whoever adds pictures to the product just now may be counting on this one.
+    const onItsWay = uploads.rows.filter((row) => row.phase === "adding").length;
+    if (!adding || onItsWay === 0) return go();
     ask(
       {
-        title: one ? "Close without adding 1 file?" : `Close without adding ${left} files?`,
-        text: `${one ? "It is" : "They are"} not in the library yet. What was sent of ${one ? "it" : "them"}, and what you wrote, is thrown away.`,
-        confirm: one ? "Close without it" : "Close without them",
-        cancel: "Keep the window open",
-        danger: true,
+        title: `${counted(onItsWay, "file is", "files are")} still being added to the library`,
+        text: `${onItsWay === 1 ? "It" : "They"} will be in the library, but not in this product.`,
+        confirm: "Close the window",
+        cancel: "Wait",
       },
       go,
     );
@@ -176,12 +193,13 @@ export function MediaPicker({ used, room, onAdd, buttonRef }: MediaPickerProps) 
               dropWords="or drop them anywhere in this window"
               noteOn={(picture) => (chosen.some((candidate) => candidate.id === picture.id) ? "It is ticked below." : used.includes(picture.id) ? undefined : "It is in the library, not ticked.")}
             />
-            <Field label="Search the library" hint="Words from a picture's description or file name.">
+            <Field label="Search the library" hint="Words from a picture's description or caption.">
               <Input ref={searchBox} type="search" value={search} onChange={(event) => onSearch(event.target.value)} maxLength={100} autoComplete="off" />
             </Field>
             <p role="status" aria-busy={looking || undefined} className={cn("text-(length:--text-small)", failed ? "text-error" : "text-muted")}>
               {state}
             </p>
+            {failed === loginEnded ? <LoginLink className="-mt-4 text-(length:--text-small)" /> : null}
 
             {offered.length > 0 ? (
               <ul role="list" className="grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -203,7 +221,7 @@ export function MediaPicker({ used, room, onAdd, buttonRef }: MediaPickerProps) 
                       >
                         <Thumb picture={picture} sizes="(min-width: 640px) 200px, 45vw" className="aspect-square w-full" />
                         <span className="line-clamp-3 text-(length:--text-small) leading-snug wrap-anywhere">{picture.alt.en.trim() || "No description yet"}</span>
-                        {picture.visualization ? <span className="type-caption">Design visualization</span> : null}
+                        <span className="type-caption text-balance">{shows("image", picture.visualization)}</span>
                         {on ? (
                           <span aria-hidden="true" className="absolute right-3 top-3 grid size-6 place-items-center rounded-full bg-gold text-button-text">
                             <Check className="size-4" strokeWidth={3} />
@@ -223,7 +241,7 @@ export function MediaPicker({ used, room, onAdd, buttonRef }: MediaPickerProps) 
                 className="min-h-11"
                 aria-disabled={chosen.length === 0 || undefined}
                 onClick={() => {
-                  if (chosen.length > 0) close(() => onAdd(chosen));
+                  if (chosen.length > 0) close(chosen);
                 }}
               >
                 {chosen.length === 0 ? "Add pictures" : `Add ${counted(chosen.length, "picture", "pictures")}`}
@@ -237,7 +255,8 @@ export function MediaPicker({ used, room, onAdd, buttonRef }: MediaPickerProps) 
         </DialogContent>
       </Dialog>
       {questionWindow}
-      <LeaveGuard active={uploads.unfinished > 0} />
+      {/* A file that could not be added after the window was closed is out of sight, and goes when it opens again. */}
+      <LeaveGuard active={open && uploads.unfinished > 0} />
     </>
   );
 }

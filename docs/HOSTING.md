@@ -28,12 +28,24 @@ Code rule: never import a host's own package (`@netlify/*`, `@vercel/*`) outside
 
 Pictures and videos added in Studio, and customers' photos, are kept in this site's own Neon database.
 
-- **Room:** 300 MB for everything together, to stay inside the free database plan. The number is `privateStorageCapBytes` in `src/lib/storage/index.ts`. Studio shows how much is used and says so when it is nearly full. When it is full, customers cannot send photos with an order either.
+- **Room:** 300 MB for everything together, to stay inside the free database plan. Uploads to the library stop when all files together, customers' photos included, take up 250 MB. The last 50 MB are kept for customers, so a full library never stops a customer from sending photos with an order. The two numbers are `privateStorageCapBytes` and `libraryStorageCapBytes` in `src/lib/storage/index.ts`. Studio shows how much is used and says so when it is nearly full.
+- **Unfinished uploads:** a file counts with its full size as soon as it starts to be sent. One that is left unfinished for a day is removed when anyone in Studio starts the next upload.
 - **Limits:** a picture up to 20 MB, a video up to 40 MB. They are in `src/features/media/rules.ts`.
-- **Request sizes:** hosts refuse requests and answers much above 4 MB. So a file is sent from Studio in parts of 2 MB, kept in those parts, and a video goes to a visitor's browser piece by piece, at most 2 MB in each answer. The largest request of the site is an order with three photos, which the browser makes smaller first. Next.js itself allows 10 MB (`next.config.ts`); the host's own limit still applies.
+- **Request sizes:** hosts refuse requests much above 4 MB. So a file is sent from Studio in parts of 2 MB and kept in those parts. The largest request of the site is an order with three photos, which the browser makes smaller first. Next.js itself allows 10 MB (`next.config.ts`); the host's own limit still applies.
+- **Answer sizes:** a browser asks for a film in pieces, and each answer holds at most 6 MB, read and sent part by part. A request for the whole file is streamed in the same way. Neither is ever in the server's memory as a whole.
 - **Time:** adding a very large picture takes the server a few seconds, because it makes the smaller copies. A video is stored as it came and is not converted.
-- **Traffic:** pictures may be kept by the host's shared cache for a month. Videos are read from the database for every new visitor, which counts towards the database plan's traffic. Keep videos short.
+- **What a phone hides in a file:** a picture is saved anew, without the place where it was taken. In an MP4 the notes that hold that place are emptied when it is added; picture and sound stay as they were. A WebM is kept exactly as it came, because phones do not record in it: someone who converts a film to WebM has to leave the place out there.
+- **After deleting:** the files are gone from the database at once, but a host's shared cache may go on giving out a picture to someone who has its address, for up to a week. Studio says so before deleting.
 - **Addresses:** `/uploads/…` is served by the site itself, behind the same login lock as every page while the site is private. Uploaded pictures do not use the host's image service, because that fetches over the network and the lock would stop it.
+
+### Traffic, and why films have to be short
+
+Neon's free plan allows 5 GB of network traffic a month for the whole project (Neon's plans page, read on 1 January 2027). When it is used up the database stops, and with it orders and Studio. Files travel from the database at double their size.
+
+- **Pictures:** a host's shared cache may keep each one for a week, so it is read from the database about once a week for each place the host keeps it in.
+- **Films:** every visitor who plays one reads it from the database. A film of 10 MB uses about 20 MB each time it is played in full, so about 250 plays use up the whole month.
+- **Playing a film again:** the visitor's own browser keeps what it has read for a year, and then asks for nothing. Tried in Chrome's engine on this computer, not on a host: films of 4, 9 and 20 MB cost nothing to play again on the same page, and those of 4 and 9 MB nothing on later visits either. Above 12 MB Chrome does not keep a film for the next visit, and it is read again in full. Other browsers were not tried.
+- **The rules for films on public pages:** a film from the library never plays by itself. It is shown as a still with a play button, with `preload="none"`, so that it costs nothing until someone presses play. The film on the home page is a file in `public/videos`, which the host serves without the database, and is never an upload.
 
 ## Environment variables (same names on both hosts)
 

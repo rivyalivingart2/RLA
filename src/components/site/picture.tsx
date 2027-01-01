@@ -98,7 +98,7 @@ const focusOf = ({ focalX = 50, focalY = 50 }: Source) => `${focalX}% ${focalY}%
  * How a group of pictures says which of them are design visualizations. One
  * note under the pictures speaks for all of them. Where photographs of real
  * finished pieces are among them, each visualization carries a mark of its
- * own (`VisualizationMark`) and the note explains the mark.
+ * own (`PictureMark`) and the note explains the mark.
  */
 export function visualizationCaption(pictures: { visualization: boolean }[], labels: { visualizationNote: string; visualizationNoteMixed: string }): { marked: boolean; note?: string } {
   const some = pictures.some((picture) => picture.visualization);
@@ -106,7 +106,34 @@ export function visualizationCaption(pictures: { visualization: boolean }[], lab
   return { marked, note: marked ? labels.visualizationNoteMixed : some ? labels.visualizationNote : undefined };
 }
 
-/** "Design visualization", on the picture itself, in the top corner: the gallery's button to see it larger is at the bottom. Its frame must be `relative`. */
-export function VisualizationMark({ children }: { children: string }) {
-  return <span className="type-caption absolute left-2 top-2 max-w-[calc(100%-1rem)] rounded-(--radius-button) bg-scrim px-2 py-1 text-left text-foreground backdrop-blur-sm">{children}</span>;
+type Piece = { image?: { visualization: boolean } };
+
+/**
+ * The same for a list of pieces. One line under the list speaks for all its
+ * pictures (`ListNote`). Here it is the photographs of real finished pieces
+ * that carry a mark, where there are any: they are the few, and a mark on
+ * nearly every card would be noise. `markOf` gives the mark of a piece's card.
+ */
+export function listCaption(products: Piece[], labels: { finishedPiece: string; picturesNote: string; picturesNoteMixed: string }): { note?: string; markOf: (product: Piece) => string | undefined } {
+  const { marked, note } = visualizationCaption(
+    products.flatMap(({ image }) => image ?? []),
+    { visualizationNote: labels.picturesNote, visualizationNoteMixed: labels.picturesNoteMixed },
+  );
+  return { note, markOf: ({ image }) => (marked && image && !image.visualization ? labels.finishedPiece : undefined) };
+}
+
+/** The line under a list of pieces that says what their pictures are. Nothing when there is nothing to say. */
+export function ListNote({ children, className }: { children?: string; className?: string }) {
+  return children ? <p className={cn("type-caption mt-8 max-w-(--container-text)", className)}>{children}</p> : null;
+}
+
+/**
+ * What a picture is, on the picture itself: "Design visualization" in the
+ * gallery, "Photo of a real finished piece" on a card. In the top corner, or
+ * at the bottom where the top has buttons. Its frame must be `relative`.
+ */
+export function PictureMark({ children, bottom = false }: { children: string; bottom?: boolean }) {
+  return (
+    <span className={cn("type-caption absolute left-2 max-w-[calc(100%-1rem)] rounded-(--radius-button) bg-scrim px-2 py-1 text-left text-foreground backdrop-blur-sm", bottom ? "bottom-2" : "top-2")}>{children}</span>
+  );
 }

@@ -20,8 +20,9 @@ export type DocImage = {
   /**
    * The library's description of the picture when it came into this document.
    * While `alt` still says the same it was not changed here, so publishing
-   * leaves the library's own, which may be newer by then. Left out when that
-   * is not known: `alt` then counts as written here.
+   * leaves the library's own, which may be newer by then. When both were
+   * changed, publishing asks which to keep (`describedTwice`). Left out when
+   * it is not known: `alt` then counts as written here.
    */
   libraryAlt?: LocalizedText;
 };
@@ -212,6 +213,17 @@ export const draftEnvelopeSchema = z.object({
   savedBy: z.object({ id: z.string(), name: z.string() }),
   savedAt: z.iso.datetime(),
 });
+
+/** True when two texts read the same in every language. A language left out and an empty one are the same. */
+export const sameText = (a: LocalizedText, b: LocalizedText) => a.en === b.en && (a.hi ?? "") === (b.hi ?? "") && (a.gu ?? "") === (b.gu ?? "");
+
+/**
+ * True when a picture's description was changed in this document, and by
+ * someone else in the library meanwhile: somebody has to choose. Choosing sets
+ * `libraryAlt` to what the library says now. `library` is that text.
+ */
+export const describedTwice = ({ alt, libraryAlt }: Pick<DocImage, "alt" | "libraryAlt">, library: LocalizedText) =>
+  libraryAlt !== undefined && !sameText(alt, libraryAlt) && !sameText(library, libraryAlt) && !sameText(library, alt);
 
 /* -------------------------------------------------------------------------- */
 /* What stops a document from being published.                                 */

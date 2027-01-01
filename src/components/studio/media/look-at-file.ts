@@ -10,7 +10,7 @@ import { fileProblem, kindOfFile, uploadLimits, uploadProblems, type MediaKind }
 const tooBig = (bytes: number) => `${Math.ceil((bytes / MB) * 10) / 10} MB`;
 
 const heic = "This is an iPhone HEIC picture. Save it as JPG and choose it again.";
-const onlyHere = "Only pictures can be added here. A video is added on the page Photos and videos.";
+const onlyHere = "Only pictures can be added to a product. Videos can be kept in Photos and videos, but no page of the website shows them yet.";
 
 type Chosen = { name: string; type: string; size: number };
 

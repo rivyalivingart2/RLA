@@ -1,8 +1,10 @@
 import { Film, Play } from "lucide-react";
 import Link from "next/link";
+import { memo } from "react";
 import { FillPicture } from "@/components/studio/fill-picture";
 import { counted } from "@/components/studio/format";
 import type { MediaItem } from "@/features/media/studio";
+import { shows } from "./words";
 
 /** What the grid needs of a library item. */
 export type LibraryItem = Pick<MediaItem, "id" | "kind" | "src" | "srcSet" | "alt" | "visualization" | "focalX" | "focalY" | "useCount">;
@@ -10,11 +12,11 @@ export type LibraryItem = Pick<MediaItem, "id" | "kind" | "src" | "srcSet" | "al
 /** The grid of the library: two in a row on a phone, and as many as fit at 10 rem or more on a wider screen. */
 export const gridClasses = "grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(10rem,1fr))]";
 
-/** One item of the library: a picture with its description under it, and the whole of it a link to its own page. */
-export function MediaTile({ item }: { item: LibraryItem }) {
+/** One item of the library: a picture with its description under it, and the whole of it a link to its own page. Drawn again only when the server has something new about it. */
+export const MediaTile = memo(function MediaTile({ item }: { item: LibraryItem }) {
   const words = item.alt.en.trim();
   const film = item.kind === "video";
-  const shows = item.visualization ? "Design visualization" : film ? "Real piece" : "Photo of a real piece";
+  const what = shows(item.kind, item.visualization);
   const used = item.useCount > 0 ? `Used in ${counted(item.useCount, "place", "places")}` : "Not used";
   return (
     <Link href={`/studio/media/${item.id}`} className="group flex h-full flex-col gap-1.5 rounded-(--radius-image)">
@@ -34,9 +36,9 @@ export function MediaTile({ item }: { item: LibraryItem }) {
         ) : null}
       </span>
       <span className={words ? "line-clamp-2 leading-snug wrap-anywhere transition-colors duration-(--duration-micro) group-hover:text-accent-strong" : "leading-snug text-warning"}>{words || "No description yet"}</span>
-      <span className="type-caption leading-snug *:block">
-        <span>{film ? `Video · ${shows}` : shows}</span> <span>{used}</span>
+      <span className="type-caption text-balance leading-snug *:block">
+        <span>{film && item.visualization ? `Video · ${what}` : what}</span> <span>{used}</span>
       </span>
     </Link>
   );
-}
+});

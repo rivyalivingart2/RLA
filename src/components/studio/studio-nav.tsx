@@ -23,12 +23,14 @@ export function StudioNav({ links }: StudioNavProps) {
     const nav = row.current;
     const entry = nav?.querySelector<HTMLElement>("[aria-current]");
     if (!nav || !entry) return;
+    const end = entry.offsetLeft + entry.offsetWidth;
+    if (entry.offsetLeft >= nav.scrollLeft && end <= nav.scrollLeft + nav.clientWidth) return;
     // Only the row is moved, never the page.
     nav.scrollLeft = entry.offsetLeft - (nav.clientWidth - entry.offsetWidth) / 2;
   }, [current]);
 
   return (
-    <nav ref={row} aria-label="Studio" className="relative flex gap-1 overflow-x-auto px-2 py-3 lg:mt-2 lg:flex-col lg:overflow-visible">
+    <nav ref={row} aria-label="Studio" className="relative flex gap-1 overflow-x-auto px-2 py-3 md:gap-0 lg:mt-2 lg:flex-col lg:gap-1 lg:overflow-visible">
       {links.map(({ href, label }) => (
         <Link
           key={href}
