@@ -1,6 +1,8 @@
 "use client";
 
 import { RotateCcw } from "lucide-react";
+import { useRef } from "react";
+import { ConfirmDialog } from "@/components/studio/confirm-dialog";
 import { checkWith, type Checked, type EditorRevision, type EditorServer } from "@/components/studio/editor/draft-doc";
 import { EditorFrame } from "@/components/studio/editor/editor-frame";
 import { Hint, Section, smallButton } from "@/components/studio/editor/editor-parts";
@@ -131,11 +133,23 @@ export function SectionEditor({ section, revisions, revisionLimit, idleMinutes, 
 
 type WordsFieldProps = { field: HomeTextField; text: LocalizedText; onChange: (text: LocalizedText) => void; error?: string };
 
-/** One English text. Where it differs from the website's own words, a quiet button brings those back, with their own translations. */
+/**
+ * One English text. Where it differs from the website's own words, a quiet
+ * button brings those back, with their own translations. Translations written
+ * here belong to the English that goes, so they go with it: that is asked
+ * first, because they stand in a closed part of the page.
+ */
 function WordsField({ field, text, onChange, error }: WordsFieldProps) {
+  const box = useRef<HTMLDivElement>(null);
   const own = ownText(field).en;
+  const translated = [text.hi?.trim() && "Hindi", text.gu?.trim() && "Gujarati"].filter(Boolean);
+  const putBack = () => {
+    onChange({ en: own });
+    // The button goes with the words that differed. The keyboard carries on in the field it belonged to.
+    requestAnimationFrame(() => box.current?.querySelector<HTMLElement>("input, textarea")?.focus());
+  };
   return (
-    <div className="flex flex-col items-start gap-1">
+    <div ref={box} className="flex flex-col items-start gap-1">
       <TextField
         label={field.label}
         hint={field.hint}
@@ -149,11 +163,23 @@ function WordsField({ field, text, onChange, error }: WordsFieldProps) {
         className="w-full"
       />
       {text.en.trim() === own ? null : (
-        <button type="button" onClick={() => onChange({ en: own })} className={`${smallButton("ghost")} -ml-4`}>
-          <RotateCcw aria-hidden="true" />
-          Put the website&apos;s own words back
-          <span className="sr-only">: {field.label}</span>
-        </button>
+        <ConfirmDialog
+          trigger={
+            // Without translations the button does it at once, so it does not announce a question.
+            <button type="button" className={`${smallButton("ghost")} -ml-4`} {...(translated.length > 0 ? {} : { "aria-haspopup": undefined })}>
+              <RotateCcw aria-hidden="true" />
+              Put the website&apos;s own words back
+              <span className="sr-only">: {field.label}</span>
+            </button>
+          }
+          title="Put the website's own words back?"
+          confirm="Put them back"
+          cancel="Keep mine"
+          ask={translated.length > 0}
+          onConfirm={putBack}
+        >
+          Your {translated.join(" and ")} of this text {translated.length > 1 ? "go" : "goes"} as well. The website&apos;s own words come with translations of their own.
+        </ConfirmDialog>
       )}
     </div>
   );

@@ -38,8 +38,8 @@ test("collections and categories follow the order set in Studio, whatever order 
 });
 
 /** What the home page shows, by the products' references. */
-function shownAtHome(catalogue: Product[]) {
-  const { hero, collections, row, closing } = homePicks(catalogue);
+function shownAtHome(catalogue: Product[], arrivals?: string[]) {
+  const { hero, collections, row, closing } = homePicks(catalogue, arrivals?.map((id) => ({ id })));
   return { hero: hero?.id, faces: collections.map((collection) => collection.face?.id), row: row.map((product) => product.id), closing: closing?.id };
 }
 
@@ -75,4 +75,26 @@ test("a featured product stands for its collection, or else for its category", (
 
   // The piece in the hero is not shown a second time.
   assert.deepEqual(feature("DP001"), usual);
+});
+
+test("a piece in New arrivals is shown nowhere else on the page while there is another", () => {
+  const usual = shownAtHome(products);
+  assert.deepEqual(shownAtHome(products, []), usual, "without arrivals the page stays as it is");
+
+  // The usual face of a collection, the usual piece of a category and the piece of the closing call, all new.
+  const arrivals = ["DP013", "DP035", "DP085", "DP086"];
+  const page = shownAtHome(products, arrivals);
+  assert.deepEqual([page.faces, page.row, page.closing].flat().filter((id) => arrivals.includes(id!)), []);
+  assert.equal(page.hero, usual.hero, "the opening keeps its piece");
+  assert.equal(page.row.length, usual.row.length);
+  assert.equal(new Set([page.hero, ...page.faces, ...page.row, page.closing]).size, 1 + 3 + 15 + 1, "and nothing else comes twice either");
+
+  // A featured piece wins also when it is new.
+  const featured = products.map((product) => ({ ...product, featured: product.id === "DP035" }));
+  assert.equal(shownAtHome(featured, arrivals).faces[0], "DP035");
+
+  // A category, a collection or the flowers with nothing else show it again rather than nothing.
+  const consoles = products.filter((product) => product.category.slug === "consoles").map((product) => product.id);
+  assert.equal(shownAtHome(products, consoles).row[categoryOrder.indexOf("consoles")], usual.row[categoryOrder.indexOf("consoles")]);
+  assert.deepEqual(shownAtHome(products, products.map((product) => product.id)), usual);
 });

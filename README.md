@@ -23,7 +23,7 @@ npm run dev                  # http://localhost:3000
 | `npm test` | Run the unit tests |
 | `npm run db:generate` | Create a migration after changing `src/db/schema.ts` |
 | `npm run db:setup` | Apply migrations, each one completely or not at all, and load the starting catalogue if the database is empty (part of `npm run build`) |
-| `npm run db:local` | Start a throwaway database on this computer for trying orders and reviews. Run the site beside it with `DATABASE_URL=postgres://local:local@localhost:4444/rla`. Nothing in it is kept |
+| `npm run db:local` | Start a throwaway database on this computer for trying orders, reviews and everything in Studio. Run the site beside it with `DATABASE_URL=postgres://local:local@localhost:4444/rla`. Nothing in it is kept |
 
 ## Folder map
 
@@ -119,13 +119,13 @@ npm run dev                  # http://localhost:3000
 
 ## What is edited where
 
-Everything below is done in Studio, without touching the code. Staff save drafts; only the owner publishes, hides, deletes and changes settings. A draft is seen by visitors only after it is published.
+Everything below is done in Studio, without touching the code. Staff save drafts; only the owner publishes, hides, deletes and changes settings. Changes to something that is published are seen by visitors only after the owner publishes them. While the site is private, what was never published shows on it too, marked as a draft.
 
 | What | Where in Studio | Notes |
 |---|---|---|
 | Our story, Process, Materials and care, and the policies | Content, Pages | A policy also has the date it applies from |
 | Journal articles | Content, Journal | A changed address leaves the old one working |
-| Questions and answers | Content, Questions | Each needs a source or a linked policy. The owner can delete one for good |
+| Questions and answers | Content, Questions | Each needs a source or a linked policy. The owner can delete one for good; its last text can still be read under the list |
 | The home page: words, pictures, order, hidden sections | Content, Home page | Order and hiding are saved at once; words and pictures are drafted and published |
 | Products, and the text about each collection | Products | Prices, pictures, variants and order-form questions are in the product's editor |
 | Pictures, films, their descriptions and captions | Photos and videos | A description belongs to the picture, so it changes everywhere the picture is shown |

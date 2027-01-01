@@ -180,12 +180,14 @@
   "journal": {
     "title": "Journal",
     "intro": "Notes on planning, choosing and living with a made-to-order piece.",
-    "search": "Search the journal"
+    "search": "Search the journal",
+    "empty": "No articles yet."
   },
   "faq": {
     "title": "Questions",
     "intro": "Answers about ordering, materials, care and delivery.",
     "search": "Search the questions",
+    "empty": "No questions yet.",
     "policy": "Read the policy: {title}",
     "all": "All questions"
   },

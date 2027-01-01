@@ -61,7 +61,7 @@ export function ItemUses({ uses, kind }: { uses: MediaUse[]; kind: MediaKind }) 
                 ) : (
                   <p className="flex min-h-11 items-center wrap-anywhere">{name}</p>
                 )}
-                {use.draftOnly ? <p className="type-caption -mt-1 pb-2">Only in a saved draft: visitors do not see it there yet.</p> : null}
+                {use.draftOnly ? <p className="type-caption -mt-1 pb-2">Visitors have never seen it there: it is only in a saved draft, or in something that was never published.</p> : null}
                 {use.type === "layout" ? <p className="type-caption -mt-1 pb-2">It is a fixed part of that page, with a description of its own, so a change here does not show there.</p> : null}
               </li>
             );

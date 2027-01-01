@@ -63,7 +63,7 @@ export function OnThisPage({ parts, ids, todo, className }: OnThisPageProps) {
                   jumpTo(ids[part.key]);
                 }}
                 // `relative` keeps the words for screen readers inside the strip: without it they would widen the page on a phone.
-                className="relative flex min-h-11 items-center gap-2 rounded-(--radius-button) px-2 text-muted transition-colors duration-(--duration-micro) hover:bg-surface hover:text-accent-strong"
+                className="relative flex min-h-11 min-w-11 items-center gap-2 rounded-(--radius-button) px-2 text-muted transition-colors duration-(--duration-micro) hover:bg-surface hover:text-accent-strong"
               >
                 {part.title}
                 {count > 0 ? (

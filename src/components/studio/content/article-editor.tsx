@@ -80,11 +80,11 @@ export function ArticleEditor({ article, pictures, topics, revisions, revisionLi
         <TopicsField value={work.topics} onChange={(next) => set({ topics: next })} inUse={topics} error={error("topics", /\btopics?\b/i)} />
         <PictureField
           label="Cover picture"
-          hint="Shown on the home page with the newest article."
+          hint="At the top of the article, and on the home page while it is the newest."
           error={error("topics", /cover picture/i)}
           value={work.coverId}
           onChange={(coverId) => set({ coverId })}
-          empty="An article without a picture is shown with its title only."
+          empty="Without one, the text follows straight after the title and the short description."
           pictures={pictures}
           what="article"
           staffId={staffId}

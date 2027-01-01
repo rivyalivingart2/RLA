@@ -8,6 +8,7 @@ import { useDraftEditor } from "@/components/studio/editor/use-draft-editor";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { contentLimits, pageDocSchema, pageProblems, websitePath, type PageDoc } from "@/features/content/docs";
+import { infoPages, type InfoSlug } from "@/features/content/info-pages";
 import type { DocPictures } from "@/features/content/types";
 import { editorHref, hideText, pagePartOf, pageParts, policyParts, type PagePart } from "./content-doc";
 import { recordActions } from "./record-actions";
@@ -36,6 +37,14 @@ type PageEditorProps = ContentEditorProps &
     /** `menuName` is what the website's menu calls it, when it is in the menu. */
     page: EditorServer<PageDoc> & { id: string; slug: string; pageKind: "info" | "policy"; menuName?: string };
   };
+
+/** An information page shows pictures that are part of its layout and are no library pictures of its text. Nothing in the editor shows them, so it is said. */
+function ownPictures(slug: string): string | undefined {
+  const count = slug in infoPages ? infoPages[slug as InfoSlug].images.length : 0;
+  if (count === 0) return undefined;
+  const fixed = count === 1 ? "The picture that came with this page belongs to its design and is not changed here." : `The ${count} pictures that came with this page belong to its design and are not changed here.`;
+  return `${fixed} Pictures you add to the text are shown as well.`;
+}
 
 const checkPage = (work: PageDoc) => checkWith<PageDoc>(pageDocSchema, work);
 
@@ -83,7 +92,7 @@ export function PageEditor({ page, pictures, revisions, revisionLimit, idleMinut
         <Translations items={[{ label: "Title", text: work.title, onChange: (title) => set({ title }), max: contentLimits.title }]} />
       </Section>
 
-      <TextSection id={ids.text} what="page" body={work.body} set={set} shown={shown} pictures={pictures} staffId={staffId} />
+      <TextSection id={ids.text} what="page" note={policy ? undefined : ownPictures(slug)} body={work.body} set={set} shown={shown} pictures={pictures} staffId={staffId} />
 
       {policy ? (
         <Section id={ids.date} title="Date it applies from">

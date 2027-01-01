@@ -25,6 +25,8 @@ type HomeViewProps = Omit<HomeSectionProps, "section"> & {
   posts: PostSummary[];
   /** Drawn above a section: the preview says there what visitors do not see. */
   above?: (section: HomeSection) => ReactNode;
+  /** Drawn in the place of a section that has no pieces or articles to show yet: the preview shows its words there. Left out, the page leaves the section out. */
+  waiting?: (section: HomeSection) => ReactNode;
 };
 
 /**
@@ -32,8 +34,10 @@ type HomeViewProps = Omit<HomeSectionProps, "section"> & {
  * in as props, so the public page and the Studio preview draw the page with
  * the same component and cannot drift apart.
  */
-export function HomeView({ sections, products, described, arrivals, posts, above, ...page }: HomeViewProps) {
-  const { hero, collections, row, closing } = homePicks(products);
+export function HomeView({ sections, products, described, arrivals, posts, above, waiting, ...page }: HomeViewProps) {
+  // What stands in New arrivals is not picked for another place on the page, as long as there is something else.
+  const lately = arrivals.length > 1 && sections.some((section) => section.key === "arrivals") ? arrivals : [];
+  const { hero, collections, row, closing } = homePicks(products, lately);
 
   const draw = (section: HomeSection): ReactNode => {
     const props = { section, ...page };
@@ -43,7 +47,7 @@ export function HomeView({ sections, products, described, arrivals, posts, above
       case "collections":
         return <Collections {...props} collections={collections} described={described} />;
       case "arrivals":
-        return arrivals.length > 1 ? <Arrivals {...props} pieces={arrivals} /> : null;
+        return lately.length > 0 ? <Arrivals {...props} pieces={lately} /> : waiting?.(section);
       case "each":
         return <Each {...props} pieces={row} total={products.length} />;
       case "steps":
@@ -51,7 +55,7 @@ export function HomeView({ sections, products, described, arrivals, posts, above
       case "custom":
         return <CustomCall {...props} piece={closing} />;
       case "journal":
-        return posts.length > 0 ? <FromTheJournal {...props} posts={posts} /> : null;
+        return posts.length > 0 ? <FromTheJournal {...props} posts={posts} /> : waiting?.(section);
       // The others come with a later batch (`ready` in src/features/home/sections.ts).
       default:
         return null;

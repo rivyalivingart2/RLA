@@ -59,6 +59,8 @@ export type StudioProduct = {
   published: ProductDoc;
   /** Edits saved but not published. */
   draft?: DraftEnvelope<ProductDoc>;
+  /** True when a draft is saved that cannot be read any more: the editor says so. */
+  unreadableDraft?: true;
   /** Every picture the published document and the draft use, by its library id. */
   pictures: Record<string, StudioPicture>;
 };
@@ -244,6 +246,7 @@ export async function getStudioProduct(db: Db, staff: Staff, id: string): Promis
     updatedAt: row.updatedAt,
     published,
     ...(draft ? { draft: { ...draft, doc: { ...draft.doc, images: followLibrary(draft.doc.images, pictureRows) } } } : {}),
+    ...(row.draft !== null && !draft ? { unreadableDraft: true } : {}),
     pictures: Object.fromEntries(pictures),
   };
 }

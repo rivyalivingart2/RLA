@@ -7,12 +7,13 @@ import { buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/notice";
 import { getDb } from "@/db/client";
 import { websitePath } from "@/features/content/docs";
-import { listRecords, type ListedKind, type StudioRecordRow } from "@/features/content/records";
+import { listDeletedFaqs, listRecords, type ListedKind, type StudioRecordRow } from "@/features/content/records";
 import type { Staff } from "@/lib/auth/session";
 import { siteConfig } from "@/lib/site-config";
 import { ContentNav } from "./content-nav";
 import { ContentTable } from "./content-table";
 import type { ContentRow } from "./content-view";
+import { DeletedQuestions } from "./deleted-questions";
 import { menuName } from "./open-record";
 
 const screens = {
@@ -31,6 +32,7 @@ const asRow = (row: StudioRecordRow): ContentRow => ({
   menuName: row.kind === "page" ? menuName(row.slug) : undefined,
   topics: row.kind === "page" ? [row.pageKind === "policy" ? "Policy" : "Information"] : row.topics,
   status: row.status,
+  version: row.version,
   hasDraft: row.hasDraft,
   changed: dateTime(row.updatedAt),
   changedAt: row.updatedAt.getTime(),
@@ -42,7 +44,8 @@ const asRow = (row: StudioRecordRow): ContentRow => ({
 /** One list of the Content area: the pages, the journal or the questions. `staff` is who the page's own check let in. */
 export async function ContentScreen({ kind, staff }: { kind: ListedKind; staff: Staff }) {
   const { title, nav, one, add } = screens[kind];
-  const records = await listRecords(getDb(), staff, kind);
+  const db = getDb();
+  const [records, deleted] = await Promise.all([listRecords(db, staff, kind), kind === "faq" ? listDeletedFaqs(db, staff) : []]);
   const owner = staff.role === "owner";
   const drafts = siteConfig.indexable ? "" : " While the website is private, drafts show on it too, marked as drafts.";
 
@@ -67,6 +70,7 @@ export async function ContentScreen({ kind, staff }: { kind: ListedKind; staff: 
       ) : null}
       {kind === "faq" ? <DeletedNote list="/studio/pages/questions" className="mt-4" /> : null}
       <ContentTable kind={kind} rows={(kind === "post" ? websiteOrder(records) : records).map(asRow)} canPublish={owner} />
+      <DeletedQuestions questions={deleted} />
     </>
   );
 }

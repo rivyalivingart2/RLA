@@ -75,6 +75,14 @@ export function faqPartOf(problem: string): FaqPart | undefined {
   return /^(Write the|The) (question|answer)/.test(problem) ? "question" : undefined;
 }
 
+export type NewFaqField = "question" | "answer" | "topic" | "source";
+/** The field of the form for a new question that a refusal is about, going by its wording. Nothing for one about the whole form, such as a login that has ended. */
+export function newFaqFieldOf(problem: string): NewFaqField | undefined {
+  if (/^(Write the|The) question\b/.test(problem)) return "question";
+  if (/^(Write the|The) answer\b/.test(problem)) return "answer";
+  return faqPartOf(problem) === "source" ? (/\btopic\b/.test(problem) ? "topic" : "source") : undefined;
+}
+
 /** What is wrong with the long text of one language, out of the problems to point out. A text that is too long says so itself. */
 export const textProblem = (problems: string[], lang: Locale) =>
   problems.find((problem) => problem.includes(`${languageName[lang]} text`) || (lang === "en" && problem === "Write the text in English."));
@@ -175,9 +183,10 @@ export function versionLine({ kind, draft, status, publishedAt }: Pick<StudioRec
   return `${publishedAt ? "This is the version that was published last." : `This is the ${what} as it was first made.`} ${unseen}`;
 }
 
-/** What the person should know before publishing what a preview shows: pictures of the text that left the library, and a policy without a date. */
+/** What the person should know before publishing what a preview shows: pictures that left the library, and a policy without a date. */
 export function previewNotes(record: Pick<StudioRecord<ListedKind>, "pageKind">, doc: PageDoc | PostDoc, pictures: DocPictures, locale: Locale): string[] {
   const notes: string[] = [];
+  if ("coverId" in doc && doc.coverId && !pictures[doc.coverId]) notes.push("The cover picture is no longer in the library, so it is left out here. Choose another one in the editor, or take it out.");
   const gone = mediaIdsOf(bodyFor(doc.body, locale).doc).filter((id) => !pictures[id]).length;
   if (gone === 1) notes.push("A picture in the text is no longer in the library, so it is left out here. Choose another one in the editor, or take it out.");
   if (gone > 1) notes.push(`${gone} pictures in the text are no longer in the library, so they are left out here. Choose others in the editor, or take them out.`);

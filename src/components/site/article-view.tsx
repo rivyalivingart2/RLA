@@ -1,15 +1,17 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import type { PostSummary } from "@/features/content/queries";
-import { bodyFor } from "@/features/content/rich-doc";
+import { bodyFor, openingCover } from "@/features/content/rich-doc";
 import type { Post } from "@/features/content/types";
 import type { Locale } from "@/i18n/config";
 import { format, type Dictionary } from "@/i18n/dictionaries";
 import { pick } from "@/i18n/localized";
-import { RichText } from "./rich-text";
+import { cn } from "@/lib/utils";
+import { ArticleCover } from "./article-cover";
+import { RichText, shownNodes } from "./rich-text";
 
 type ArticleViewProps = {
-  post: Pick<Post, "title" | "excerpt" | "topics" | "body" | "bodyIn" | "pictures">;
+  post: Pick<Post, "title" | "excerpt" | "topics" | "cover" | "body" | "bodyIn" | "pictures">;
   /** Other articles on the same topic. See `relatedPosts`. */
   related: PostSummary[];
   locale: Locale;
@@ -21,18 +23,28 @@ type ArticleViewProps = {
   notice?: ReactNode;
 };
 
+/** True for a title that would fill a whole screen in the size of a page's heading. It is set in the size of a section's heading instead. */
+export const isLongTitle = (title: string): boolean => title.length > 70;
+
 /** Up to four other articles with the same main topic, for the end of an article. */
 export const relatedPosts = (slug: string, topic: string | undefined, posts: PostSummary[]): PostSummary[] =>
   topic ? posts.filter((other) => other.slug !== slug && other.topics[0] === topic).slice(0, 4) : [];
 
 /**
- * One journal article. Everything it shows comes in as props, so the public
- * page and the Studio preview draw an article with the same component and
- * cannot drift apart.
+ * One journal article: its title and opening words, its cover where it has
+ * one, and the text. Everything it shows comes in as props, so the public page
+ * and the Studio preview draw an article with the same component and cannot
+ * drift apart.
  */
 export function ArticleView({ post, related, locale, t, href, notice }: ArticleViewProps) {
+  const { cover, pictures } = post;
   const topic = post.topics[0];
+  const title = pick(post.title, locale);
   const excerpt = pick(post.excerpt, locale);
+  const { doc, lang } = bodyFor({ en: post.body, ...post.bodyIn }, locale);
+  const nodes = shownNodes(doc.content, pictures);
+  // A text that begins with the cover picture shows it once: as the cover, with the caption written in the text.
+  const repeated = openingCover(nodes, cover, pictures);
   return (
     <article className="section wrap-anywhere">
       <div className="wrap wrap-text">
@@ -42,10 +54,11 @@ export function ArticleView({ post, related, locale, t, href, notice }: ArticleV
           </Link>
           {topic ? <span> / {topic}</span> : null}
         </nav>
-        <h1 className="mt-4">{pick(post.title, locale)}</h1>
+        <h1 className={cn("mt-4", isLongTitle(title) && "type-h2")}>{title}</h1>
         {excerpt ? <p className="type-lead mt-4">{excerpt}</p> : null}
         {notice}
-        <RichText {...bodyFor({ en: post.body, ...post.bodyIn }, locale)} locale={locale} pictures={post.pictures} className="mt-8" />
+        {cover ? <ArticleCover cover={cover} locale={locale} written={repeated && { text: repeated.attrs.caption, lang }} /> : null}
+        <RichText doc={repeated ? { ...doc, content: nodes.slice(1) } : doc} lang={lang} locale={locale} pictures={pictures} className={cover ? "mt-10" : "mt-8"} />
 
         {related.length > 0 && topic ? (
           <section aria-labelledby="related" className="mt-(--section-space)">

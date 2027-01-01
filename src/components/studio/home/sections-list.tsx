@@ -79,7 +79,7 @@ export function SectionsList({ sections, owner }: { sections: SectionRow[]; owne
           <Row section={section} place={index + 1} controls={<p className="text-(length:--text-small) text-muted max-md:pl-4">Always first</p>} />
         </div>
       ))}
-      <Sortable items={moving} idOf={keyOf} nameOf={nameOf} onReorder={(next) => arrange([...fixed, ...next].map(keyOf))} label="Sections that can be moved, in the order visitors see them" itemClassName={cn(rowClasses, "bg-background")}>
+      <Sortable items={moving} before={fixed.length} idOf={keyOf} nameOf={nameOf} onReorder={(next) => arrange([...fixed, ...next].map(keyOf))} label="Sections that can be moved, in the order visitors see them" itemClassName={cn(rowClasses, "bg-background")}>
         {(section, index, controls) => (
           <Row
             section={section}

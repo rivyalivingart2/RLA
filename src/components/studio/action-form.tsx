@@ -1,5 +1,6 @@
 "use client";
 
+import { LoaderCircle } from "lucide-react";
 import { useState, useTransition, type FormEvent, type ReactNode } from "react";
 import { CopyButton } from "@/components/site/copy-button";
 import { Button } from "@/components/ui/button";
@@ -55,6 +56,7 @@ export function ActionForm({ action, submit, variant = "primary", size = "md", c
 
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (pending) return;
     const form = event.currentTarget;
     const data = new FormData(form);
     if (confirm) ask(confirm, () => send(form, data));
@@ -77,7 +79,9 @@ export function ActionForm({ action, submit, variant = "primary", size = "md", c
           </Notice>
         ) : null}
         <div className={sticky ? "sticky bottom-0 -mx-1 bg-background/95 px-1 py-3 backdrop-blur-sm" : undefined}>
-          <Button type="submit" variant={variant} size={size} loading={pending}>
+          {/* Not switched off while it sends: a button that is would drop keyboard focus. */}
+          <Button type="submit" variant={variant} size={size} aria-disabled={pending || undefined} aria-busy={pending || undefined}>
+            {pending ? <LoaderCircle aria-hidden="true" className="animate-spin" /> : null}
             {submit}
           </Button>
         </div>

@@ -29,13 +29,13 @@ export const announcementSchema = (ownSite: string) =>
         .max(announcementLimits.link, `The link may be up to ${announcementLimits.link} characters.`)
         .transform((typed, context) => {
           const link = typed && linkFrom(typed, [ownSite]);
-          if (link === "" || (link && (link.startsWith("https://") || (link.startsWith("/") && !/^\/studio(?![\w-])/.test(link))))) return link;
+          if (link === "" || (link && (link.startsWith("https://") || link.startsWith("/")))) return link;
           context.addIssue({ code: "custom", message: linkRule });
           return z.NEVER;
         }),
       active: z.boolean(),
     })
-    .refine(({ text, active }) => text.en || !(active || text.hi || text.gu), "Write the announcement in English.");
+    .refine(({ text, active }) => text.en || !(active || text.hi || text.gu), { error: "Write the announcement in English.", path: ["text"] });
 
 /** An announcement ready to be drawn. `locale` is the language of the text, which is English where there is no translation. */
 export type ShownAnnouncement = { text: string; locale: Locale; link?: { href: string; /** True when it leaves this website. */ external: boolean } };

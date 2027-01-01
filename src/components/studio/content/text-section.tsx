@@ -17,6 +17,8 @@ type TextSectionProps = {
   id: string;
   /** Whose text it is, in a word: page, article. */
   what: string;
+  /** What else to know of it, added to the line under the heading. */
+  note?: string;
   body: LocalizedBody;
   /** Changes the document. In the form that takes the page as it is now, because a text reports what was typed a moment later. */
   set: (patch: (now: { body: LocalizedBody }) => { body: LocalizedBody }) => void;
@@ -28,12 +30,12 @@ type TextSectionProps = {
 };
 
 /** The long text, in a writing area for each language. */
-export function TextSection({ id, what, body, set, shown, pictures, staffId }: TextSectionProps) {
+export function TextSection({ id, what, note, body, set, shown, pictures, staffId }: TextSectionProps) {
   const [pick, pickerWindow] = usePicturePicker({ staffId, what });
   const change = useCallback((lang: Locale, doc: RichDoc) => set((now) => ({ body: { ...now.body, [lang]: doc } })), [set]);
 
   return (
-    <Section id={id} title="Text" note="English is needed before publishing. Hindi and Gujarati may follow later.">
+    <Section id={id} title="Text" note={["English is needed before publishing. Hindi and Gujarati may follow later.", note].filter(Boolean).join(" ")}>
       <LanguageTabs label={`Text of the ${what}`} states={textStates(body, shown)}>
         {(lang, name) => (
           <>

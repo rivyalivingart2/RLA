@@ -168,6 +168,14 @@ test("words and pictures wait as a draft; the owner publishes them", async () =>
   assert.deepEqual(await updateMedia(db, helper, id, { alt: { en: "x" }, caption: null, focalX: 50, focalY: 50 }), { ok: false, reason: "onWebsite" });
   assert.deepEqual(await deleteMedia(db, owner, id), { ok: false, reason: "used" });
 
+  // A hidden section comes back at one press, with whatever the library says by then: staff may not change that meanwhile.
+  const [{ id: other }] = await db.insert(media).values({ url: "/media/another.webp", alt: { en: "A tray" }, contentType: "image/webp", width: 640, height: 480, visualization: true }).returning({ id: media.id });
+  const inCustom = await saveRecordDraft(db, owner, "home", "custom", 1, { texts: {}, pictures: { picture: other } });
+  assert.ok(inCustom.ok && (await publishRecord(db, owner, "home", "custom", inCustom.version)).ok);
+  assert.equal(await showHomeSection(db, owner, "custom", false), "done");
+  assert.equal((await getMedia(db, helper, other))?.usedIn[0].draftOnly, false);
+  assert.deepEqual(await updateMedia(db, helper, other, { alt: { en: "Words the owner never saw" }, caption: null, focalX: 50, focalY: 50 }), { ok: false, reason: "onWebsite" });
+
   // The site's own words are in the history, and can be brought back.
   const history = await listRecordRevisions(db, owner, "home", "hero");
   assert.deepEqual(history.map((line) => [line.staffName, line.changed]), [["Owner", ["Heading", "Golden words", "Wide picture"]], ["", ["Original"]]]);

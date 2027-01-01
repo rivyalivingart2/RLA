@@ -10,6 +10,7 @@ import { EditorFrame } from "@/components/studio/editor/editor-frame";
 import { Section } from "@/components/studio/editor/editor-parts";
 import { LanguageTabs } from "@/components/studio/editor/language-tabs";
 import { useDraftEditor, type EditorActions } from "@/components/studio/editor/use-draft-editor";
+import { withoutEnd } from "@/components/studio/format";
 import { statusDisplay } from "@/components/studio/status";
 import { contentStatuses } from "@/db/schema";
 import { faqProblems, pageProblems, postProblems } from "@/features/content/docs";
@@ -168,6 +169,18 @@ test("a record that is new, and one that was taken back to draft, each say where
   assert.ok(!fresh.includes(" Hide ") && !fresh.includes(" Show again "));
   const back = page({ server: { status: "draft" } });
   assert.ok(back.includes("Changed: Title.") && !back.includes("on the website now") && !back.includes("has not been published yet"));
+});
+
+test("a draft that cannot be read is not passed over in silence, and can be thrown away", () => {
+  const lost = page({ server: { unreadableDraft: true } });
+  assert.match(lost, /Discard draft.*A draft was saved that this page cannot read any more What you see here is the note as it was published last, without that draft\./);
+  assert.ok(!lost.includes("Nothing is missing for publishing"), "the warning says that it cannot be published until then");
+  assert.ok(!page().includes("cannot read any more"));
+  assert.ok(page({ server: { unreadableDraft: true, everPublished: false, status: "draft" } }).includes("as it was first made"));
+});
+
+test("the question before hiding never ends in two marks", () => {
+  assert.deepEqual(["A piece, shaped together.", "Who confirms it? ", "River Channel", "No. 4"].map(withoutEnd), ["A piece, shaped together", "Who confirms it", "River Channel", "No. 4"]);
 });
 
 test("every status has one name and one colour, and amber is kept for what may be lost", () => {

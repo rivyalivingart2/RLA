@@ -1,5 +1,6 @@
 import { ArrowRight } from "lucide-react";
 import Link from "next/link";
+import { isLongTitle } from "@/components/site/article-view";
 import { SitePicture } from "@/components/site/picture";
 import { buttonVariants } from "@/components/ui/button";
 import type { PostSummary } from "@/features/content/queries";
@@ -16,11 +17,13 @@ type FromTheJournalProps = HomeSectionProps & {
  * The latest articles, as a page of a printed journal: the heading at the
  * left, the newest article at the right. Only the newest shows its cover, so
  * articles with and without one stand together. Without a cover its title is
- * larger, and the other articles stand under it instead of at the left.
+ * larger, unless it is a long one, and the other articles stand under it
+ * instead of at the left.
  */
 export function FromTheJournal({ section: { texts }, posts, locale, t, href }: FromTheJournalProps) {
   const [newest, ...others] = posts;
   const { cover } = newest;
+  const title = pick(newest.title, locale);
   const excerpt = pick(newest.excerpt, locale);
   const caption = [newest.topics[0], cover?.visualization ? t.common.visualization : undefined].filter(Boolean);
 
@@ -56,7 +59,7 @@ export function FromTheJournal({ section: { texts }, posts, locale, t, href }: F
                 />
               </div>
             ) : null}
-            <h3 className={cn("relative transition-colors duration-(--duration-micro) group-hover:text-accent-strong", cover ? "type-h2 -mt-10 lg:-mt-20" : "type-h2 lg:text-(length:--text-h1)")}>{pick(newest.title, locale)}</h3>
+            <h3 className={cn("relative transition-colors duration-(--duration-micro) group-hover:text-accent-strong", "type-h2", cover ? "-mt-10 lg:-mt-20" : !isLongTitle(title) && "lg:text-(length:--text-h1)")}>{title}</h3>
             {excerpt ? <p className="type-lead mt-3 max-w-(--container-text) max-lg:line-clamp-4">{excerpt}</p> : null}
             {caption.length > 0 ? <p className="type-caption mt-3">{caption.length > 1 ? `${caption.join(". ")}.` : caption[0]}</p> : null}
           </Link>

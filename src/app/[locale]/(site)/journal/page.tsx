@@ -19,7 +19,7 @@ export default async function JournalPage() {
         <p className="type-lead mt-3 max-w-(--container-text) text-muted">{t.journal.intro}</p>
         <div className="mt-8">
           <ContentList
-            labels={{ ...t.content, search: t.journal.search }}
+            labels={{ ...t.content, search: t.journal.search, empty: t.journal.empty }}
             items={posts.map((post) => ({
               href: href(`/journal/${post.slug}`),
               title: pick(post.title, locale),

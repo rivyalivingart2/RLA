@@ -62,7 +62,9 @@ type ToolbarProps = {
 /**
  * The tools above the text: one Tab stop, arrow keys inside. After every tool
  * the cursor is in the text again. All are always in sight, in two rows on a
- * phone.
+ * phone. While the text scrolls past they stay in view: always where the
+ * screen has room for that, and on a phone, also one held sideways, only while
+ * someone writes.
  */
 export function Toolbar({ editor, controls, onLink, onPicture }: ToolbarProps) {
   const bar = useRef<HTMLDivElement>(null);
@@ -102,7 +104,7 @@ export function Toolbar({ editor, controls, onLink, onPicture }: ToolbarProps) {
       onKeyDown={(event) => {
         if (event.key === "Escape") editor?.commands.focus();
       }}
-      className="top-0 z-(--z-raised) flex flex-wrap rounded-t-(--radius-field) border-b border-line bg-surface-raised group-focus-within/writing:sticky md:sticky"
+      className="top-0 z-(--z-raised) flex flex-wrap rounded-t-(--radius-field) border-b border-line bg-surface-raised group-focus-within/writing:sticky md:[@media(min-height:30rem)]:sticky"
     >
       {tools.map(({ name, label, icon: Icon, key }) => {
         const pressed = now?.pressed[name];

@@ -1,8 +1,8 @@
 import { and, asc, count, desc, eq, ilike, isNotNull, isNull, not, or, sql, type SQL } from "drizzle-orm";
-import type { PgColumn } from "drizzle-orm/pg-core";
 import type { Db } from "@/db/client";
 import { activityLog, blogPosts, collections, creationImages, creations, homeSections, type LocalizedText, media, pages, productImages, products, revisions, staff as staffTable, testimonials } from "@/db/schema";
 import { infoPages } from "@/features/content/info-pages";
+import { lastChangeBy, readsAs } from "@/features/editing/store";
 import { homeSectionDefs } from "@/features/home/sections";
 import { logActivity, type Staff } from "@/features/staff/store";
 import { isUuid } from "@/features/products/doc";
@@ -53,13 +53,13 @@ export type MediaItem = {
  * and cannot be changed in Studio (src/features/content/info-pages.ts).
  */
 export type MediaPlace = "product" | "collection" | "creation" | "post" | "testimonial" | "page" | "home" | "layout";
-/** One place where a picture is used. `href` is its page in Studio, when there is one. `draftOnly`: only a saved draft uses it, so visitors do not see it there yet. */
+/** One place where a picture is used. `href` is its page in Studio, when there is one. `draftOnly`: visitors have never been shown it there, because only a saved draft uses it, or something that was never published. */
 export type MediaUse = { type: MediaPlace; id: string; label: string; href: string | null; draftOnly: boolean };
 
 /** One item for its own page. */
 export type MediaDetail = MediaItem & {
   usedIn: MediaUse[];
-  /** Whether this person may change its description, caption and point to keep in view: the owner always, staff only while visitors do not see it. */
+  /** Whether this person may change its description, caption and point to keep in view: the owner always, staff only while nothing that was published uses it. */
   canEdit: boolean;
   /** What has an earlier published version that shows it. Such a version can be brought back with the picture only as long as it is in the library. */
   earlierIn: { type: "product" | "post" | "page" | "home"; id: string; label: string }[];
@@ -88,11 +88,12 @@ const pictureId = sql`lower(picture #>> '{}')`;
  * Every place that uses a picture or video of the library, one row each:
  * media_id, type, id, label (in English), draft_only. A new place that can
  * hold one goes in this list and nowhere else: the counts, the filters, "Used
- * in" and the check before deleting all read it. The last column must say
- * truthfully whether visitors see it there, because staff may change an item
- * only while they do not: it is true for what is only in a saved draft, and
- * for an article, a page or a section that is not published. If the place is
- * shown to visitors, its cached tag goes in `pictureTags` as well.
+ * in" and the check before deleting all read it. Staff may change an item only
+ * where the last column is true: in a saved draft, and in an article or a page
+ * that was never published. What the owner has hidden, or returned to draft,
+ * counts as published. One press shows it again as it was, without a draft or
+ * a preview in between, and that would publish words the owner never saw. If
+ * the place is shown to visitors, its cached tag goes in `pictureTags` as well.
  */
 function mediaUses(): SQL {
   const pagePictures = Object.entries(infoPages).flatMap(([slug, page]) => page.images.map((image) => sql`(${slug}, ${image.src})`));
@@ -104,6 +105,7 @@ function mediaUses(): SQL {
   const draftImages = sql`${products.draft}->'doc'->'images'`;
   const draftCover = sql`${blogPosts.draft}->'doc'->>'coverId'`;
   const isString = sql`jsonb_typeof(picture) = 'string'`;
+  const neverPublished = (table: typeof blogPosts | typeof pages) => sql`(${table.publishedAt} is null and ${table.status} <> 'published')`;
   return sql`
     select media_id, type, id, label, bool_and(draft) as draft_only from (
       select ${productImages.mediaId}::text as media_id, 'product' as type, ${products.id} as id, ${productName} as label, false as draft
@@ -115,15 +117,15 @@ function mediaUses(): SQL {
       union select ${creationImages.mediaId}::text, 'creation', ${creations.id}::text, ${creations.title}->>'en', false
         from ${creationImages} inner join ${creations} on ${creations.id} = ${creationImages.creationId}
       union select ${testimonials.photoId}::text, 'testimonial', ${testimonials.id}::text, ${testimonials.authorName}, false from ${testimonials} where ${testimonials.photoId} is not null
-      union select ${blogPosts.coverId}::text, 'post', ${blogPosts.id}::text, ${postTitle}, ${blogPosts.status} <> 'published' from ${blogPosts} where ${blogPosts.coverId} is not null
+      union select ${blogPosts.coverId}::text, 'post', ${blogPosts.id}::text, ${postTitle}, ${neverPublished(blogPosts)} from ${blogPosts} where ${blogPosts.coverId} is not null
       union select lower(${draftCover}), 'post', ${blogPosts.id}::text, ${postTitle}, true from ${blogPosts} where ${draftCover} is not null
-      union select ${pictureId}, 'post', ${blogPosts.id}::text, ${postTitle}, ${blogPosts.status} <> 'published' from ${blogPosts}, ${picturesIn(sql`${blogPosts.body}`)}
+      union select ${pictureId}, 'post', ${blogPosts.id}::text, ${postTitle}, ${neverPublished(blogPosts)} from ${blogPosts}, ${picturesIn(sql`${blogPosts.body}`)}
       union select ${pictureId}, 'post', ${blogPosts.id}::text, ${postTitle}, true from ${blogPosts}, ${picturesIn(sql`${blogPosts.draft}->'doc'->'body'`)}
       union select ${media.id}::text, 'layout', fixed.slug, coalesce(nullif(${pages.title}->>'en', ''), fixed.slug), false
         from (values ${sql.join(pagePictures, sql`, `)}) as fixed (slug, url) inner join ${media} on ${media.url} = fixed.url left join ${pages} on ${pages.slug} = fixed.slug
-      union select ${pictureId}, 'page', ${pages.slug}, ${pageTitle}, ${pages.status} <> 'published' from ${pages}, ${picturesIn(sql`${pages.body}`)}
+      union select ${pictureId}, 'page', ${pages.slug}, ${pageTitle}, ${neverPublished(pages)} from ${pages}, ${picturesIn(sql`${pages.body}`)}
       union select ${pictureId}, 'page', ${pages.slug}, ${pageTitle}, true from ${pages}, ${picturesIn(sql`${pages.draft}->'doc'->'body'`)}
-      union select ${pictureId}, 'home', section.key, section.name, not ${homeSections.visible}
+      union select ${pictureId}, 'home', section.key, section.name, false
         from (values ${sql.join(sections, sql`, `)}) as section (key, name) inner join ${homeSections} on ${homeSections.key} = section.key, jsonb_path_query(${homeSections.content}, '$.pictures.*') as picture where ${isString}
       union select ${pictureId}, 'home', section.key, section.name, true
         from (values ${sql.join(sections, sql`, `)}) as section (key, name) inner join ${homeSections} on ${homeSections.key} = section.key, jsonb_path_query(${homeSections.draft}->'doc', '$.pictures.*') as picture where ${isString}
@@ -288,13 +290,11 @@ export type UpdateMediaResult =
   /** Someone else saved first: who, and when (ISO time). */
   | { ok: false; reason: "conflict"; by: string; at: string };
 
-/** True in the database while a text still reads like this. A language left out and an empty one are the same. */
-const reads = (column: PgColumn, text: MediaSeen["caption"]): SQL =>
-  sql`(coalesce(${column}->>'en', ''), coalesce(${column}->>'hi', ''), coalesce(${column}->>'gu', '')) = (${text?.en ?? ""}, ${text?.hi ?? ""}, ${text?.gu ?? ""})`;
-const says = (item: Pick<MediaSeen, "alt" | "caption" | "visualization">) => and(reads(media.alt, item.alt), reads(media.caption, item.caption), eq(media.visualization, item.visualization));
+/** True in the database while an item still says this. */
+const says = (item: Pick<MediaSeen, "alt" | "caption" | "visualization">) => and(readsAs(media.alt, item.alt), readsAs(media.caption, item.caption), eq(media.visualization, item.visualization));
 const stands = (item: MediaSeen) => and(says(item), eq(media.focalX, item.focalX), eq(media.focalY, item.focalY));
 
-/** True in the database while visitors do not see the item: it is used nowhere, or in saved drafts only. */
+/** True in the database while nothing that was published uses the item. */
 const offWebsite = (): SQL => sql`not exists (select 1 from (${mediaUses()}) as places where media_id = ${media.id}::text and not draft_only)`;
 
 /** Writes the activity line of a change to an item. Every change has one, because it is how the next person is told who was first. */
@@ -302,20 +302,15 @@ export const logMediaEdit = (db: Db, staff: Staff, id: string, alt: string) => l
 
 /** Who changed an item last, and when, from its activity lines. */
 async function lastChange(db: Db, id: string): Promise<{ by: string; at: string }> {
-  const [line] = await db
-    .select({ by: activityLog.staffName, at: activityLog.createdAt })
-    .from(activityLog)
-    .where(and(eq(activityLog.entityType, "media"), eq(activityLog.entityId, id), eq(activityLog.action, "media.edit")))
-    .orderBy(desc(activityLog.createdAt))
-    .limit(1);
+  const last = await lastChangeBy(db, "media.edit", { type: "media", id });
   // The line is written just after the change, so without one the change was made this moment.
-  return { by: line?.by || "Someone else", at: (line?.at ?? new Date()).toISOString() };
+  return { by: last?.by || "Someone else", at: last?.at ?? new Date().toISOString() };
 }
 
 /**
  * Saves the description, the caption and the point to keep in view. They show
  * at once wherever the picture is used, because they belong to the picture.
- * So once visitors see it, only the owner may change them (`onWebsite`), and
+ * So once it was published anywhere, only the owner may change them (`onWebsite`), and
  * only the owner may ever say whether it is a design visualization: leave
  * `visualization` out for staff.
  *

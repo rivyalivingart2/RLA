@@ -1,8 +1,8 @@
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, sql, type SQL } from "drizzle-orm";
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import type { Db } from "@/db/client";
-import { redirects, revisions, staff as staffTable } from "@/db/schema";
+import { activityLog, redirects, revisions, staff as staffTable } from "@/db/schema";
 import type { Staff } from "@/features/staff/store";
 import { revisionsShown, type Conflict, type DraftEnvelope, type RevisionRow, type RevisionSnapshot } from "./types";
 
@@ -55,6 +55,25 @@ export async function conflictOf(db: Db, entity: Entity, row: { version: number;
  */
 export const holdVersion = (db: Db, table: PgTable, key: PgColumn, id: string, version: PgColumn, loaded: number) =>
   db.execute(sql`select 1 / count(*) as current from (select 1 from ${table} where ${key} = ${id} and ${version} = ${loaded} for update) as held`);
+
+/**
+ * For what is saved at once and has no count of its saves (a library item, the
+ * settings): true in the database while a text still reads like this. A
+ * language left out and an empty one are the same.
+ */
+export const readsAs = (column: PgColumn, text: { en?: string | null; hi?: string | null; gu?: string | null } | null | undefined): SQL =>
+  sql`(coalesce(${column}->>'en', ''), coalesce(${column}->>'hi', ''), coalesce(${column}->>'gu', '')) = (${text?.en ?? ""}, ${text?.hi ?? ""}, ${text?.gu ?? ""})`;
+
+/** Who made such a change last, and when (ISO time), from the lines its action writes in the activity log. */
+export async function lastChangeBy(db: Db, action: string, entity?: Entity): Promise<{ by: string; at: string } | undefined> {
+  const [line] = await db
+    .select({ by: activityLog.staffName, at: activityLog.createdAt })
+    .from(activityLog)
+    .where(and(eq(activityLog.action, action), entity && eq(activityLog.entityType, entity.type), entity && eq(activityLog.entityId, entity.id)))
+    .orderBy(desc(activityLog.createdAt))
+    .limit(1);
+  return line && { by: line.by, at: line.at.toISOString() };
+}
 
 /** The name of the database rule that a failed statement broke, such as `products_slug_unique`, whether or not Drizzle wrapped the error. */
 export function brokenRule(error: unknown): string | undefined {

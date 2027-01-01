@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { isSafeLink, mediaIdsOf, plainText } from "@/features/content/rich-doc";
-import type { DocPictures, RichDoc, RichInline, RichNode, RichPicture } from "@/features/content/types";
+import type { DocPicture, DocPictures, RichDoc, RichInline, RichNode, RichPicture } from "@/features/content/types";
 import { localePath, splitLocale, type Locale } from "@/i18n/config";
 import { getDictionary } from "@/i18n/dictionaries";
 import { pick } from "@/i18n/localized";
@@ -26,11 +26,12 @@ type RichTextProps = {
 export function RichText({ doc, locale = "en", lang = locale, pictures = {}, underHeading = false, className }: RichTextProps) {
   const nodes = shownNodes(doc.content, pictures);
   if (nodes.length === 0) return null;
-  // In a text with small headings only, those are the page's second level, whatever their size.
-  const small = underHeading || nodes.some((node) => node.type === "heading" && node.attrs.level === 2) ? "h3" : "h2";
+  // A small heading belongs to the large one above it. Without one above, it is the page's second level, whatever its size, so no level is left out.
+  const firstLarge = nodes.findIndex((node) => node.type === "heading" && node.attrs.level === 2);
+  const small = (index: number) => (underHeading || (firstLarge >= 0 && index > firstLarge) ? "h3" : "h2");
   return (
     <div lang={lang === locale ? undefined : lang} className={cn("wrap-anywhere", className)}>
-      {nodes.map((node, index) => renderNode(node, index, { locale, lang, pictures, small }))}
+      {nodes.map((node, index) => renderNode(node, index, { locale, lang, pictures, small: small(index) }))}
     </div>
   );
 }
@@ -95,20 +96,34 @@ function renderNode(node: RichNode, key: number, look: Look): ReactNode {
 function TextPicture({ node, look: { locale, lang, pictures } }: { node: RichPicture; look: Look }) {
   const picture = pictures[node.attrs.mediaId];
   const shape = pictureShape(picture);
-  const written = node.attrs.caption?.trim();
-  const caption = written || pick(picture.caption, locale).trim();
-  const mark = picture.visualization ? getDictionary(locale).common.visualization : "";
+  const caption = captionOf(picture, locale, { text: node.attrs.caption, lang });
   return (
     <figure lang={lang === locale ? undefined : locale} className={cn(richLook.picture, shape < 1 && "max-w-md")}>
-      <div className="relative overflow-hidden rounded-(--radius-image) border border-line bg-surface" style={{ aspectRatio: shape }}>
+      <div className={pictureFrame} style={{ aspectRatio: shape }}>
         <SitePicture picture={picture} alt={pick(picture.alt, locale)} sizes={shape < 1 ? "(min-width: 640px) 28rem, 92vw" : "(min-width: 768px) 42rem, 92vw"} frame={shape} />
       </div>
-      {caption || mark ? (
-        <figcaption className="type-caption mt-3">
-          {caption ? <span lang={written && lang !== locale ? lang : undefined}>{mark ? sentence(caption) : caption}</span> : null} {mark}
-        </figcaption>
-      ) : null}
+      {caption ? <figcaption className="type-caption mt-3">{caption}</figcaption> : null}
     </figure>
+  );
+}
+
+/** The edge around a picture of a text, and around the cover of an article. */
+export const pictureFrame = "relative overflow-hidden rounded-(--radius-image) border border-line bg-surface";
+
+/**
+ * What stands under a picture on a page in this language: the caption written
+ * for it there, or else the library's, and what it is when it is a design
+ * visualization. Null when there is nothing to say.
+ */
+export function captionOf(picture: DocPicture, locale: Locale, written?: { text?: string; lang: Locale }): ReactNode {
+  const own = written?.text?.trim();
+  const caption = own || pick(picture.caption, locale).trim();
+  const mark = picture.visualization ? getDictionary(locale).common.visualization : "";
+  if (!caption && !mark) return null;
+  return (
+    <>
+      {caption ? <span lang={own && written && written.lang !== locale ? written.lang : undefined}>{mark ? sentence(caption) : caption}</span> : null} {mark}
+    </>
   );
 }
 

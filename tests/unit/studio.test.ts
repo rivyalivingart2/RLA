@@ -134,13 +134,13 @@ test("a review appears on the site only after the owner approves it", async () =
 });
 
 test("the contact details are saved", async () => {
-  const { db } = await studio();
+  const { db, owner } = await studio();
   await seedContentIfMissing(neonExecutor(url), { faqs: [], journal: [], pages: [], settings: JSON.parse(readFileSync("db/seed/content/settings.json", "utf8")) });
   const before = await readSettings(db);
   assert.equal(before.instagram, "https://www.instagram.com/resinriva/");
   const parsed = settingsSchema.safeParse({ ...before, whatsapp: "+91 83204 04132", hours: "", instagram: "" });
   assert.ok(parsed.success);
-  await saveSettings(db, parsed.data);
+  assert.deepEqual(await saveSettings(db, owner, parsed.data, before), { ok: true });
   const after = await readSettings(db);
   assert.deepEqual([after.whatsapp, after.hours, after.instagram, after.replyTime], ["918320404132", "", "", before.replyTime]);
   assert.equal(settingsSchema.safeParse({ ...before, mapUrl: "javascript:alert(1)" }).success, false);

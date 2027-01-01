@@ -126,7 +126,11 @@ export function ContentTable({ kind, rows, canPublish }: ContentTableProps) {
       const form = new FormData();
       form.set("kind", kind);
       form.set("status", next);
-      for (const row of ticked) form.append("slug", row.slug);
+      // With the version this list showed, so that nothing is published that was saved since and that nobody here has seen.
+      for (const row of ticked) {
+        form.append("slug", row.slug);
+        form.append("version", String(row.version));
+      }
       setDoing(next);
       startAction(async () => {
         let result: RecordStatusState;
@@ -357,7 +361,7 @@ function TitleLink({ kind, row }: { kind: ListedKind; row: ContentRow }) {
   const { menuName } = row;
   return (
     <>
-      <Link href={editorHref(kind, row)} className="inline-flex min-h-11 min-w-11 items-center font-medium text-foreground wrap-anywhere transition-colors duration-(--duration-micro) hover:text-accent-strong">
+      <Link href={editorHref(kind, row)} className="inline-flex min-h-11 min-w-11 items-center font-medium text-foreground wrap-anywhere max-md:py-1.5 transition-colors duration-(--duration-micro) hover:text-accent-strong">
         <span className="link-underline">{row.title || "Without a title"}</span>
       </Link>
       {menuName && menuName !== row.title ? <span className="-mt-1 block pb-1 text-(length:--text-small) font-normal text-muted">{menuName} in the menu</span> : null}
@@ -380,7 +384,7 @@ function Status({ row }: { row: ContentRow }) {
 function Address({ row }: { row: ContentRow }) {
   if (row.status !== "published") return <span className="text-muted wrap-anywhere">{row.path}</span>;
   return (
-    <a href={`/en${row.path}`} target="_blank" rel="noopener" className="-my-3 inline-flex min-h-11 items-center wrap-anywhere transition-colors duration-(--duration-micro) hover:text-accent-strong">
+    <a href={`/en${row.path}`} target="_blank" rel="noopener" className="-my-3 inline-flex min-h-11 min-w-11 items-center wrap-anywhere transition-colors duration-(--duration-micro) hover:text-accent-strong">
       <span className="link-underline">{row.path}</span>
       <span className="sr-only"> (opens in a new tab)</span>
     </a>

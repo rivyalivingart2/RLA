@@ -143,11 +143,14 @@ export type ContentSeed = {
  * the FAQs and the journal only into an empty table, each page only if no page
  * has its address yet, and each contact detail only where none is saved.
  * Nothing that already exists is changed, so edits made in Studio are safe.
+ * Nor does anything come back that the owner took away in Studio: once the
+ * contact details were saved there an empty one stays empty, and questions
+ * that were all deleted stay deleted.
  * Returns how many rows were added.
  */
 export async function seedContentIfMissing(executor: SqlExecutor, seed: ContentSeed): Promise<{ faqs: number; posts: number; pages: number }> {
   const [counts] = await executor.query(
-    `SELECT (SELECT count(*)::int FROM "faqs") AS faqs, (SELECT count(*)::int FROM "blog_posts") AS posts`,
+    `SELECT (SELECT count(*)::int FROM "faqs") + (SELECT count(*)::int FROM "revisions" WHERE "entity_type" = 'faq') AS faqs, (SELECT count(*)::int FROM "blog_posts") AS posts`,
   );
   const existingPages = new Set((await executor.query(`SELECT "slug" FROM "pages"`)).map((row) => String(row.slug)));
 
@@ -189,7 +192,7 @@ export async function seedContentIfMissing(executor: SqlExecutor, seed: ContentS
   await executor.transaction([
     ...inserts,
     {
-      text: `UPDATE "site_settings" SET "email" = COALESCE("email", $1), "phone" = COALESCE("phone", $2), "whatsapp" = COALESCE("whatsapp", $3), "map_url" = COALESCE("map_url", $4), "map_place" = COALESCE("map_place", $5), "address" = COALESCE("address", $6), "hours" = COALESCE("hours", $7::jsonb), "reply_time" = COALESCE("reply_time", $8::jsonb), "social" = CASE WHEN "social" = '{}'::jsonb THEN $9::jsonb ELSE "social" END WHERE "id" = 1`,
+      text: `UPDATE "site_settings" SET "email" = COALESCE("email", $1), "phone" = COALESCE("phone", $2), "whatsapp" = COALESCE("whatsapp", $3), "map_url" = COALESCE("map_url", $4), "map_place" = COALESCE("map_place", $5), "address" = COALESCE("address", $6), "hours" = COALESCE("hours", $7::jsonb), "reply_time" = COALESCE("reply_time", $8::jsonb), "social" = CASE WHEN "social" = '{}'::jsonb THEN $9::jsonb ELSE "social" END WHERE "id" = 1 AND NOT EXISTS (SELECT 1 FROM "activity_log" WHERE "action" = 'settings.save')`,
       params: [email, phone, whatsapp, mapUrl, mapPlace, address, JSON.stringify(hours), JSON.stringify(replyTime), JSON.stringify(social)],
     },
   ]);

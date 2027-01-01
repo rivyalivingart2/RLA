@@ -12,7 +12,8 @@ export type ContentListItem = { href: string; title: string; text: string; topic
 
 type ContentListProps = {
   items: ContentListItem[];
-  labels: Dictionary["content"] & { search: string };
+  /** `empty`: what is said when there is no entry at all. */
+  labels: Dictionary["content"] & { search: string; empty: string };
 };
 
 /** How many entries are shown before "Show more" is pressed, and how many each press adds. */
@@ -43,6 +44,9 @@ export function ContentList({ items, labels }: ContentListProps) {
       : left > 0
         ? labels.showing.replace("{shown}", String(shown.length)).replace("{count}", String(results.length))
         : labels.results.replace("{count}", String(results.length));
+
+  // Nothing was searched for, so nothing is said of a search.
+  if (items.length === 0) return <p className="type-h3">{labels.empty}</p>;
 
   return (
     <div>

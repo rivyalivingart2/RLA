@@ -435,7 +435,8 @@ export function DataTable<Row extends RowData>({
           {/* How many rows there are, and the controls of the table. The buttons for ticked rows take its place. */}
           {tickedIds.length === 0 ? (
             <div className="flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2">
-              <p className="text-muted">{summary}</p>
+              {/* On a phone a line of its own, or the list to sort by is too narrow for its words. */}
+              <p className={cn("text-muted", sortable.length > 0 && "max-md:basis-full")}>{summary}</p>
               <div className="flex min-w-0 grow basis-64 items-end justify-end gap-2">
                 {/* A phone has no column headings to press, so the sorting is a list to choose from. */}
                 {sortable.length > 0 ? (

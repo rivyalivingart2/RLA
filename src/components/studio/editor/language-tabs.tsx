@@ -41,8 +41,8 @@ export function LanguageTabs({ label, states, children }: LanguageTabsProps) {
             key={lang}
             value={lang}
             className={cn(
-              "relative flex min-h-14 flex-1 flex-col items-start justify-center rounded-t-(--radius-button) px-2 text-left text-muted transition-colors duration-(--duration-micro) hover:bg-surface hover:text-accent-strong sm:flex-none sm:px-4",
-              "after:absolute after:inset-x-2 after:-bottom-px after:h-0.5 data-[state=active]:text-accent-strong data-[state=active]:after:bg-gold sm:after:inset-x-4",
+              "relative flex min-h-14 flex-1 flex-col items-start rounded-t-(--radius-button) px-1.5 py-2 text-left text-muted transition-colors duration-(--duration-micro) hover:bg-surface hover:text-accent-strong sm:flex-none sm:px-4",
+              "after:absolute after:inset-x-1.5 after:-bottom-px after:h-0.5 data-[state=active]:text-accent-strong data-[state=active]:after:bg-gold sm:after:inset-x-4",
             )}
           >
             <span className="font-semibold">{languageName[lang]}</span>

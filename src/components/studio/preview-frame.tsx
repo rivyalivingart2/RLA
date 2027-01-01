@@ -68,7 +68,7 @@ export function PreviewFrame({ title = "Preview", address, back, locale, line, n
         </div>
       </StickyBar>
 
-      <div className="wrap flex flex-col gap-2 py-2">
+      <section aria-label="What to know about this preview" className="wrap flex flex-col gap-2 py-2">
         {notes.length > 0 ? (
           <Notice tone="warning" title="Before you publish" className="mt-1">
             <ul className="grid gap-1">
@@ -90,7 +90,7 @@ export function PreviewFrame({ title = "Preview", address, back, locale, line, n
             {locale === "en" ? null : <p>A text with no {languageName[locale]} translation yet is shown in English, as on the website.</p>}
           </div>
         </details>
-      </div>
+      </section>
 
       {/* From here down it is the public page: the site's own background, fonts and text size over the full width, in the chosen language. */}
       <main lang={locale} aria-label="The page as visitors would see it" className="canvas type-body flex-1 font-sans">

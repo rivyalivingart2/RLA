@@ -1,11 +1,11 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { InstagramIcon } from "@/components/icons";
-import { getPages } from "@/features/content/queries";
+import { getPages, getSiteNav } from "@/features/content/queries";
 import { getContactDetails } from "@/features/settings/queries";
 import { pick } from "@/i18n/localized";
 import { getText } from "@/i18n/server";
-import { footerNav, siteConfig, siteNav } from "@/lib/site-config";
+import { footerNav, siteConfig } from "@/lib/site-config";
 import { LanguageSwitcher } from "./language-switcher";
 
 export async function SiteFooter() {
@@ -31,13 +31,11 @@ export async function SiteFooter() {
         </div>
         <div className="flex flex-col gap-1 lg:items-end">
           <nav aria-label={t.nav.footer} className="type-nav flex flex-wrap gap-x-8">
-            {siteNav
-              .filter((item) => !item.page || slugs.has(item.page))
-              .map((item) => (
+            {(await getSiteNav()).map((item) => (
               <Link key={item.path} href={href(item.path)} className="flex min-h-12 items-center text-foreground transition-colors duration-(--duration-micro) hover:text-accent-strong">
                 <span className="link-underline pb-1">{t.nav[item.key]}</span>
               </Link>
-              ))}
+            ))}
           </nav>
           {more.length + policies.length > 0 ? (
             <nav aria-label={t.nav.information} className="flex flex-wrap gap-x-6 text-(length:--text-small) text-muted lg:justify-end">

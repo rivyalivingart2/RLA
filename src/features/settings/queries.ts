@@ -26,7 +26,7 @@ export type ContactDetails = {
  */
 export async function getContactDetails(): Promise<ContactDetails> {
   "use cache";
-  cacheLife("hours");
+  cacheLife("days");
   cacheTag("settings");
 
   // The owner's starting details (db/seed/content/settings.json) are used wherever Studio has saved nothing.
@@ -53,7 +53,7 @@ export async function getContactDetails(): Promise<ContactDetails> {
 /** The line above the header in one language, or null when the owner has switched it off or written none. */
 export async function getAnnouncement(locale: Locale): Promise<ShownAnnouncement | null> {
   "use cache";
-  cacheLife("hours");
+  cacheLife("days");
   cacheTag("settings");
 
   if (!process.env.DATABASE_URL) return null;

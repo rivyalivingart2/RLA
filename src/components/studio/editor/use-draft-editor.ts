@@ -107,6 +107,8 @@ export type EditorState<Key extends string> = {
   status: EditorServer<unknown>["status"];
   everPublished: boolean;
   draft?: { savedBy: string; savedOn: string };
+  /** True when a draft is saved that Studio cannot read any more, so the page shows the record without it. */
+  unreadableDraft: boolean;
   /** Why visitors do not see the record although it is published. */
   offWebsite?: string;
   parts: readonly EditorPart<Key>[];
@@ -504,6 +506,7 @@ export function useDraftEditor<Doc, Work extends Doc, Key extends string>(option
     status: server.status,
     everPublished: server.everPublished,
     draft: server.draft,
+    unreadableDraft: server.unreadableDraft ?? false,
     offWebsite,
     parts,
     partOf,

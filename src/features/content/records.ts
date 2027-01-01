@@ -1,9 +1,9 @@
-import { and, asc, eq, inArray, isNotNull, isNull, like, ne, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, like, ne, or, sql, type SQL } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { PgColumn } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import type { Db } from "@/db/client";
-import { activityLog, blogPosts, faqs, homeSections, media, pages, redirects, type ContentStatus, type LocalizedText } from "@/db/schema";
+import { activityLog, blogPosts, faqs, homeSections, media, pages, redirects, revisions, staff as staffTable, type ContentStatus, type LocalizedText } from "@/db/schema";
 import { anyRevision, asDraft, brokenRule, conflictOf, holdVersion, keepRevision, leadOn, listRevisionsOf, readRevision, type Entity } from "@/features/editing/store";
 import type { Conflict, DraftEnvelope, RevisionRow, SaveResult } from "@/features/editing/types";
 import { changedSectionParts, firstPlaceOf, fullSectionDoc, homeSectionKeys, homeSectionDefs, homeSectionSchema, isHomeSectionKey, onlyChangedWords, savedSectionDoc, sectionProblems, type HomeSectionDoc, type HomeSectionKey } from "@/features/home/sections";
@@ -32,7 +32,7 @@ import {
   type PostDoc,
 } from "./docs";
 import { loadPictures } from "./load";
-import { emptyDoc, mediaIdsOf, richDocSchema } from "./rich-doc";
+import { emptyDoc, mediaIdsOf, storedDoc } from "./rich-doc";
 import type { DocPictures, RichDoc } from "./types";
 
 /*
@@ -68,6 +68,8 @@ export type StudioRecord<K extends RecordKind = RecordKind> = {
   published: RecordDocs[K];
   /** Edits saved but not published. */
   draft?: DraftEnvelope<RecordDocs[K]>;
+  /** True when a draft is saved that cannot be read any more. It can be discarded, or saved over, and until then nothing is published. */
+  unreadableDraft?: true;
   /** The library's pictures that either document uses, by their id. One that is missing is no longer in the library. */
   pictures: DocPictures;
   /** Whether a page is an information page or a policy. */
@@ -84,6 +86,8 @@ export type StudioRecordRow = {
   /** The topics of an article or a question. */
   topics: string[];
   status: ContentStatus;
+  /** Counts every save. The list sends it back with what is ticked, so that nothing is published that its reader has not seen. */
+  version: number;
   /** True when edits are saved that visitors do not see yet. */
   hasDraft: boolean;
   /** Who saved those edits. */
@@ -101,7 +105,7 @@ export type PublishRecordResult = { ok: true; version: number; changed: string[]
 /* -------------------------------------------------------------------------- */
 
 /** A record as its table holds it. `draft` is not checked yet. */
-type Stored<K extends RecordKind> = Omit<StudioRecord<K>, "kind" | "draft" | "pictures"> & { draft: unknown };
+type Stored<K extends RecordKind> = Omit<StudioRecord<K>, "kind" | "draft" | "unreadableDraft" | "pictures"> & { draft: unknown };
 /** One picture of a document, and where it stands in it, as a sentence begins. */
 type PictureUse = { mediaId: string; place: string };
 
@@ -123,9 +127,11 @@ type Rules<K extends RecordKind> = {
   write: (db: Db, record: Stored<K>, doc: RecordDocs[K], now: Date) => BatchItem<"pg">[];
 };
 
-/** A long text as it is stored. One that the rules of today would refuse is shown as it is, never thrown away. */
-const docOf = (value: unknown): RichDoc => richDocSchema.safeParse(value).data ?? (value as RichDoc | undefined) ?? emptyDoc;
-const bodyOf = (body: Partial<Record<"en" | "hi" | "gu", unknown>>): LocalizedBody => ({ en: docOf(body.en), ...(body.hi ? { hi: docOf(body.hi) } : {}), ...(body.gu ? { gu: docOf(body.gu) } : {}) });
+/** The long text of a record in each language, as far as it can be read: see `storedDoc`. */
+function bodyOf(stored: unknown): LocalizedBody {
+  const { en, hi, gu } = (stored ?? {}) as Partial<Record<"en" | "hi" | "gu", unknown>>;
+  return { en: storedDoc(en), ...(hi ? { hi: storedDoc(hi) } : {}), ...(gu ? { gu: storedDoc(gu) } : {}) };
+}
 
 const picturesInBody = (body: LocalizedBody): PictureUse[] =>
   locales.flatMap((locale) => mediaIdsOf(body[locale] ?? emptyDoc).map((mediaId, index) => ({ mediaId, place: `Picture ${index + 1} of the ${languageName[locale]} text` })));
@@ -356,7 +362,7 @@ async function withPictures<K extends RecordKind>(db: Db, kind: K, record: Store
   const draft = draftOf(kind, record);
   const used = [record.published, ...(draft ? [draft.doc] : [])].flatMap((doc) => rules[kind].pictures(record.id, doc));
   const pictures = await loadPictures(db, used.map((use) => use.mediaId));
-  return { ...record, kind, draft, pictures };
+  return { ...record, kind, draft, ...(record.draft !== null && !draft ? { unreadableDraft: true } : {}), pictures };
 }
 
 /** Every record of one kind for its list in Studio: pages by kind, questions in their own order, articles as they were made. Every signed-in staff member may see it. */
@@ -369,19 +375,21 @@ export async function listRecords(db: Db, staff: Staff, kind: ListedKind): Promi
     id: table.id,
     slug: table.slug,
     status: table.status,
+    version: table.version,
     hasDraft: sql<boolean>`${table.draft} is not null`,
     draftBy: sql<string | null>`${table.draft}->'savedBy'->>'name'`,
     publishedAt: table.publishedAt,
     updatedAt: table.updatedAt,
   };
-  type Shared = Pick<StudioRecordRow, "id" | "slug" | "status" | "hasDraft" | "publishedAt" | "updatedAt"> & { draftBy: string | null };
-  const line = ({ id, slug, status, hasDraft, draftBy, publishedAt, updatedAt }: Shared, title: LocalizedText, draftTitle: string | null, topics: string[]): StudioRecordRow => ({
+  type Shared = Pick<StudioRecordRow, "id" | "slug" | "status" | "version" | "hasDraft" | "publishedAt" | "updatedAt"> & { draftBy: string | null };
+  const line = ({ id, slug, status, version, hasDraft, draftBy, publishedAt, updatedAt }: Shared, title: LocalizedText, draftTitle: string | null, topics: string[]): StudioRecordRow => ({
     kind,
     id,
     slug,
     title: (publishedAt === null ? draftTitle : null) ?? title.en,
     topics,
     status,
+    version,
     hasDraft,
     ...(draftBy ? { draftBy } : {}),
     publishedAt,
@@ -656,24 +664,42 @@ export type StatusResult = { changed: { id: string; slug: string; title: string 
 
 const titleOf = (doc: RecordDocs[ListedKind]) => ("question" in doc ? doc.question.en : doc.title.en);
 
+/** How many records of a kind there are. Every signed-in staff member may know. */
+export async function countRecords(db: Db, staff: Staff, kind: ListedKind): Promise<number> {
+  void staff;
+  return db.$count(tableOf(kind).table);
+}
+
+type StatusOptions = {
+  now?: Date;
+  /**
+   * The version of each ticked record, by its address, as the list showed it.
+   * With it, a record that somebody has saved since is not published: the
+   * owner has neither seen those words nor been asked about them. Without it
+   * the records are published as they are now.
+   */
+  seen?: ReadonlyMap<string, number>;
+};
+
 /**
- * Publishes, hides or returns to draft the ticked records of one kind, or
- * every record of it (`"all"`). Only the owner may. Those that are in that
- * state already are left alone.
+ * Publishes, hides or returns to draft the ticked records of one kind, by
+ * their addresses. Only the owner may. Those that are in that state already
+ * are left alone.
  *
  * However many are ticked, those without a saved draft change in one
  * statement. Publishing a record with a saved draft publishes that draft, as
- * its own editor would, one after another. Hiding and returning to draft
- * leave a saved draft waiting. So does `"shown"`, which puts hidden records
- * back on the website as they were published before: it is what "Show again"
- * in an editor means, while the draft is published by its own button.
+ * its own editor would, one after another: one that fails is named among the
+ * refused, and the others go on. Hiding and returning to draft leave a saved
+ * draft waiting. So does `"shown"`, which puts hidden records back on the
+ * website as they were published before: it is what "Show again" in an editor
+ * means, while the draft is published by its own button.
  */
-export async function setRecordStatus(db: Db, staff: Staff, kind: ListedKind, slugs: string[] | "all", status: ContentStatus | "shown", now = new Date()): Promise<StatusResult | "forbidden"> {
+export async function setRecordStatus(db: Db, staff: Staff, kind: ListedKind, slugs: string[], status: ContentStatus | "shown", { now = new Date(), seen }: StatusOptions = {}): Promise<StatusResult | "forbidden"> {
   if (staff.role !== "owner") return "forbidden";
   if (slugs.length === 0) return { changed: [], refused: [] };
   const { table } = tableOf(kind);
   const title = (kind === "faq" ? faqs.question : table.title) as typeof pages.title;
-  const ticked = slugs === "all" ? undefined : inArray(table.slug, slugs);
+  const ticked = inArray(table.slug, slugs);
   const shape = { id: table.id, slug: table.slug, title };
   const named = (rows: { id: string; slug: string; title: LocalizedText }[]) => rows.map((row) => ({ ...row, title: row.title.en }));
 
@@ -687,9 +713,15 @@ export async function setRecordStatus(db: Db, staff: Staff, kind: ListedKind, sl
   }
 
   const waiting = await readMany(db, kind, and(ticked, or(ne(table.status, "published"), sql`${table.draft} is not null`)));
-  const plain = waiting.filter((record) => record.draft === null);
+  const nameOf = (record: Stored<ListedKind>) => titleOf(draftOf(kind, record)?.doc ?? record.published);
+  const refuse = (record: Stored<ListedKind>, problems: string[]) => ({ slug: record.slug, title: nameOf(record), problems });
+  const isUnseen = (record: Stored<ListedKind>) => seen !== undefined && seen.get(record.slug) !== record.version;
+  const refused = waiting.filter(isUnseen).map((record) => refuse(record, [savedSince]));
+  const known = waiting.filter((record) => !isUnseen(record));
+
+  const plain = known.filter((record) => record.draft === null);
   const problems = await allProblems(db, kind, plain.map((record) => ({ record, doc: record.published })));
-  const refused = plain.flatMap((record, index) => (problems[index].length > 0 ? [{ slug: record.slug, title: titleOf(record.published), problems: problems[index] }] : []));
+  refused.push(...plain.flatMap((record, index) => (problems[index].length > 0 ? [refuse(record, problems[index])] : [])));
   const ready = plain.filter((_, index) => problems[index].length === 0);
 
   const rows =
@@ -707,16 +739,21 @@ export async function setRecordStatus(db: Db, staff: Staff, kind: ListedKind, sl
           .returning(shape);
   const changed = named(rows);
 
-  for (const record of ready.filter((item) => !changed.some((row) => row.id === item.id))) refused.push({ slug: record.slug, title: titleOf(record.published), problems: [savedJustNow] });
-  for (const record of waiting.filter((item) => item.draft !== null)) {
-    const name = titleOf(draftOf(kind, record)?.doc ?? record.published);
-    const result = await publishRecord(db, staff, kind, record.id, record.version, now);
-    if (result.ok) changed.push({ id: record.id, slug: record.slug, title: name });
-    else refused.push({ slug: record.slug, title: name, problems: result.reason === "invalid" ? result.problems : [savedJustNow] });
+  refused.push(...ready.filter((record) => !changed.some((row) => row.id === record.id)).map((record) => refuse(record, [savedJustNow])));
+  for (const record of known.filter((item) => item.draft !== null)) {
+    const result = await publishRecord(db, staff, kind, record.id, record.version, now).catch((error: unknown) => {
+      // What was published before this one is on the website by now, so the rest must still be told about it.
+      console.error(`The ${kind} ${record.slug} could not be published`, error);
+      return undefined;
+    });
+    if (result?.ok) changed.push({ id: record.id, slug: record.slug, title: nameOf(record) });
+    else refused.push(refuse(record, !result ? [notJustNow] : result.reason === "invalid" ? result.problems : [savedJustNow]));
   }
   return { changed, refused };
 }
 
+const savedSince = "It was changed after you opened this list. Open it and look at it before you publish it.";
+const notJustNow = "It could not be published just now. Please try again.";
 const savedJustNow = "Somebody saved it just now. Open it and look at it again.";
 const readMany = <K extends ListedKind>(db: Db, kind: K, where: SQL | undefined): Promise<Stored<K>[]> => rules[kind].read(db, where);
 
@@ -724,12 +761,16 @@ const readMany = <K extends ListedKind>(db: Db, kind: K, where: SQL | undefined)
 /* Deleting a question                                                         */
 /* -------------------------------------------------------------------------- */
 
+/** What the history calls the last text of a deleted question, and the draft that was waiting. `listDeletedFaqs` finds them by it. */
+const deletedLabel = "Deleted";
+const waitingLabel = "Draft that was not published";
+
 /**
  * Deletes a question for good. Only the owner may. Its last text goes into
  * the history, and a draft that was waiting as well, so it can be written
- * again by hand. The activity log says who deleted it: that line is written
- * with the deletion or the question stays, because afterwards it is the only
- * trace on the screen. Pages and articles are never deleted, only hidden.
+ * again by hand (`listDeletedFaqs`). The activity log says who deleted it:
+ * that line is written with the deletion, or the question stays. Pages and
+ * articles are never deleted, only hidden.
  */
 export async function deleteFaq(db: Db, staff: Staff, id: string, now = new Date()): Promise<{ ok: true; question: string; slug: string } | { ok: false; reason: "forbidden" | "unknown" | "busy" }> {
   if (staff.role !== "owner") return { ok: false, reason: "forbidden" };
@@ -743,8 +784,8 @@ export async function deleteFaq(db: Db, staff: Staff, id: string, now = new Date
     try {
       await db.batch([
         holdVersion(db, faqs, faqs.id, id, faqs.version, record.version),
-        ...(draft ? [keepRevision(db, entity, { doc: draft.doc, changed: ["Deleted", "Draft that was not published"] }, staff, now)] : []),
-        keepRevision(db, entity, { doc: record.published, changed: ["Deleted"] }, staff, now),
+        ...(draft ? [keepRevision(db, entity, { doc: draft.doc, changed: [deletedLabel, waitingLabel] }, staff, now)] : []),
+        keepRevision(db, entity, { doc: record.published, changed: [deletedLabel] }, staff, now),
         db.insert(activityLog).values({ staffId: staff.id, staffName: staff.name, action: "faq.delete", summary: `Deleted the question "${question}" (${record.slug})`, entityType: "faq", entityId: id, createdAt: now }),
         db.delete(faqs).where(eq(faqs.id, id)),
       ]);
@@ -754,4 +795,39 @@ export async function deleteFaq(db: Db, staff: Staff, id: string, now = new Date
     }
   }
   return { ok: false, reason: "busy" };
+}
+
+/** A question that was deleted, as it last read. */
+export type DeletedFaq = {
+  id: string;
+  deletedAt: Date;
+  /** Who deleted it. Empty when that account is gone. */
+  deletedBy: string;
+  /** What its record held: the published text, or that of a question that was never published. */
+  doc: FaqDoc;
+  /** The draft that was waiting at the time. */
+  draft?: FaqDoc;
+};
+
+/** The most versions of deleted questions that are read: a question has one or two. */
+const deletedShown = 200;
+
+/** The questions that were deleted, the last one first, so that one can be written again by hand. Only the owner may read them: to anyone else there are none. */
+export async function listDeletedFaqs(db: Db, staff: Staff): Promise<DeletedFaq[]> {
+  if (staff.role !== "owner") return [];
+  const rows = await db
+    .select({ id: revisions.entityId, deletedAt: revisions.createdAt, deletedBy: staffTable.name, snapshot: revisions.snapshot })
+    .from(revisions)
+    .leftJoin(staffTable, eq(revisions.staffId, staffTable.id))
+    .where(and(eq(revisions.entityType, "faq"), sql`${revisions.snapshot}->'changed' @> ${JSON.stringify([deletedLabel])}::jsonb`))
+    .orderBy(desc(revisions.createdAt), asc(revisions.entityId))
+    .limit(deletedShown);
+  const read = rows.flatMap(({ snapshot, deletedBy, ...row }) => {
+    const { data } = z.object({ doc: faqDocSchema, changed: z.array(z.string()) }).safeParse(snapshot);
+    return data ? [{ ...row, deletedBy: deletedBy ?? "", doc: data.doc, isDraft: data.changed.includes(waitingLabel) }] : [];
+  });
+  return read.filter((row) => !row.isDraft).map(({ id, deletedAt, deletedBy, doc }) => {
+    const draft = read.find((row) => row.isDraft && row.id === id)?.doc;
+    return { id, deletedAt, deletedBy, doc, ...(draft ? { draft } : {}) };
+  });
 }

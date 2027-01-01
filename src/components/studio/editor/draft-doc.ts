@@ -22,24 +22,27 @@ export type EditorServer<Doc> = {
   published: Doc;
   /** Edits saved but not published. `savedOn` is the date and time, written out on the server. */
   draft?: { doc: Doc; savedBy: string; savedOn: string };
+  /** True when a draft is saved that Studio cannot read any more. The editor says so and offers to discard it. */
+  unreadableDraft?: true;
 };
 
 /** One line of the edit history. `by` is empty for the version that was there before Studio kept a history. */
 export type EditorRevision = { id: string; when: string; by: string; changed: string[] };
 
-type StoredRecord<Doc> = { status: ContentStatus; version: number; publishedAt: Date | null; published: Doc; draft?: DraftEnvelope<Doc> };
+type StoredRecord<Doc> = { status: ContentStatus; version: number; publishedAt: Date | null; published: Doc; draft?: DraftEnvelope<Doc>; unreadableDraft?: true };
 
 /**
  * What the editor takes, from a record as the data functions give it. For the
  * page on the server to call. Visitors have had the sections of the home page
  * from the start, so for those add `everPublished: true`.
  */
-export const editorServer = <Doc>({ status, version, publishedAt, published, draft }: StoredRecord<Doc>): EditorServer<Doc> => ({
+export const editorServer = <Doc>({ status, version, publishedAt, published, draft, unreadableDraft }: StoredRecord<Doc>): EditorServer<Doc> => ({
   status,
   version,
   everPublished: publishedAt !== null,
   published,
   ...(draft ? { draft: { doc: draft.doc, savedBy: draft.savedBy.name, savedOn: dateTime(new Date(draft.savedAt)) } } : {}),
+  ...(unreadableDraft ? { unreadableDraft } : {}),
 });
 
 /** The history in the same way. */

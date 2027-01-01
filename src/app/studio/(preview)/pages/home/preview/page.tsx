@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { HomeView } from "@/components/site/home/home-view";
 import { counted } from "@/components/studio/format";
+import { GoToSection } from "@/components/studio/home/go-to-section";
+import { WaitingSection } from "@/components/studio/home/waiting-section";
 import { previewLocale, PreviewFrame, PreviewSkeleton } from "@/components/studio/preview-frame";
 import { unpublishedChanges } from "@/components/studio/status";
 import { Notice, StatusLabel } from "@/components/ui/notice";
@@ -51,6 +53,7 @@ async function Preview({ searchParams }: Props) {
     return why ? [{ ...section, why }] : [];
   });
   const drafts = list.filter((section) => section.hasDraft).length;
+  const href = (path: string) => localePath(locale, path);
 
   return (
     <PreviewFrame
@@ -68,8 +71,9 @@ async function Preview({ searchParams }: Props) {
           <Notice tone="info" title="What visitors do not see yet" className="mt-1">
             <ul>
               {unseen.map((section) => (
-                <li key={section.key}>
-                  <a href={`#section-${section.key}`} className="inline-flex min-h-11 items-center font-semibold underline decoration-line-strong underline-offset-4 hover:text-accent-strong hover:decoration-current">
+                // The room belongs to the line and the link reaches into it, so a reason of several lines keeps even lines.
+                <li key={section.key} className="py-3">
+                  <a href={`#section-${section.key}`} className="py-3 font-semibold underline decoration-line-strong underline-offset-4 hover:text-accent-strong hover:decoration-current">
                     {section.name}
                   </a>
                   : {section.why}
@@ -89,9 +93,11 @@ async function Preview({ searchParams }: Props) {
         posts={posts}
         locale={locale}
         t={getDictionary(locale)}
-        href={(path) => localePath(locale, path)}
+        href={href}
         above={({ key }) => <SectionNote section={list.find((section) => section.key === key)} id={`section-${key}`} />}
+        waiting={(section) => <WaitingSection section={section} href={href} />}
       />
+      <GoToSection />
     </PreviewFrame>
   );
 }

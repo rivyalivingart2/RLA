@@ -11,7 +11,7 @@ import { RichText } from "../../src/components/site/rich-text";
 import { levelLists, leftBehind, tidyPasted } from "../../src/components/studio/writing/paste";
 import { textParts } from "../../src/components/studio/writing/schema";
 import { infoPages, type InfoSlug } from "../../src/features/content/info-pages";
-import { bodyFor, docPicture, docProblem, emptyDoc, isEmptyDoc, isSafeLink, linkFrom, mediaIdsOf, plainText, richDocLimits, richDocSchema, sameDoc, sizeOf } from "../../src/features/content/rich-doc";
+import { bodyFor, docPicture, docProblem, emptyDoc, isEmptyDoc, isSafeLink, leadsToStudio, linkFrom, linksOf, mediaIdsOf, openingCover, plainText, richDocLimits, richDocSchema, sameDoc, sizeOf, storedDoc } from "../../src/features/content/rich-doc";
 import { pagesFromSeed, postsFromSeed, type DocPicture, type RichDoc } from "../../src/features/content/types";
 import { getDictionary } from "../../src/i18n/dictionaries";
 
@@ -246,12 +246,78 @@ test("a typed address becomes the link the person means", () => {
     ["our shop", null],
     ["javascript:alert(1)", null],
     ["//evil.example", null],
+    ["rivya.example/en/shop", "/shop"],
+    ["/studious", "/studious"],
     ["", null],
   ];
   for (const [typed, link] of cases) {
     assert.equal(linkFrom(typed, own), link, JSON.stringify(typed));
     if (link) assert.ok(isSafeLink(link), link);
   }
+});
+
+test("an address inside Studio is no link for visitors, and a saved text that has one can still be read", () => {
+  const own = ["https://rivya.example"];
+  for (const typed of ["/studio", " /studio/pages/journal/1/preview", "/studio?a=b", "/en/studio/media", "https://rivya.example/studio/pages", "https://rivya.example/shop/../studio"]) {
+    assert.equal(linkFrom(typed, own), null, typed);
+    assert.equal(leadsToStudio(typed, own), true, typed);
+  }
+  for (const typed of ["/shop", "/studious", "/journal/studio", "https://example.com/studio", "studio", "", "mailto:studio@example.com"]) assert.equal(leadsToStudio(typed, own), false, typed);
+  const saved = text(p(words("a", link("/studio/orders"))), list("bulletList", [p(words("b", link("/shop")))]));
+  assert.deepEqual(linksOf(saved), ["/studio/orders", "/shop"]);
+});
+
+test("a text spoilt by hand is read as far as it is whole, and stops nothing", () => {
+  const good = p(words("Still here"));
+  const damaged: [string, unknown, unknown[]][] = [
+    ["no text at all", undefined, []],
+    ["null", null, []],
+    ["a word", "text", []],
+    ["a text without parts", { type: "doc" }, []],
+    ["parts that are none", { type: "doc", content: { type: "paragraph" } }, []],
+    ["a part that is nothing", doc(good, null, 3, { type: "iframe" }), [good]],
+    ["a picture without an id", doc({ type: "picture" }, good, picture({ mediaId: "1" })), [good]],
+    ["a caption that is a number", doc(picture({ mediaId: id, caption: 5 })), [picture()]],
+    ["a heading without its level", doc({ type: "heading", content: [words("A")] }), [h(2, words("A"))]],
+    ["a link without its address", doc(p(words("a", { type: "link" }, { type: "bold" }))), [p(words("a", { type: "bold" }))]],
+    ["words that are a number", doc(p(words("a"), { type: "text", text: 1 }, words("b"))), [p(words("ab"))]],
+    ["a point without words", doc({ type: "bulletList", content: [{ type: "listItem" }, { type: "listItem", content: [good] }] }), [list("bulletList", [good])]],
+    ["a list of nothing", doc({ type: "orderedList" }, { type: "blockquote", content: [] }, good), [good]],
+  ];
+  for (const [name, stored, content] of damaged) {
+    const read = storedDoc(stored);
+    assert.deepEqual(read, doc(...content), name);
+    // All that the pages and the editor do with it goes through, and the writing area can open what is left.
+    assert.equal(typeof isEmptyDoc(read), "boolean", name);
+    html(read);
+    if (content.length > 0) throughEditor(read);
+  }
+});
+
+test("a stored text that today's rules would refuse is read as it is", () => {
+  const long = doc(...Array.from({ length: richDocLimits.blocks + 5 }, () => p(words("a"))), p(words("b", link("javascript:alert(1)"))), list("bulletList", [p(words("1")), list("bulletList", [p(words("2")), list("bulletList", [p(words("3")), list("bulletList", [p(words("4"))])])])]));
+  assert.equal(richDocSchema.safeParse(long).success, false);
+  assert.ok(sameDoc(storedDoc(long), long as RichDoc));
+  assert.equal(html(storedDoc(long)).includes("javascript"), false, "a page still draws no such link");
+  for (const { body } of seeds) assert.deepEqual(storedDoc(body), body);
+});
+
+test("links and looks cannot make a text larger than it may be", () => {
+  const linked = (count: number) => doc(p(...Array.from({ length: count }, (_, index) => words("a", link(`https://example.com/${index}-${"x".repeat(1900)}`)))));
+  assert.ok(richDocSchema.safeParse(linked(200)).success);
+  assert.match(richDocSchema.safeParse(linked(2100)).error!.issues[0].message, /^This text is too large to be saved, because it has so many links/);
+  assert.match(docProblem(doc(p(...Array.from({ length: 20_000 }, (_, index) => words("a", { type: index % 2 ? "bold" : "italic" })))) as RichDoc) ?? "", /^This text is too large/);
+});
+
+test("the cover of an article is shown once when its text begins with it", () => {
+  const shown = text(picture({ mediaId: id, caption: "Written here" }), p(words("a"))).content;
+  const cover = pictures[id];
+  assert.equal(openingCover(shown, cover, pictures), shown[0]);
+  assert.equal(openingCover([...shown].reverse(), cover, pictures), undefined, "further on it may be shown again");
+  assert.equal(openingCover(shown, { ...cover, src: "/media/another.webp" }, pictures), undefined);
+  assert.equal(openingCover(shown, undefined, pictures), undefined);
+  assert.equal(openingCover(shown, cover, {}), undefined);
+  assert.equal(openingCover([], cover, pictures), undefined);
 });
 
 test("a text has an end: blocks, characters, captions and lists within lists", () => {

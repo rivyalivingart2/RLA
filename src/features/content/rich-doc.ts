@@ -10,7 +10,7 @@ import type { LocalizedText } from "@/db/schema";
 import { defaultLocale, splitLocale, type Locale } from "@/i18n/config";
 import { storableText } from "@/lib/text";
 import { mediaPicture, type MediaFiles } from "../media/address";
-import type { DocPicture, RichDoc, RichHeading, RichInline, RichMark, RichNode, RichParagraph, RichPicture } from "./types";
+import type { DocPicture, DocPictures, RichDoc, RichHeading, RichInline, RichList, RichMark, RichNode, RichParagraph, RichPicture } from "./types";
 
 /** The limits of one text in one language. Change a limit here and nowhere else. */
 export const richDocLimits = {
@@ -20,6 +20,8 @@ export const richDocLimits = {
   characters: 60_000,
   caption: 300,
   link: 2000,
+  /** The whole text as it is stored, with its links and its looks. An ordinary one with as many letters as it may have stays far below it. */
+  stored: 500_000,
   /** A list may hold a smaller list, which may hold one more. */
   listLevels: 3,
 } as const;
@@ -49,21 +51,32 @@ export function isSafeLink(address: string): boolean {
   return /^mailto:[^@?]+@[^@?]+/i.test(address) || /^tel:\+?\d[\d().-]*$/i.test(address) || /^\/(?!\/)/.test(address);
 }
 
+/** An address of this site (`ownSites`, such as https://rivya.example) as a path without its language. Null for an address elsewhere. */
+function ownPath(address: string, ownSites: string[]): string | null {
+  const own = ownSites.some((site) => address === site || address.startsWith(`${site}/`));
+  if (!own && !address.startsWith("/")) return null;
+  const { pathname, search, hash } = own ? new URL(address) : new URL(address, "https://site.invalid");
+  return `${splitLocale(pathname).path}${search}${hash}`;
+}
+
+const isStudioPath = (path: string | null) => path !== null && /^\/studio(?![\w-])/.test(path);
+/** True for an address inside Studio, such as one copied out of the browser while an editor was open. A visitor who follows it is asked to log in. */
+export const leadsToStudio = (address: string, ownSites: string[] = []) => isSafeLink(address.trim()) && isStudioPath(ownPath(address.trim(), ownSites));
+
 /**
  * The address a person means by what they typed or pasted, or null when it
  * cannot be a link: "www.example.com" becomes https://www.example.com,
  * "name@example.com" a mail link, "+91 99999 99999" a telephone link. An
  * address of this site (`ownSites`, such as https://rivya.example) becomes a
- * path without its language, so the link keeps the reader's language.
+ * path without its language, so the link keeps the reader's language. One
+ * inside Studio is refused: visitors cannot open it.
  */
 export function linkFrom(typed: string, ownSites: string[] = []): string | null {
   const text = typed.trim();
   if (isSafeLink(text)) {
-    const own = ownSites.some((site) => text === site || text.startsWith(`${site}/`));
-    if (!own && !text.startsWith("/")) return text;
-    const { pathname, search, hash } = own ? new URL(text) : new URL(text, "https://site.invalid");
-    const path = `${splitLocale(pathname).path}${search}${hash}`;
-    return isSafeLink(path) ? path : null;
+    const path = ownPath(text, ownSites);
+    if (path === null) return text;
+    return isSafeLink(path) && !isStudioPath(path) ? path : null;
   }
   const guess = /^[^\s@/:]+@[^\s@/:]+\.[^\s@/:]+$/.test(text)
     ? `mailto:${text}`
@@ -72,7 +85,7 @@ export function linkFrom(typed: string, ownSites: string[] = []): string | null 
       : /^[\p{L}\p{M}\p{N}-]+(\.[\p{L}\p{M}\p{N}-]+)+([/?#:]|$)/u.test(text)
         ? `https://${text}`
         : "";
-  return isSafeLink(guess) ? guess : null;
+  return isSafeLink(guess) ? linkFrom(guess, ownSites) : null;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -180,10 +193,46 @@ export const richDocSchema = strict({
   });
 
 /* -------------------------------------------------------------------------- */
+/* What the database holds                                                     */
+/* -------------------------------------------------------------------------- */
+
+/*
+ * The shape of a text and nothing else: no limits, and no judgement of where a
+ * link leads, which the page makes itself before it draws one. Of a list of
+ * parts those that have the shape are kept.
+ */
+const sound = <Part>(part: z.ZodType<Part>) => z.array(z.unknown()).catch([]).transform((parts) => parts.flatMap((value) => part.safeParse(value).data ?? []));
+const soundMark = z.union([z.object({ type: z.enum(["bold", "italic"]) }), z.object({ type: z.literal("link"), attrs: z.object({ href: z.string() }) })]) as z.ZodType<RichMark>;
+const soundLine = sound(z.union([z.object({ type: z.literal("text"), text: z.string().min(1), marks: sound(soundMark) }), z.object({ type: z.literal("hardBreak") })])).transform(tidyLine);
+const soundParagraph = z.object({ type: z.literal("paragraph"), content: soundLine }).transform(tidy);
+const soundHeading = z.object({ type: z.literal("heading"), attrs: z.object({ level: z.union([z.literal(2), z.literal(3)]) }).catch({ level: 2 }), content: soundLine }).transform(tidy);
+const soundQuote = z.object({ type: z.literal("blockquote"), content: sound(soundParagraph).refine((lines) => lines.length > 0) });
+const soundPicture = z.object({ type: z.literal("picture"), attrs: z.object({ mediaId: z.uuid(), caption: z.string().catch("") }) });
+const soundListOf = (items: z.ZodType<RichNode>): z.ZodType<RichList> =>
+  z.object({
+    type: z.enum(["bulletList", "orderedList"]),
+    content: sound(z.object({ type: z.literal("listItem"), content: sound(items).refine((nodes) => nodes[0]?.type === "paragraph") })).refine((points) => points.length > 0),
+  });
+/** As deep as anyone could have written it while more levels were allowed, and no deeper, so that reading has an end. */
+const soundList = Array.from({ length: 9 }).reduce<z.ZodType<RichList>>((smaller) => soundListOf(z.union([soundParagraph, smaller])), soundListOf(soundParagraph));
+const soundDoc = z.object({ content: sound(z.union([soundParagraph, soundHeading, soundList, soundQuote, soundPicture])) });
+
+/**
+ * A text as the database holds it, for reading. One the rules of today would
+ * refuse, such as a longer one from before a limit was lowered, is given as
+ * it is. Of one that was spoilt by hand what is still whole is given, and an
+ * empty text when nothing is, so that it stops no page and no editor.
+ */
+export function storedDoc(value: unknown): RichDoc {
+  const { data } = richDocSchema.safeParse(value);
+  return data ?? { type: "doc", content: soundDoc.safeParse(value).data?.content ?? [] };
+}
+
+/* -------------------------------------------------------------------------- */
 /* Reading a text                                                              */
 /* -------------------------------------------------------------------------- */
 
-/** Every paragraph, heading and picture of a text in reading order, also those inside lists and quotes. What it does not know is passed over, so that a text spoilt by hand in the database stops no page. */
+/** Every paragraph, heading and picture of a text in reading order, also those inside lists and quotes. */
 function* blocksOf(nodes: RichNode[]): Generator<RichParagraph | RichHeading | RichPicture> {
   for (const node of nodes) {
     if (node.type === "heading" || node.type === "paragraph" || node.type === "picture") yield node;
@@ -210,6 +259,7 @@ export function docProblem(doc: RichDoc): string | null {
   const count = (number: number) => number.toLocaleString("en-IN");
   if (characters > richDocLimits.characters) return `This text has ${count(characters)} characters. It may have up to ${count(richDocLimits.characters)}.`;
   if (blocks > richDocLimits.blocks) return `This text has ${count(blocks)} parts. It may have up to ${count(richDocLimits.blocks)} paragraphs, headings, points and pictures together.`;
+  if (JSON.stringify(doc).length > richDocLimits.stored) return "This text is too large to be saved, because it has so many links, or changes between bold, italic and plain so often. Take some of those out.";
   return null;
 }
 
@@ -225,6 +275,20 @@ export const isEmptyDoc = (doc: RichDoc): boolean => mediaIdsOf(doc).length === 
 
 /** The library ids of the pictures in a text, each once, in reading order. */
 export const mediaIdsOf = (doc: RichDoc): string[] => [...new Set([...blocksOf(doc.content)].flatMap((node) => (node.type === "picture" ? node.attrs.mediaId : [])))];
+
+/** Where the links in a text lead. */
+export const linksOf = (doc: RichDoc): string[] =>
+  [...blocksOf(doc.content)].flatMap((node) => (node.type === "picture" ? [] : (node.content ?? []).flatMap((part) => (part.marks ?? []).flatMap((mark) => (mark.type === "link" ? mark.attrs.href : [])))));
+
+/**
+ * The picture that a text begins with, when it is the article's own cover:
+ * the page then shows it once, as the cover. `nodes` are the parts of the text
+ * that show something (`shownNodes` in src/components/site/rich-text.tsx).
+ */
+export function openingCover(nodes: RichNode[], cover: DocPicture | undefined, pictures: DocPictures = {}): RichPicture | undefined {
+  const [first] = nodes;
+  return cover && first?.type === "picture" && pictures[first.attrs.mediaId]?.src === cover.src ? first : undefined;
+}
 
 /**
  * True when two texts are the same. The database gives a stored text back

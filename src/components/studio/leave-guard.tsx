@@ -69,6 +69,8 @@ export function LeaveGuard({
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
       if (!(link instanceof HTMLAnchorElement) || link.hasAttribute("download")) return;
+      // A link in a text that is being written: a press puts the cursor in it and opens nothing.
+      if (link.isContentEditable) return;
       if (link.target && link.target !== "_self") return;
       const to = new URL(link.href, window.location.href);
       // Another site is the browser's warning to give. The same page is no leaving at all.

@@ -9,7 +9,8 @@ type Database = PgDatabase<PgQueryResultHKT, Record<string, unknown>>;
 
 /** The sections a visitor sees, in the order of the page, as they are published. With an empty table they are the site's own. Works with any Postgres driver. */
 export async function loadHomeSections(db: Database, locale: Locale): Promise<HomeSection[]> {
-  const rows = await db.select().from(homeSections);
+  // Not the drafts that wait in Studio: see src/features/content/load.ts.
+  const rows = await db.select({ key: homeSections.key, content: homeSections.content, visible: homeSections.visible, sortOrder: homeSections.sortOrder }).from(homeSections);
   const contentOf = new Map(rows.map((row) => [row.key, row.content]));
   const shown = arrangedSections(rows)
     .filter(({ key, visible }) => visible && homeSectionDefs[key].ready)

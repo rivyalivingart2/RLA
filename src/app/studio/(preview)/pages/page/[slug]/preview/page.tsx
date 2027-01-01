@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { InfoView } from "@/components/site/info-view";
+import { closedPages, InfoView } from "@/components/site/info-view";
 import { PolicyView } from "@/components/site/policy-view";
 import { menuLeftOut, previewNotes, previewPlace, versionLine } from "@/components/studio/content/content-doc";
 import { openPage } from "@/components/studio/content/open-record";
@@ -39,14 +39,14 @@ async function Preview({ params, searchParams }: Props) {
   const { title, body: { en, ...bodyIn }, effectiveOn } = doc;
   const page = { title, body: en, bodyIn, pictures: record.pictures, effectiveOn: effectiveOn ?? undefined };
   const shared = { page, locale, t: getDictionary(locale), href: (path: string) => localePath(locale, path) };
-  const others = record.pageKind === "policy" ? (await getPages()).filter((other) => other.kind === "policy" && other.slug !== record.slug) : [];
+  const readable = await getPages();
 
   return (
     <PreviewFrame {...previewPlace("page", record)} locale={locale} line={versionLine(record)} notes={previewNotes(record, doc, record.pictures, locale)} leftOut={menuLeftOut}>
       {record.pageKind === "policy" ? (
-        <PolicyView {...shared} others={others} />
+        <PolicyView {...shared} others={readable.filter((other) => other.kind === "policy" && other.slug !== record.slug)} />
       ) : (
-        <InfoView {...shared} slug={record.slug as InfoSlug} />
+        <InfoView {...shared} slug={record.slug as InfoSlug} closed={closedPages(readable)} />
       )}
     </PreviewFrame>
   );

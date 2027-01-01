@@ -18,7 +18,7 @@ import { catalogueFromSeed, localizeProduct, type CatalogueProduct, type Product
  */
 async function getCatalogue(): Promise<CatalogueProduct[]> {
   "use cache";
-  cacheLife("hours");
+  cacheLife("days");
   cacheTag("catalogue");
 
   if (!process.env.DATABASE_URL) {
@@ -60,7 +60,7 @@ export async function getCollectionSlugs(): Promise<string[]> {
 /** What the owner wrote in Studio about each collection, in every language. Empty without a database. */
 async function getCollectionTexts(): Promise<Record<string, LocalizedText>> {
   "use cache";
-  cacheLife("hours");
+  cacheLife("days");
   cacheTag("catalogue");
 
   return process.env.DATABASE_URL ? loadCollectionDescriptions(getDb()) : {};
@@ -79,7 +79,7 @@ export async function getCollectionDescriptions(locale: Locale): Promise<Record<
 /** Every product address that was changed in Studio, with the address it leads to now. Empty without a database. */
 async function getMovedAddresses(): Promise<Record<string, MovedAddress>> {
   "use cache";
-  cacheLife("hours");
+  cacheLife("days");
   cacheTag("catalogue");
 
   return process.env.DATABASE_URL ? loadMovedAddresses(getDb()) : {};

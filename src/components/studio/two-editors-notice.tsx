@@ -12,6 +12,8 @@ export const noticeLink = "inline-flex min-h-11 items-center text-accent-strong 
 type TwoEditorsNoticeProps = {
   /** What was saved, as in "saved this product": a product, a picture, a video. */
   what: string;
+  /** True when that is several things: "saved these contact details". */
+  several?: boolean;
   /** Who saved it, and when (ISO time). Either may be unknown. */
   by: string;
   at: string;
@@ -36,12 +38,12 @@ type TwoEditorsNoticeProps = {
  * place of what is on this page, so with unsaved changes here the button
  * first says that they will be lost.
  */
-export function TwoEditorsNotice({ what, by, at, dirty, busy, href, onOpenTheirs, onSaveMine, children }: TwoEditorsNoticeProps) {
+export function TwoEditorsNotice({ what, several = false, by, at, dirty, busy, href, onOpenTheirs, onSaveMine, children }: TwoEditorsNoticeProps) {
   const who = by && by !== "someone" ? by : "Someone";
   const time = new Date(at);
   const when = Number.isNaN(time.getTime()) ? "" : ` on ${dateTime(time)},`;
   return (
-    <Notice tone="warning" title={`${who} saved this ${what}${when} after you opened it.`}>
+    <Notice tone="warning" title={`${who} saved ${several ? "these" : "this"} ${what}${when} after you opened ${several ? "them" : "it"}.`}>
       {children ?? (
         <>
           <p>Your changes are not saved. Saving yours will replace their changes. Opening their version replaces what you have changed on this page.</p>

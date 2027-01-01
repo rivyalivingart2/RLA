@@ -79,6 +79,17 @@ export function SessionNotice({ stage, idleMinutes }: { stage: 1 | 2 | "ended"; 
   );
 }
 
+/** A draft is saved that Studio cannot read, such as one from before a limit was lowered. Without this the page would show the record as if nobody had written anything. */
+export function LostDraftNotice({ what, everPublished }: { what: string; everPublished: boolean }) {
+  return (
+    <Notice tone="warning" title="A draft was saved that this page cannot read any more">
+      <p>
+        What you see here is the {what} {everPublished ? "as it was published last" : "as it was first made"}, without that draft. Saving a draft from this page takes the place of the other one. To go on without it, press Discard draft. Until then the {what} cannot be published.
+      </p>
+    </Notice>
+  );
+}
+
 /** Where a problem is pointed out: the part of the page it is about, and the id of that part's heading. */
 type Places = Pick<EditorState<string>, "partOf" | "ids">;
 
@@ -128,12 +139,12 @@ export function Refusal({ title, problems, places }: { title: string; problems: 
  * that publishing was refused, and keyboard focus is brought here.
  */
 export function Checklist({ editor }: { editor: EditorState<string> }) {
-  const { what, missing, owner, asked } = editor;
+  const { what, missing, owner, asked, unreadableDraft } = editor;
   const ownerLine: ReactNode = owner ? null : <p className="text-(length:--text-small) text-muted">Only the owner can publish. Save the draft, and the owner can publish it from this page.</p>;
 
   if (missing.length === 0) {
-    // The page cannot see everything the server checks. While a refusal of the server stands above, it does not say that nothing is missing.
-    if (editor.refusal) return ownerLine;
+    // The page cannot see everything the server checks. While a refusal of the server stands above, or a draft it could not read, it does not say that nothing is missing.
+    if (editor.refusal || unreadableDraft) return ownerLine;
     return (
       <div className="flex flex-col gap-1">
         <p className="flex items-center gap-2 text-(length:--text-small) text-muted">

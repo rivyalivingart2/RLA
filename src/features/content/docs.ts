@@ -9,8 +9,9 @@
 import { z } from "zod";
 import type { LocalizedText } from "@/db/schema";
 import { languageName, locales } from "@/i18n/config";
+import { siteConfig } from "@/lib/site-config";
 import { localizedSchema, sameText, slugPattern, textSchema } from "../products/doc";
-import { isEmptyDoc, richDocSchema, sameDoc } from "./rich-doc";
+import { emptyDoc, isEmptyDoc, leadsToStudio, linksOf, richDocSchema, sameDoc } from "./rich-doc";
 import type { RichDoc } from "./types";
 
 /** A long text in each language. English is always there, if need be empty. A language that is not written yet is left out. */
@@ -140,8 +141,10 @@ function addressProblems(slug: string): string[] {
 function bodyProblems(body: LocalizedBody): string[] {
   const problems = isEmptyDoc(body.en) ? ["Write the text in English."] : [];
   for (const locale of locales) {
-    const sections = (body[locale]?.content ?? []).filter((node) => node.type === "heading" && node.attrs.level === 2).length;
+    const doc = body[locale] ?? emptyDoc;
+    const sections = doc.content.filter((node) => node.type === "heading" && node.attrs.level === 2).length;
     if (sections > contentLimits.sections) problems.push(`The ${languageName[locale]} text has ${sections} large headings. A page may have up to ${contentLimits.sections}: make some of them small headings.`);
+    if (linksOf(doc).some((address) => leadsToStudio(address, [siteConfig.url]))) problems.push(`A link leads to a page inside Studio, in the ${languageName[locale]} text. Use the page's address on the website, such as /journal/caring-for-resin.`);
   }
   return problems;
 }

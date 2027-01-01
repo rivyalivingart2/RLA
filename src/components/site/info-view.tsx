@@ -22,7 +22,12 @@ type InfoViewProps = {
   href: (path: string) => string;
   /** Says under the opening words that the page is a draft. Only the public page has it. */
   notice?: ReactNode;
+  /** The information pages that do not open for visitors now: see `closedPages`. The buttons that lead to them are left out. */
+  closed?: readonly InfoSlug[];
 };
+
+/** The information pages that are hidden, or still drafts once the site is open: those that are not among the pages visitors can read. */
+export const closedPages = (readable: Pick<Page, "slug">[]): InfoSlug[] => (Object.keys(infoPages) as InfoSlug[]).filter((slug) => !readable.some((page) => page.slug === slug));
 
 /**
  * An information page (Our story, Process, Materials and care). `infoPages`
@@ -34,8 +39,9 @@ type InfoViewProps = {
  * Everything it shows comes in as props, so the public page and the Studio
  * preview draw a page with the same component and cannot drift apart.
  */
-export function InfoView({ slug, page, locale, t, href, notice }: InfoViewProps) {
-  const { layout, images, next } = infoPages[slug];
+export function InfoView({ slug, page, locale, t, href, notice, closed = [] }: InfoViewProps) {
+  const { layout, images } = infoPages[slug];
+  const next = infoPages[slug].next.filter((link) => !closed.some((other) => infoPages[other].path === link.path));
   const { doc, lang } = bodyFor({ en: page.body, ...page.bodyIn }, locale);
   const nodes = shownNodes(doc.content, page.pictures);
   const { before, parts } = partsOf(nodes, nodes.some((node) => node.type === "heading" && node.attrs.level === 2) ? 2 : 3);
@@ -62,7 +68,7 @@ export function InfoView({ slug, page, locale, t, href, notice }: InfoViewProps)
     ) : null;
   };
   const caption = <figcaption className="type-caption mt-3">{t.product.visualizationNote}</figcaption>;
-  const links = (
+  const links = next.length > 0 && (
     <div className="mt-12 flex flex-wrap gap-3">
       {next.map((link, index) => (
         <Link key={link.path} href={href(link.path)} className={buttonVariants({ variant: index === 0 ? "primary" : "outline" })}>

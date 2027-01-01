@@ -34,9 +34,11 @@ const number = (value: number) => value.toLocaleString("en-IN");
 export function Area({ label, lang, value, onChange, problem, describedBy, pictures, pickPicture }: WritingAreaProps) {
   const id = useId();
   const box = useRef<HTMLDivElement>(null);
-  /** False until the cursor has been in the text. A picture then goes to the end of it. */
-  const visited = useRef(false);
+  /** The editor the cursor has been in. Before it was in the text, a picture goes to the end of it. */
+  const visited = useRef<Editor | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  /** What came of moving a picture. `count` changes each time, so the same words are read out again. */
+  const [move, setMove] = useState({ count: 0, said: "" });
   const [broken, setBroken] = useState(false);
   const [linkOpen, setLinkOpen, linkLife] = useWindow();
   const [question, setQuestion] = useState<LinkQuestion>({ href: "", needsWords: false });
@@ -47,7 +49,7 @@ export function Area({ label, lang, value, onChange, problem, describedBy, pictu
   // What the editor is made of stays the same for its whole life, or it would be made anew while someone types.
   const [content] = useState(() => withLine(value));
   const [extensions] = useState(() => [
-    ...textParts({ ownSites: ownSites(), look: richLook, picture: ShownPicture }),
+    ...textParts({ ownSites: ownSites(), look: richLook, picture: ShownPicture.configure({ tell: (said) => setMove((before) => ({ count: before.count + 1, said })) }) }),
     PasteRules.configure({ ownSites: ownSites(), tell: setNote }),
     Placeholder.configure({ placeholder: "Write here, or paste from Word or a web page." }),
   ]);
@@ -80,9 +82,11 @@ export function Area({ label, lang, value, onChange, problem, describedBy, pictu
     enableInputRules: typedRules,
     enablePasteRules: false,
     onUpdate: () => changed(),
+    // What was said of a picture is over once the cursor is somewhere else.
+    onSelectionUpdate: () => setMove((before) => (before.said ? { ...before, said: "" } : before)),
     onBlur: () => flush(),
-    onFocus: () => {
-      visited.current = true;
+    onFocus: ({ editor: current }) => {
+      visited.current = current;
     },
   });
   const { changed, flush } = useReports({ editor, value, onChange, onBroken: () => setBroken(true) });
@@ -114,7 +118,7 @@ export function Area({ label, lang, value, onChange, problem, describedBy, pictu
   };
   const choosePicture = () => {
     if (!editor) return;
-    const atEnd = !visited.current;
+    const atEnd = visited.current !== editor;
     choose(editor, (mediaId) => addPicture(editor, mediaId, atEnd));
   };
 
@@ -191,6 +195,9 @@ export function Area({ label, lang, value, onChange, problem, describedBy, pictu
           <p role="status" className="sr-only">
             {picture ? `Picture chosen: ${pick(known[picture]?.alt, lang) || "no longer in the library"}. Tab goes to its caption and its buttons. Delete removes it.` : ""}
           </p>
+          <p role="status" className="sr-only">
+            <span key={move.count}>{move.said}</span>
+          </p>
           {wrong ? (
             <div id={`${id}-problem`}>
               <Hint tone="error">{wrong}</Hint>
@@ -213,7 +220,8 @@ export function Area({ label, lang, value, onChange, problem, describedBy, pictu
             editor={editor}
             className={cn(
               "[&_.is-editor-empty]:before:pointer-events-none [&_.is-editor-empty]:before:float-left [&_.is-editor-empty]:before:h-0 [&_.is-editor-empty]:before:text-muted [&_.is-editor-empty]:before:content-[attr(data-placeholder)]",
-              "[&_.ProseMirror-gapcursor]:after:border-accent",
+              // The cursor beside a picture, where there is no text for it to stand in. The editor's own rule makes it black.
+              "[&_.ProseMirror-gapcursor]:after:border-accent!",
             )}
           />
         </PicturesContext.Provider>

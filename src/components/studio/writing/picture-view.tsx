@@ -13,7 +13,7 @@ import { richDocLimits } from "@/features/content/rich-doc";
 import type { Locale } from "@/i18n/config";
 import { pick } from "@/i18n/localized";
 import { cn } from "@/lib/utils";
-import { movePicture } from "./picture-moves";
+import { movePicture, neighbourOf } from "./picture-moves";
 import { Picture } from "./schema";
 
 /** A library picture as the writing area shows it: one the server sent with the text, or one just chosen in the library. */
@@ -32,13 +32,19 @@ export type WritingPicture = {
 /** What the pictures in the text need from the area around them. */
 export const PicturesContext = createContext<{ pictures: Record<string, WritingPicture>; lang: Locale; onChange: (editor: Editor, at: number) => void }>({ pictures: {}, lang: "en", onChange: () => {} });
 
+/** What the picture part is told: where to say that a picture was moved, or that it cannot go further. */
+type PictureOptions = { tell: (said: string) => void };
+
 /** The picture part of the schema, drawn by `PictureView`. It can also be moved with Alt and the arrow keys. */
-export const ShownPicture = Picture.extend({
+export const ShownPicture = Picture.extend<PictureOptions>({
+  addOptions: () => ({ tell: () => {} }),
   addNodeView: () => ReactNodeViewRenderer(PictureView, { className: richLook.picture }),
   addKeyboardShortcuts() {
     const move = (by: -1 | 1) => () => {
       const { selection } = this.editor.state;
-      return selection instanceof NodeSelection && selection.node.type === this.type && movePicture(this.editor, selection.from, by);
+      if (!(selection instanceof NodeSelection) || selection.node.type !== this.type) return false;
+      this.options.tell(movePicture(this.editor, selection.from, by).said);
+      return true;
     };
     return { "Alt-ArrowUp": move(-1), "Alt-ArrowDown": move(1) };
   },
@@ -49,7 +55,7 @@ export const ShownPicture = Picture.extend({
  * with the arrow keys, it is chosen: it gets a gold edge and, under it, its
  * caption and what can be done with it. Tab goes from one to the next.
  */
-function PictureView({ node, selected, editor, getPos, updateAttributes }: ReactNodeViewProps) {
+function PictureView({ node, selected, editor, extension, getPos, updateAttributes }: ReactNodeViewProps) {
   const { pictures, lang, onChange } = useContext(PicturesContext);
   const { mediaId, caption } = node.attrs as { mediaId: string; caption: string };
   const picture = pictures[mediaId] as WritingPicture | undefined;
@@ -63,6 +69,16 @@ function PictureView({ node, selected, editor, getPos, updateAttributes }: React
     const at = getPos();
     if (at !== undefined) action(at);
   };
+  const standsAt = chosen ? getPos() : undefined;
+  const move = (by: -1 | 1) => ({
+    // At that end of the text already. The button stays, and a press with the keyboard says so.
+    "aria-disabled": (standsAt !== undefined && !neighbourOf(editor.state.doc, standsAt, by)) || undefined,
+    onClick: place((at) => {
+      const { moved, said } = movePicture(editor, at, by);
+      (extension.options as PictureOptions).tell(said);
+      if (moved) editor.view.focus();
+    }),
+  });
 
   return (
     <NodeViewWrapper as="figure">
@@ -99,10 +115,10 @@ function PictureView({ node, selected, editor, getPos, updateAttributes }: React
             <Button variant="outline" size="sm" className="min-h-11" aria-haspopup="dialog" onClick={place((at) => onChange(editor, at))}>
               Change picture
             </Button>
-            <Button variant="ghost" size="sm" className="min-h-11" onClick={place((at) => movePicture(editor, at, -1) && editor.view.focus())}>
+            <Button variant="ghost" size="sm" className="min-h-11" {...move(-1)}>
               Move up
             </Button>
-            <Button variant="ghost" size="sm" className="min-h-11" onClick={place((at) => movePicture(editor, at, 1) && editor.view.focus())}>
+            <Button variant="ghost" size="sm" className="min-h-11" {...move(1)}>
               Move down
             </Button>
             <Button
@@ -146,6 +162,8 @@ function CaptionField({ value, lang, placeholder, onChange, onEnter }: CaptionFi
         placeholder={placeholder}
         maxLength={richDocLimits.caption}
         autoComplete="off"
+        // While a picture is chosen the editor hides the cursor and the colour of chosen words in everything inside the text. This field keeps its own.
+        className="caret-foreground! not-focus:selection:text-current focus:selection:bg-gold!"
         onChange={(event) => {
           setTyped(event.target.value);
           onChange(event.target.value);

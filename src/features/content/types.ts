@@ -60,6 +60,9 @@ export type Post = Written & {
   status: ContentStatus;
 };
 
+/** An article without its text, for lists. */
+export type PostSummary = Omit<Post, "body" | "bodyIn" | "pictures">;
+
 export type Page = Written & {
   slug: string;
   kind: "info" | "policy";

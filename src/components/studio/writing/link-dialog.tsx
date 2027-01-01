@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { linkFrom, richDocLimits } from "@/features/content/rich-doc";
+import { leadsToStudio, linkFrom, richDocLimits } from "@/features/content/rich-doc";
 
 /** What the window is opened for: the address of the link the cursor is in, and whether the words of the link are still to be written. */
 export type LinkQuestion = { href: string; needsWords: boolean };
@@ -54,7 +54,8 @@ function LinkForm({ question, ownSites, onSave, onRemove, onClose }: Omit<LinkDi
 
   const href = linkFrom(address, ownSites);
   const wordsError = question.needsWords && !words.trim() ? "Write the words visitors will press." : undefined;
-  const addressError = !address.trim() ? "Write or paste an address." : href ? undefined : "This address cannot be used. Start it with https://, or use a page of this website such as /shop.";
+  const inStudio = "This is an address inside Studio, which visitors cannot open. Use the page's address on the website, such as /journal/caring-for-resin.";
+  const addressError = !address.trim() ? "Write or paste an address." : href ? undefined : leadsToStudio(address, ownSites) ? inStudio : "This address cannot be used. Start it with https://, or use a page of this website such as /shop.";
 
   const save = (event: FormEvent) => {
     event.preventDefault();

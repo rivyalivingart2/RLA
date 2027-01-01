@@ -158,5 +158,5 @@ export type SaveMedia = z.input<typeof saveMediaSchema>;
 /** What an item says, as one form showed it. */
 export type MediaSeen = z.output<typeof saveMediaSchema>["seen"];
 
-/** Why staff cannot change an item that visitors see. */
-export const ownerChangesIt = "This is on the website, so only the owner can change it here. In a product's draft you can suggest a new description.";
+/** Why staff cannot change an item that visitors see, or would see again at one press of the owner. */
+export const ownerChangesIt = "This is on the website, or was published there and is hidden now, so only the owner can change it here. In a product's draft you can suggest a new description.";

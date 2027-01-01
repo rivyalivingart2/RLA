@@ -23,6 +23,8 @@ type SortableProps<Item> = {
   children: (item: Item, index: number, controls: ReactNode) => ReactNode;
   /** The name of the whole list for screen readers, such as "Pictures, in the order shown". */
   label: string;
+  /** How many items stand before this list and cannot be moved. They count in the places that are read out, so those are the numbers on the screen. */
+  before?: number;
   className?: string;
   itemClassName?: string;
 };
@@ -50,7 +52,7 @@ const controlClasses = cn(
  *     {(row, index, controls) => <div className="card flex">{controls}…</div>}
  *   </Sortable>
  */
-export function Sortable<Item>({ items, idOf, nameOf, onReorder, children, label, className, itemClassName }: SortableProps<Item>) {
+export function Sortable<Item>({ items, idOf, nameOf, onReorder, children, label, before = 0, className, itemClassName }: SortableProps<Item>) {
   const dndId = useId();
   const [said, setSaid] = useState({ count: 0, text: "" });
   /** The move button that was pressed. It gets keyboard focus back when moving its row took it away. */
@@ -80,7 +82,8 @@ export function Sortable<Item>({ items, idOf, nameOf, onReorder, children, label
     const index = placeOf(id);
     return index < 0 ? "The item" : nameOf(items[index], index);
   };
-  const position = (id: UniqueIdentifier) => `position ${placeOf(id) + 1} of ${items.length}`;
+  const place = (index: number) => `position ${before + index + 1} of ${before + items.length}`;
+  const position = (id: UniqueIdentifier) => place(placeOf(id));
   /** Starts a sentence with the item's name, which may begin with a small letter. */
   const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
@@ -108,12 +111,12 @@ export function Sortable<Item>({ items, idOf, nameOf, onReorder, children, label
     const name = nameOf(items[index], index);
     const to = index + by;
     if (to < 0 || to >= items.length) {
-      say(sentence(`${name} is already ${by < 0 ? "first" : "last"}.`));
+      say(sentence(by < 0 && before > 0 ? `${name} cannot go further up. It is at ${place(index)}.` : `${name} is already ${by < 0 ? "first" : "last"}.`));
       return;
     }
     pressed.current = button;
     onReorder(arrayMove(items, index, to));
-    say(sentence(`${name} moved ${by < 0 ? "up" : "down"}. It is at position ${to + 1} of ${items.length}.`));
+    say(sentence(`${name} moved ${by < 0 ? "up" : "down"}. It is at ${place(to)}.`));
   };
 
   return (

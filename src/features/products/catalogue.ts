@@ -14,9 +14,12 @@ type Database = PgDatabase<PgQueryResultHKT, Record<string, unknown>>;
  * in-memory database.
  */
 export async function loadCatalogue(db: Database): Promise<CatalogueProduct[]> {
+  const placeOf = <T extends typeof categories | typeof collections>({ slug, name, sortOrder }: T) => ({ slug, name, sortOrder });
+  const { id, slug, name, subtitle, story, material, dimensions, priceInr, deliveryDays, featured } = products;
   const [productRows, imageRows, fieldRows, variantRows] = await Promise.all([
     db
-      .select({ product: products, category: categories, collection: collections })
+      // Only what is shown, and above all not the drafts that wait in Studio: see src/features/content/load.ts.
+      .select({ product: { id, slug, name, subtitle, story, material, dimensions, priceInr, deliveryDays, featured }, category: placeOf(categories), collection: placeOf(collections) })
       .from(products)
       .innerJoin(categories, eq(products.categoryId, categories.id))
       .innerJoin(collections, eq(categories.collectionId, collections.id))

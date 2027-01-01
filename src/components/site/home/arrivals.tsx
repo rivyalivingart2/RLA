@@ -67,11 +67,11 @@ export function Arrivals({ section: { texts }, pieces, locale, t, href }: Arriva
 
           <article className={cn("reveal md:col-start-1 md:row-start-1 lg:row-span-2", layout.rows, layout.newest)}>
             <Link href={href(`/shop/${newest.slug}`)} className="tilt-card group flex h-full flex-col">
-              {/* At least upright, and as tall as what stands beside it. */}
+              {/* As tall as what stands beside it, and at least upright. Beside two to four others at least square: an upright one would leave a large empty place under the heading. */}
               <div
                 className={cn(
                   "shine relative aspect-[4/5] grow overflow-hidden rounded-(--radius-image) border border-line bg-surface transition-colors duration-(--duration-hover) group-hover:border-gold",
-                  pieces.length === 2 && "lg:aspect-auto lg:min-h-80",
+                  pieces.length === 2 ? "lg:aspect-auto lg:min-h-80" : pieces.length < 6 && "lg:aspect-square",
                 )}
               >
                 {main ? <SitePicture picture={main} alt={main.alt} sizes="(min-width: 1024px) 42vw, (min-width: 768px) 46vw, 92vw" frame={4 / 5} className={cn(zoom, "group-hover:scale-[1.05]", scene && "lg:hidden")} /> : null}

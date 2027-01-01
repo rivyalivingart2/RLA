@@ -16,6 +16,7 @@ import { contentLimits } from "./docs";
 import {
   createFaq,
   createPost,
+  countRecords,
   deleteFaq,
   discardRecordDraft,
   publishRecord,
@@ -161,32 +162,39 @@ export type RecordStatusState = ActionState & { refused?: StatusResult["refused"
 const counted = (kind: ListedKind, total: number) => `${total} ${words[kind][total === 1 ? 0 : 1]} ${total === 1 ? "is" : "are"}`;
 const statusWords = { published: "published now", hidden: "hidden from the website now", draft: "a draft again", shown: "on the website again" } as const;
 
+/** The changed records for the activity log, each by its address, so that it says later which ones they were. */
+async function namesOf(owner: Staff, kind: ListedKind, changed: StatusResult["changed"]): Promise<string> {
+  const [one, many] = words[kind];
+  if (changed.length === 1) return `the ${one} "${changed[0].title}"`;
+  const all = changed.length === (await countRecords(getDb(), owner, kind));
+  return all ? `every ${one} (${changed.length})` : `${changed.length} ${many}: ${changed.map((row) => row.slug).join(", ")}`;
+}
+
 /**
  * Publishes the ticked records of one kind, hides them, or returns them to
  * draft. Only the owner may. The form sends `kind`, `status` (published,
  * hidden, draft, or `shown` to show hidden ones again as they were published
- * before, without their drafts) and one `slug` field for each ticked record,
- * or `all` = yes for every record of that kind.
+ * before, without their drafts) and, for each ticked record, a `slug` and the
+ * `version` its list showed. Without the versions nothing is published,
+ * because the owner may not have seen what is there by now.
  */
 export async function setRecordStatusAction(formData: FormData): Promise<RecordStatusState> {
   const owner = await requireOwner({ stay: true });
   if (!owner) return { error: loginEnded };
-  const everything = formData.get("all") === "yes";
   const parsed = z
-    .object({ kind: z.enum(listedKinds), status: z.enum([...contentStatuses, "shown"]), slugs })
-    .safeParse({ kind: formData.get("kind"), status: formData.get("status"), slugs: everything ? [] : formData.getAll("slug") });
-  if (!parsed.success) return { error: "Please check the form." };
-  const { kind, status } = parsed.data;
-  if (!everything && parsed.data.slugs.length === 0) return { error: `Tick at least one ${words[kind][0]} first.` };
-  // "Every record" means every record of this kind as the database has it, not a list sent by the browser.
-  const result = await setRecordStatus(getDb(), owner, kind, everything ? "all" : parsed.data.slugs, status);
+    .object({ kind: z.enum(listedKinds), status: z.enum([...contentStatuses, "shown"]), slugs, versions: z.array(z.coerce.number().pipe(version)) })
+    .refine((form) => (form.status !== "published" && form.versions.length === 0) || form.versions.length === form.slugs.length)
+    .safeParse({ kind: formData.get("kind"), status: formData.get("status"), slugs: formData.getAll("slug"), versions: formData.getAll("version") });
+  if (!parsed.success) return { error: cannotBeSent };
+  const { kind, status, slugs: ticked, versions } = parsed.data;
+  if (ticked.length === 0) return { error: `Tick at least one ${words[kind][0]} first.` };
+  const result = await setRecordStatus(getDb(), owner, kind, ticked, status, { seen: new Map(ticked.map((slug, index) => [slug, versions[index]])) });
   if (result === "forbidden") return { error: "Only the owner can publish or hide." };
   const { changed, refused: left } = result;
   updateTag(tags[kind]);
   if (changed.length > 0) {
     const verb = { published: "Published", hidden: "Hidden from the website", draft: "Returned to draft", shown: "Shown again on the website" }[status];
-    const names = changed.length === 1 ? `the ${words[kind][0]} "${changed[0].title}"` : `${changed.length} ${words[kind][1]}`;
-    await logActivity(getDb(), owner, `${kind}.status`, `${verb}: ${names}`, changed.length === 1 ? { type: kind, id: changed[0].id } : undefined);
+    await logActivity(getDb(), owner, `${kind}.status`, `${verb}: ${await namesOf(owner, kind, changed)}`, changed.length === 1 ? { type: kind, id: changed[0].id } : undefined);
   }
   const done = changed.length > 0 ? `${counted(kind, changed.length)} ${status === "draft" && changed.length > 1 ? "drafts again" : statusWords[status]}.` : undefined;
   if (left.length === 0) return done ? { done } : { error: status === "shown" ? "None of these could be shown again. What was never published is published from its own page." : "Nothing was changed: they were like that already." };

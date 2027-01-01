@@ -3,10 +3,12 @@ import { test } from "node:test";
 import { createElement, type ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ArticleView, relatedPosts } from "@/components/site/article-view";
+import { ContentList } from "@/components/site/content-list";
 import { PolicyView } from "@/components/site/policy-view";
 import { QuestionView, relatedFaqs } from "@/components/site/question-view";
 import { asTopic, bulkQuestion, editorHref, faqPartOf, faqParts, hideText, pagePartOf, policyParts, postPartOf, postParts, previewNotes, textProblem, textStates, toggledTopics, versionLine } from "@/components/studio/content/content-doc";
 import { readContentView, rowsInContentView, topicsOf, writeContentView, type ContentRow, type ContentView } from "@/components/studio/content/content-view";
+import { DeletedQuestions } from "@/components/studio/content/deleted-questions";
 import { SourceField } from "@/components/studio/content/source-field";
 import { TopicField, TopicsField } from "@/components/studio/content/topic-fields";
 import { checkWith } from "@/components/studio/editor/draft-doc";
@@ -15,10 +17,12 @@ import { emptyDoc, richDocLimits } from "@/features/content/rich-doc";
 import type { RichDoc } from "@/features/content/types";
 import { localePath } from "@/i18n/config";
 import { getDictionary } from "@/i18n/dictionaries";
+import { openNav, siteNav } from "@/lib/site-config";
 
 const id = "3f0e9a52-6c1d-4f0b-9a55-0a2c6f1d7e11";
 const written = (text: string): RichDoc => ({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text }] }] });
 const headings = (count: number): RichDoc => ({ type: "doc", content: Array.from({ length: count }, () => ({ type: "heading" as const, attrs: { level: 2 as const }, content: [{ type: "text" as const, text: "Care" }] })) });
+const toStudio: RichDoc = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "here", marks: [{ type: "link", attrs: { href: "/studio/pages/journal/1/preview" } }] }] }] };
 const tooLong = written("x".repeat(richDocLimits.characters + 1));
 
 const page: PageDoc = { title: { en: "Delivery" }, body: { en: written("We send within India.") }, effectiveOn: null };
@@ -38,12 +42,12 @@ test("every problem of a page, an article and a question leads to its part", () 
   const long = "x".repeat(5000);
   const pageCases: [string, string[]][] = [
     ["title", [...pageProblems({ ...page, title: { en: "" } }), ...refusedBy(checkWith(pageDocSchema, { ...page, title: { en: long } }))]],
-    ["text", [...pageProblems({ ...page, body: { en: emptyDoc, hi: headings(21) } }), ...refusedBy(checkWith(pageDocSchema, { ...page, body: { en: tooLong } })), `Picture 2 of the Hindi text ${inLibrary}`]],
+    ["text", [...pageProblems({ ...page, body: { en: toStudio, hi: headings(21), gu: emptyDoc } }), ...pageProblems({ ...page, body: { en: emptyDoc } }), ...refusedBy(checkWith(pageDocSchema, { ...page, body: { en: tooLong } })), `Picture 2 of the Hindi text ${inLibrary}`]],
     ["date", refusedBy(checkWith(pageDocSchema, { ...page, effectiveOn: "soon" }))],
   ];
   const postCases: [string, string[]][] = [
     ["title", [...postProblems({ ...post, title: { en: "" }, excerpt: { en: "" } }), ...refusedBy(checkWith(postDocSchema, { ...post, title: { en: long }, excerpt: { en: long } }))]],
-    ["text", [...postProblems({ ...post, body: { en: emptyDoc } }), `Picture 1 of the English text ${inLibrary}`]],
+    ["text", [...postProblems({ ...post, body: { en: emptyDoc } }), ...postProblems({ ...post, body: { en: toStudio } }), `Picture 1 of the English text ${inLibrary}`]],
     ["topics", [...postProblems({ ...post, topics: [] }), ...refusedBy(checkWith(postDocSchema, { ...post, topics: ["a", "b", "c", "d", "e", "f"] })), ...refusedBy(checkWith(postDocSchema, { ...post, topics: [long], coverId: "no" })), `The cover picture ${inLibrary}`]],
     ["address", [...postProblems({ ...post, slug: "Not Good" }), ...postProblems({ ...post, slug: "new" }), ...refusedBy(checkWith(postDocSchema, { ...post, slug: long })), 'Another article already uses the address "a". Choose a different address.', 'Another article had the address "a" before, and links to it still lead there. Choose a different address.']],
   ];
@@ -70,6 +74,9 @@ test("a problem of a long text is shown in its own language, and the tab says wh
   const body = { en: written("Dust it."), hi: headings(21) };
   const [problem] = pageProblems({ ...page, body });
   assert.match(problem, /^The Hindi text has 21 large headings/);
+  const [link] = pageProblems({ ...page, body: { en: written("Dust it."), gu: toStudio } });
+  assert.equal(link, "A link leads to a page inside Studio, in the Gujarati text. Use the page's address on the website, such as /journal/caring-for-resin.");
+  assert.deepEqual([textProblem([link], "gu"), textProblem([link], "en")], [link, undefined]);
   assert.deepEqual([textProblem([problem], "hi"), textProblem([problem], "en"), textProblem([problem], "gu")], [problem, undefined, undefined]);
   assert.deepEqual(textStates(body, [problem]), { en: "written", hi: "wrong", gu: "empty" });
   assert.deepEqual(textStates({ en: emptyDoc, gu: tooLong }, []), { en: "empty", hi: "empty", gu: "wrong" }, "a text that is too long is wrong before anyone asks to publish");
@@ -119,7 +126,7 @@ test("where an answer comes from is shown as it is stored, and missing sources a
 /* The lists.                                                                  */
 /* -------------------------------------------------------------------------- */
 
-const row = (slug: string, part: Partial<ContentRow> = {}): ContentRow => ({ id, slug, title: slug, topics: ["Care"], status: "draft", hasDraft: false, changed: "", changedAt: 0, published: "", publishedAt: null, path: `/faq/${slug}`, ...part });
+const row = (slug: string, part: Partial<ContentRow> = {}): ContentRow => ({ id, slug, title: slug, topics: ["Care"], status: "draft", version: 1, hasDraft: false, changed: "", changedAt: 0, published: "", publishedAt: null, path: `/faq/${slug}`, ...part });
 const everything: ContentView = { q: "", status: "", topic: "", draft: false, sort: null, page: 1 };
 
 test("the address holds the whole view of a list, and nothing it does not know", () => {
@@ -204,4 +211,28 @@ test("an article, a policy and a question are read in the page's language, else 
   const question = renderToStaticMarkup(createElement(QuestionView, { faq: { question: faq.question, answer: { en: "One.\n\n\nTwo." }, topic: "Care" }, policy: { slug: "delivery", title: { en: "Delivery" } }, related: faqs, ...shared("en") }));
   assert.match(question, /<p class="type-lead">One\.<\/p><p class="text-muted">Two\.<\/p>/);
   assert.match(question, /href="\/en\/policies\/delivery"/);
+});
+
+/* -------------------------------------------------------------------------- */
+/* Nothing in it yet.                                                          */
+/* -------------------------------------------------------------------------- */
+
+test("a journal or a list of questions with nothing in it has no link in the menu, and blames no search", () => {
+  const paths = (open: Parameters<typeof openNav>[0]) => openNav(open).map((item) => item.path);
+  assert.deepEqual(paths({ pages: new Set(["about", "privacy"]), journal: 1, faq: 120 }), siteNav.map((item) => item.path));
+  assert.deepEqual(paths({ pages: new Set(), journal: 0, faq: 0 }), ["/shop", "/saved", "/contact"]);
+
+  const labels = { ...getDictionary("en").content, search: "Search the journal", empty: "No articles yet." };
+  const empty = renderToStaticMarkup(createElement(ContentList, { items: [], labels }));
+  assert.match(empty, />No articles yet\.</);
+  assert.doesNotMatch(empty, /<input|<select|results|Nothing matches/);
+  assert.match(renderToStaticMarkup(createElement(ContentList, { items: [{ href: "/en/journal/a", title: "A", text: "", topics: [], draft: false }], labels })), /<input.*1 result/);
+});
+
+test("the last words of a deleted question can be read, in every language, with the draft that was waiting", () => {
+  const doc: FaqDoc = { slug: "is-it-safe", question: { en: "Is it safe?", hi: "क्या यह सुरक्षित है?" }, answer: { en: "Yes." }, topic: "Care", source: "The maker's guide", policySlug: null, sortOrder: 1 };
+  const shown = renderToStaticMarkup(createElement(DeletedQuestions, { questions: [{ id, deletedAt: new Date("2027-01-05T10:00:00Z"), deletedBy: "Owner", doc, draft: { ...doc, answer: { en: "Yes, once it has cured." } } }] }));
+  for (const words of ["Deleted questions (1)", "Is it safe?", "क्या यह सुरक्षित है?", "Yes.", "Yes, once it has cured.", "Care", "The maker&#x27;s guide", "/faq/is-it-safe", "by Owner"]) assert.ok(shown.includes(words), words);
+  assert.ok(!shown.startsWith("<details open"));
+  assert.equal(renderToStaticMarkup(createElement(DeletedQuestions, { questions: [] })), "");
 });

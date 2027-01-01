@@ -20,6 +20,8 @@ export type ContentRow = {
   /** The topics, or the kind of a page. */
   topics: string[];
   status: ContentStatus;
+  /** The server's count of saves when the list was read. */
+  version: number;
   /** True when edits are saved that visitors do not see yet. */
   hasDraft: boolean;
   /** When it last changed, and when it was first published: in words, and as a number to sort by. */

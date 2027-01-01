@@ -32,7 +32,8 @@ async function Preview({ params, searchParams }: Props) {
   const locale = previewLocale(query.lang);
   const record = await openRecord(staff, "post", (await params).slug, locale === "en" ? "/preview" : `/preview?lang=${locale}`);
   const doc = record.draft?.doc ?? record.published;
-  const { title, excerpt, topics, body: { en, ...bodyIn } } = doc;
+  const { title, excerpt, topics, coverId, body: { en, ...bodyIn } } = doc;
+  const cover = coverId ? record.pictures[coverId] : undefined;
 
   return (
     <PreviewFrame
@@ -40,10 +41,10 @@ async function Preview({ params, searchParams }: Props) {
       locale={locale}
       line={versionLine(record)}
       notes={previewNotes(record, doc, record.pictures, locale)}
-      leftOut={`${menuLeftOut} The cover picture is shown on the home page only, with the newest article.`}
+      leftOut={menuLeftOut}
     >
       <ArticleView
-        post={{ title, excerpt, topics, body: en, bodyIn, pictures: record.pictures }}
+        post={{ title, excerpt, topics, cover, body: en, bodyIn, pictures: record.pictures }}
         related={relatedPosts(record.slug, topics[0], await getPostList())}
         locale={locale}
         t={getDictionary(locale)}

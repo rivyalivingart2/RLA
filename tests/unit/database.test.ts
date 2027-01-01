@@ -4,9 +4,10 @@ import snapshot from "../../db/seed/catalogue.json" with { type: "json" };
 import { applyMigrations } from "../../src/db/migrate";
 import { neonExecutor } from "../../src/db/neon-executor";
 import { seedProductsIfEmpty } from "../../src/db/seed";
-import { loadFaqs, loadPages, loadPosts } from "../../src/features/content/load";
+import { loadFaqs, loadPages, loadPost, loadPostList } from "../../src/features/content/load";
 import { loadCatalogue } from "../../src/features/products/catalogue";
 import { catalogueFromSeed, parseSeedProducts } from "../../src/features/products/types";
+import type { Staff } from "../../src/features/staff/store";
 import { readFile, readFileRange, storedBytes } from "../../src/lib/storage";
 import { createTestDatabase } from "../helpers/database";
 import { createNeonTestDatabase, url } from "../helpers/neon-database";
@@ -146,11 +147,14 @@ test("draft content loads once, keeps its order, and never overwrites what is al
   assert.deepEqual(await seedContentIfMissing(executor, seed), { faqs: 0, posts: 0, pages: 0 }, "a second run adds nothing");
 
   assert.deepEqual(await loadFaqs(db), faqsFromSeed(seed.faqs));
-  assert.deepEqual(await loadPosts(db), postsFromSeed(seed.journal));
+  const articles = postsFromSeed(seed.journal);
+  assert.deepEqual(await loadPostList(db), articles.map(({ slug, title, excerpt, topics, status }) => ({ slug, title, excerpt, topics, status })), "the list has every article, without its text");
+  for (const article of articles) assert.deepEqual(await loadPost(db, article.slug), article);
+  assert.equal(await loadPost(db, "no-such-article"), undefined);
   const pages = await loadPages(db);
   assert.equal(pages.find((page) => page.slug === "privacy")?.title.en, "Our own privacy page", "an existing page is left alone");
   assert.deepEqual(pages.find((page) => page.slug === "delivery"), pagesFromSeed(seed.pages).find((page) => page.slug === "delivery"));
-  assert.ok([...(await loadFaqs(db)), ...(await loadPosts(db))].every((row) => row.status === "draft"), "everything arrives as a draft");
+  assert.ok([...(await loadFaqs(db)), ...(await loadPostList(db))].every((row) => row.status === "draft"), "everything arrives as a draft");
 
   const [settings] = await executor.query(`SELECT "email", "phone", "map_place", "address", "hours", "reply_time", "social" FROM "site_settings" WHERE "id" = 1`);
   assert.deepEqual(settings, {
@@ -168,6 +172,30 @@ test("draft content loads once, keeps its order, and never overwrites what is al
   await seedContentIfMissing(executor, seed);
   const [later] = await executor.query(`SELECT "social", "hours" FROM "site_settings" WHERE "id" = 1`);
   assert.deepEqual(later, { social: { instagram: "https://www.instagram.com/another/" }, hours: { en: "Closed on Sunday" } });
+});
+
+test("what the owner took away in Studio does not come back at the next build", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { seedContentIfMissing } = await import("../../src/db/seed");
+  const read = (name: string) => JSON.parse(readFileSync(`db/seed/content/${name}.json`, "utf8"));
+  const seed = { faqs: read("faqs").slice(0, 1), journal: [], pages: [], settings: read("settings") };
+  const { db } = await createNeonTestDatabase();
+  const executor = neonExecutor(url);
+  await seedContentIfMissing(executor, seed);
+
+  const [owner] = await executor.query(`INSERT INTO "staff" ("login", "name", "role", "password_hash") VALUES ('owner', 'Owner', 'owner', 'x') RETURNING "id", "login", "name", "role"`);
+  const staff = owner as Staff;
+  const { deleteFaq, listRecords } = await import("../../src/features/content/records");
+  const { readSettings, saveSettings, settingsActions } = await import("../../src/features/settings/studio");
+  const [question] = await listRecords(db, staff, "faq");
+  assert.equal((await deleteFaq(db, staff, question.id)).ok, true);
+  const details = await readSettings(db);
+  assert.ok(details.phone && details.instagram, "the details of the file were loaded");
+  assert.deepEqual(await saveSettings(db, staff, { ...details, phone: "", instagram: "" }), { ok: true });
+  await executor.query(`INSERT INTO "activity_log" ("staff_name", "action", "summary") VALUES ('Owner', '${settingsActions.details}', 'Changed the contact details')`);
+
+  assert.equal((await seedContentIfMissing(executor, seed)).faqs, 0, "a question that was deleted stays deleted");
+  assert.deepEqual(await readSettings(db), { ...details, phone: "", instagram: "" }, "a detail that was emptied stays empty");
 });
 
 test("answers saved as one object become a list, and nothing is lost", async () => {

@@ -13,16 +13,21 @@ export const siteConfig = {
 /**
  * Links shown in the public site's header and footer. `key` names the label in
  * the dictionaries. A link with a `page` is shown only while that page (its
- * address in the `pages` table) may be seen by visitors.
+ * address in the `pages` table) may be seen by visitors, and one with a `list`
+ * only while there is something in it: `openNav` says which those are.
  */
 export const siteNav = [
-  { path: "/shop", key: "shop", page: null },
-  { path: "/about", key: "about", page: "about" },
-  { path: "/journal", key: "journal", page: null },
-  { path: "/faq", key: "faq", page: null },
-  { path: "/saved", key: "saved", page: null },
-  { path: "/contact", key: "contact", page: null },
+  { path: "/shop", key: "shop", page: null, list: null },
+  { path: "/about", key: "about", page: "about", list: null },
+  { path: "/journal", key: "journal", page: null, list: "journal" },
+  { path: "/faq", key: "faq", page: null, list: "faq" },
+  { path: "/saved", key: "saved", page: null, list: null },
+  { path: "/contact", key: "contact", page: null, list: null },
 ] as const;
+
+/** The links of `siteNav` that lead to something: `pages` are the pages visitors may read, the others how many articles and questions there are. */
+export const openNav = ({ pages, journal, faq }: { pages: ReadonlySet<string>; journal: number; faq: number }) =>
+  siteNav.filter(({ page, list }) => (!page || pages.has(page)) && (!list || { journal, faq }[list] > 0));
 
 /** Smaller links in the footer, before the policies. */
 export const footerNav = [

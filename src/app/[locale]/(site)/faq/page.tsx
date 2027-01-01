@@ -20,7 +20,7 @@ export default async function FaqPage() {
         <p className="type-lead mt-3 max-w-(--container-text) text-muted">{t.faq.intro}</p>
         <div className="mt-8">
           <ContentList
-            labels={{ ...t.content, search: t.faq.search }}
+            labels={{ ...t.content, search: t.faq.search, empty: t.faq.empty }}
             items={faqs.map((faq) => ({
               href: href(`/faq/${faq.slug}`),
               title: pick(faq.question, locale),

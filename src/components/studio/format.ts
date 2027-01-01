@@ -16,3 +16,6 @@ export const counted = (count: number, one: string, many: string) => `${count.to
 export const MB = 1024 * 1024;
 /** A file's size in words: "640 KB", "2.4 MB", "24 MB". */
 export const fileSize = (bytes: number) => (bytes < MB ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${bytes < 10 * MB ? Number((bytes / MB).toFixed(1)) : Math.round(bytes / MB)} MB`);
+
+/** A title to be used inside a sentence or a question of Studio: without the mark at its own end, as in "A piece, shaped together." */
+export const withoutEnd = (title: string) => title.replace(/[.?!\s]+$/, "");

@@ -7,7 +7,7 @@ import { ConfirmDialog } from "@/components/studio/confirm-dialog";
 import { LeaveGuard } from "@/components/studio/leave-guard";
 import { Button } from "@/components/ui/button";
 import { ActionBar } from "./action-bar";
-import { Checklist, ConflictNotice, Refusal, SessionNotice } from "./attention";
+import { Checklist, ConflictNotice, LostDraftNotice, Refusal, SessionNotice } from "./attention";
 import type { EditorRevision } from "./draft-doc";
 import { OnThisPage } from "./editor-parts";
 import { HistoryList } from "./history-list";
@@ -87,7 +87,7 @@ export function EditorFrame({
         <h1 ref={heading} tabIndex={-1} className="type-h3 wrap-anywhere">
           {title}
         </h1>
-        <p className="flex flex-wrap items-center gap-x-4 text-(length:--text-small) text-muted">
+        <p className="mt-1 flex flex-wrap items-center gap-x-4 text-(length:--text-small) text-muted">
           {facts}
           {status === "published" && offWebsite ? <span className="text-warning">Not on the website: {offWebsite}.</span> : null}
           {status === "published" && !offWebsite && websiteHref ? (
@@ -107,6 +107,7 @@ export function EditorFrame({
 
           <div ref={attention} tabIndex={-1} role="group" aria-label="What needs attention" className="mt-4 flex scroll-mt-4 flex-col gap-3">
             {session ? <SessionNotice stage={session} idleMinutes={idleMinutes} /> : null}
+            {editor.unreadableDraft ? <LostDraftNotice what={what} everPublished={editor.everPublished} /> : null}
             {conflict ? <ConflictNotice what={what} conflict={conflict} dirty={dirty} busy={busy} href={href} onOpenTheirs={editor.openTheirs} onSaveMine={editor.saveMine} /> : null}
             {refusal ? <Refusal title={refusal.title} problems={refusal.problems} places={editor} /> : null}
             <Checklist editor={editor} />

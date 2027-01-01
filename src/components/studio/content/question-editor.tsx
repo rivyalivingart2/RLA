@@ -66,7 +66,7 @@ export function QuestionEditor({ question, topics, policies, revisions, revision
       href={editorHref("faq", question)}
       websiteHref={`/en/faq/${slug}`}
       hideText={hideText("faq", slug)}
-      deleteText="Its page then says that it was not found, and the question leaves every list. This cannot be undone. Its last text is kept, so it can be written again by hand."
+      deleteText="Its page then says that it was not found, and the question leaves every list. This cannot be undone. Its last text is kept under the list of questions, so it can be written again by hand."
       revisions={revisions}
       revisionLimit={revisionLimit}
     >

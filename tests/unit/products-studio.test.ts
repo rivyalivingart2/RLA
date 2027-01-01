@@ -290,6 +290,16 @@ test("a saved draft changes nothing that visitors see", async () => {
   };
   assert.deepEqual(await saveProductDraft(db, helper, "DP001", loaded.version, doc, minute(1)), { ok: true, version: 2 });
   assert.deepEqual(await loadCatalogue(db), before, "the website is as it was");
+  const send = neonConfig.fetchFunction;
+  const answers: string[] = [];
+  neonConfig.fetchFunction = async (address: unknown, init?: { body?: unknown }) => {
+    const answer: Response = await send(address, init);
+    answers.push(await answer.clone().text());
+    return answer;
+  };
+  await loadCatalogue(db);
+  neonConfig.fetchFunction = send;
+  assert.ok(answers.length > 0 && !answers.some((answer) => answer.includes("Renamed in a draft")), "nor does its text leave the database for them");
 
   const withDraft = await open(db, owner, "DP001");
   assert.deepEqual(withDraft.draft, { doc, savedBy: { id: helper.id, name: "Helper" }, savedAt: minute(1).toISOString() });

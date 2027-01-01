@@ -18,7 +18,7 @@ import { arrangedSections, homeSectionDefs, savedSectionDoc, sectionFromDoc, typ
  */
 export async function getHomeSections(locale: Locale): Promise<HomeSection[]> {
   "use cache";
-  cacheLife("hours");
+  cacheLife("days");
   cacheTag("pages");
 
   if (process.env.DATABASE_URL) return loadHomeSections(getDb(), locale);
@@ -36,7 +36,7 @@ export async function getNewArrivals(locale: Locale): Promise<Product[]> {
 
 async function getArrivalIds(): Promise<string[]> {
   "use cache";
-  cacheLife("hours");
+  cacheLife("days");
   cacheTag("catalogue");
   return process.env.DATABASE_URL ? loadNewArrivals(getDb()) : [];
 }

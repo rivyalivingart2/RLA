@@ -34,7 +34,7 @@ export function Textarea({ className, rows = 4, ...props }: ComponentProps<"text
 export function Select({ className, children, ...props }: ComponentProps<"select">) {
   return (
     <div className="relative">
-      <select className={cn(controlClasses, "appearance-none pr-11", className)} {...useFieldControl()} {...props}>
+      <select className={cn(controlClasses, "appearance-none truncate pr-11", className)} {...useFieldControl()} {...props}>
         {children}
       </select>
       <ChevronDown aria-hidden="true" className="pointer-events-none absolute right-4 top-1/2 size-4 -translate-y-1/2 text-accent" />
