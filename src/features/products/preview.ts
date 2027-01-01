@@ -57,7 +57,7 @@ export function picturesFromDoc(doc: ProductDoc, pictures: Record<string, Studio
  */
 export function productFromDoc(id: string, doc: ProductDoc, pictures: Record<string, StudioPicture>, taxonomy: TaxonomyCollection[], locale: Locale): Product {
   const place = placeOf(doc, taxonomy);
-  const nowhere = { slug: "", name: { en: "" } };
+  const nowhere = { slug: "", name: { en: "" }, sortOrder: 0 };
   const product: CatalogueProduct = {
     id,
     slug: doc.slug,
@@ -66,8 +66,8 @@ export function productFromDoc(id: string, doc: ProductDoc, pictures: Record<str
     story: doc.story,
     material: doc.material,
     dimensions: doc.dimensions,
-    category: place ? { slug: place.category.slug, name: place.category.name } : nowhere,
-    collection: place ? { slug: place.collection.slug, name: place.collection.name } : nowhere,
+    category: place ? { slug: place.category.slug, name: place.category.name, sortOrder: place.category.sortOrder } : nowhere,
+    collection: place ? { slug: place.collection.slug, name: place.collection.name, sortOrder: place.collection.sortOrder } : nowhere,
     images: [],
     fields: doc.fields,
     variants: doc.variants.filter((variant) => variant.active).map((variant) => ({ id: variant.id, name: variant.name, priceInr: variant.priceInr ?? undefined })),

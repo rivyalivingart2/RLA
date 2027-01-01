@@ -1,15 +1,24 @@
 "use client";
 
 import { LoaderCircle } from "lucide-react";
-import { useState, useTransition, type FormEvent, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useRef, useState, useTransition, type FormEvent, type ReactNode } from "react";
+import { useQuestion, type Question } from "@/components/studio/confirm-dialog";
+import { sentElsewhere } from "@/components/studio/sent-elsewhere";
 import { Button } from "@/components/ui/button";
 import { Notice, StatusLabel } from "@/components/ui/notice";
 import type { ActionState } from "@/features/staff/actions";
 import { cn } from "@/lib/utils";
 
+/**
+ * Where each form on this screen reports whether it holds changes that are not
+ * saved, under a name of its own. The screen asks before it is left while any
+ * form does. What it is given must stay the same function.
+ */
+export const UnsavedContext = createContext<(form: string, unsaved: boolean) => void>(() => {});
+
 type SaveOptions = {
   /** A question to ask first, for a save that takes something off the website. Nothing is sent when the answer is no. */
-  ask?: (data: FormData) => string | undefined;
+  ask?: (data: FormData) => Question | undefined;
   /** Called once the server has taken the save. */
   done?: (data: FormData, answer: ActionState) => void;
   /** Empty the fields after a save, for a form that adds something. */
@@ -26,8 +35,17 @@ function differs(form: HTMLFormElement): boolean {
   });
 }
 
+const sameFields = (a: FormData, b: FormData) => JSON.stringify(Array.from(a)) === JSON.stringify(Array.from(b));
+
 /** True when the form still holds exactly what was sent, so nothing was typed or ticked while the save was on its way. */
-const holds = (form: HTMLFormElement, sent: FormData) => JSON.stringify(Array.from(new FormData(form))) === JSON.stringify(Array.from(sent));
+const holds = (form: HTMLFormElement, sent: FormData) => sameFields(new FormData(form), sent);
+
+/** The fields as the server last gave them to the page, whatever has been typed since. */
+function asGiven(form: HTMLFormElement): FormData {
+  const copy = form.cloneNode(true) as HTMLFormElement;
+  copy.reset();
+  return new FormData(copy);
+}
 
 /** Takes the spaces off the ends of each text, as the server does when it saves, so the fields show what was saved. */
 function trimTexts(form: HTMLFormElement) {
@@ -40,12 +58,42 @@ function trimTexts(form: HTMLFormElement) {
  * What every form on this screen needs. It sends its fields to a server
  * action, keeps what was typed when the server refuses the save, holds the
  * server's answer, and knows whether a field differs from what was last saved.
- * Spread `form` onto the <form> element.
+ * With the fields it sends what they held before anything was typed, so the
+ * server notices when someone else has changed the same thing in between.
+ * Spread `form` onto the <form> element, and draw `questionWindow` beside it
+ * when `ask` is given.
  */
-export function useSaveForm(action: (data: FormData) => Promise<ActionState>, { ask, done, reset = false }: SaveOptions = {}) {
+export function useSaveForm(action: (data: FormData, before: FormData) => Promise<ActionState>, { ask, done, reset = false }: SaveOptions = {}) {
   const [answer, setAnswer] = useState<ActionState>({});
   const [changed, setChanged] = useState(false);
   const [saving, startSaving] = useTransition();
+  const [askFirst, questionWindow] = useQuestion();
+
+  // A form that goes, with its category or with the page, has nothing left to lose.
+  const name = useId();
+  const report = useContext(UnsavedContext);
+  useEffect(() => {
+    if (!changed) return;
+    report(name, true);
+    return () => report(name, false);
+  }, [changed, name, report]);
+
+  const element = useRef<HTMLFormElement>(null);
+  /** What the server gave the page last, and what this form's own changes are made to. */
+  const given = useRef<FormData | null>(null);
+  const before = useRef<FormData | null>(null);
+  // Another save on this screen brings the whole page afresh, and with it what someone else may have changed here.
+  // A form in which nothing was typed shows that and goes by it. One with something typed stays as it is: its save
+  // is then refused, and says why.
+  useEffect(() => {
+    const now = element.current && asGiven(element.current);
+    if (!now || (given.current && sameFields(given.current, now))) return;
+    const first = given.current === null;
+    given.current = now;
+    if (changed) return;
+    before.current = now;
+    if (!first) element.current?.reset();
+  });
 
   const onChange = (event: FormEvent<HTMLFormElement>) => {
     setChanged(differs(event.currentTarget));
@@ -53,22 +101,19 @@ export function useSaveForm(action: (data: FormData) => Promise<ActionState>, { 
     setAnswer((current) => (current.done || current.error ? {} : current));
   };
 
-  const onSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (saving) return;
-    const form = event.currentTarget;
-    const data = new FormData(form);
-    const question = ask?.(data);
-    if (question && !window.confirm(question)) return;
+  const send = (form: HTMLFormElement, data: FormData) =>
     startSaving(async () => {
       let result: ActionState;
       try {
-        result = (await action(data)) ?? {};
-      } catch {
+        result = (await action(data, before.current ?? data)) ?? {};
+      } catch (error) {
+        // The person's access has changed, and the browser is on its way to another page. What was typed stays, and stays marked.
+        if (sentElsewhere(error)) return;
         result = { error: "That could not be saved. Please try again." };
       }
       setAnswer(result);
       if (!result.done) return;
+      before.current = data;
       // The fields now hold what was saved, unless something was typed while the save was on its way: that is left alone, and still marked.
       const untouched = holds(form, data);
       if (untouched && reset) form.reset();
@@ -76,9 +121,18 @@ export function useSaveForm(action: (data: FormData) => Promise<ActionState>, { 
       setChanged(!untouched);
       done?.(data, result);
     });
+
+  const onSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (saving) return;
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    const question = ask?.(data);
+    if (question) askFirst(question, () => send(form, data));
+    else send(form, data);
   };
 
-  return { answer, changed, saving, form: { onSubmit, onChange, noValidate: true } };
+  return { answer, changed, saving, form: { ref: element, onSubmit, onChange, noValidate: true }, questionWindow };
 }
 
 type SaveButtonProps = {

@@ -2,11 +2,11 @@
 
 import { CircleAlert, CircleCheck } from "lucide-react";
 import type { ReactNode } from "react";
+import { ConfirmDialog } from "@/components/studio/confirm-dialog";
 import { counted, dateTime } from "@/components/studio/format";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { cn } from "@/lib/utils";
-import { ConfirmDialog } from "./confirm-dialog";
 import { jumpTo, partOf, type PartKey } from "./editor-doc";
 
 /* What the editor shows under its bar when something needs the person's attention. */
@@ -36,25 +36,34 @@ type ConflictNoticeProps = {
 };
 
 /**
- * Two people edited the same product. Says who saved and when, and offers the
- * two ways on: open their version, which is the safe one and comes first, or
- * save over it. Neither happens without a clear press, and opening their
- * version asks once more when it would lose unsaved work.
+ * Two people edited the same product. Says who saved and when, and what can
+ * be done about it.
+ *
+ * A refused save offers two ways on: open their version, which is the safe
+ * one and comes first, or save over it. Anything else that was refused, such
+ * as publishing, offers only their version. Opening it puts their work in the
+ * place of what is on this page, so with unsaved changes here the button
+ * first says that they will be lost.
  */
 export function ConflictNotice({ conflict, dirty, busy, href, onOpenTheirs, onSaveMine }: ConflictNoticeProps) {
   const who = conflict.by && conflict.by !== "someone" ? conflict.by : "Someone";
   return (
     <Notice tone="warning" title={`${who} saved this product on ${dateTime(new Date(conflict.at))}, after you opened it.`}>
       {conflict.during === "save" ? (
-        <p>Your changes are not saved. Saving yours will replace their changes. Opening their version replaces what you have changed on this page.</p>
+        <>
+          <p>Your changes are not saved. Saving yours will replace their changes. Opening their version replaces what you have changed on this page.</p>
+          <p>
+            <a href={href} target="_blank" rel="noopener" className={noticeLink}>
+              Look at their version in a new tab first
+            </a>
+          </p>
+        </>
       ) : (
-        <p>{notDone[conflict.during]} Open their version to see what changed, then try again.</p>
+        <p>
+          {notDone[conflict.during]} Open their version to see what changed, then try again.
+          {dirty ? " What you have changed on this page is not saved: to keep it instead, press Save draft." : null}
+        </p>
       )}
-      <p>
-        <a href={href} target="_blank" rel="noopener" className={noticeLink}>
-          Look at their version in a new tab first
-        </a>
-      </p>
       <div className="mt-1 flex flex-wrap gap-3">
         <ConfirmDialog
           trigger={
@@ -71,7 +80,7 @@ export function ConflictNotice({ conflict, dirty, busy, href, onOpenTheirs, onSa
           ask={dirty}
           onConfirm={onOpenTheirs}
         >
-          What you have changed on this page since your last save will be lost.
+          Their version takes the place of this page. What you have changed here since your last save will be lost.
         </ConfirmDialog>
         {conflict.during === "save" ? (
           <Button variant="outline" size="sm" className="min-h-11" aria-disabled={busy || undefined} onClick={busy ? undefined : onSaveMine}>
@@ -87,24 +96,27 @@ export function ConflictNotice({ conflict, dirty, busy, href, onOpenTheirs, onSa
  * Studio logs a person out after a time in which the browser asks it for
  * nothing, and typing asks for nothing. With unsaved changes on the page this
  * says when that time is near (stage 1: save now) and when it has passed
- * (stage 2: log in again in another tab first, or saving loses the changes).
+ * (stage 2). "ended" is for when the server has answered that the login is
+ * over, for whatever reason. The page keeps what was typed in each case.
  */
-export function SessionNotice({ stage, idleMinutes }: { stage: 1 | 2; idleMinutes: number }) {
+export function SessionNotice({ stage, idleMinutes }: { stage: 1 | 2 | "ended"; idleMinutes: number }) {
   if (stage === 1) {
     return (
       <Notice tone="warning" title="Save the draft soon">
         <p>
-          Studio logs you out after {idleMinutes} minutes in which nothing is saved or opened, and changes that are not saved by then are lost. Most of that time has passed since this page last saved or loaded.
+          Studio logs you out after {idleMinutes} minutes in which nothing is saved or opened, and you then have to log in again before you can save. Most of that time has passed since this page last saved or loaded.
         </p>
       </Notice>
     );
   }
   return (
-    <Notice tone="warning" title="You may have been logged out">
-      <p>
-        Nothing was saved or opened from this page for about {idleMinutes} minutes, and Studio logs out after that long. If you are logged out, saving now takes you to the login page and what you changed here is lost.
-      </p>
-      <p>To keep it, open Studio in a new tab and log in there if it asks. Then come back to this tab and save the draft.</p>
+    <Notice tone="warning" title={stage === "ended" ? "Your login has ended" : "You may have been logged out"}>
+      {stage === "ended" ? (
+        <p>Nothing was saved or changed just now. What you typed is still on this page.</p>
+      ) : (
+        <p>Nothing was saved or opened from this page for about {idleMinutes} minutes, and Studio logs out after that long. What you changed here is not saved, but it is still on this page.</p>
+      )}
+      <p>Open Studio in a new tab and log in there{stage === "ended" ? "" : " if it asks"}. Then come back to this tab and {stage === "ended" ? "press the button again" : "save the draft"}.</p>
       <p>
         <a href="/studio" target="_blank" rel="noopener" className={noticeLink}>
           Open Studio in a new tab
@@ -118,10 +130,11 @@ export function SessionNotice({ stage, idleMinutes }: { stage: 1 | 2; idleMinute
 function ProblemLines({ problems, ids }: { problems: string[]; ids: Record<PartKey, string> }) {
   return (
     <ul role="list">
-      {problems.map((problem) => {
+      {problems.map((problem, index) => {
         const part = partOf(problem);
         return (
-          <li key={problem}>
+          // By its place: should two problems ever read the same, neither line may stay behind when one is solved.
+          <li key={index}>
             {part ? (
               <a
                 href={`#${ids[part]}`}
@@ -129,7 +142,7 @@ function ProblemLines({ problems, ids }: { problems: string[]; ids: Record<PartK
                   event.preventDefault();
                   jumpTo(ids[part]);
                 }}
-                className="flex min-h-11 items-center py-1 underline-offset-4 hover:underline"
+                className="flex min-h-11 items-center py-1 underline decoration-line-strong underline-offset-4 transition-colors duration-(--duration-micro) hover:text-accent-strong hover:decoration-current"
               >
                 {problem}
               </a>
@@ -193,7 +206,8 @@ export function Checklist({ missing, ids, owner, asked, refused }: ChecklistProp
         {loud ? "This product cannot be published yet" : "Before this product can be published"}
         <span className="font-normal text-muted">{counted(missing.length, "thing", "things")}</span>
       </p>
-      <div className={cn("max-h-64 overflow-y-auto", loud ? "text-foreground" : "text-muted")}>
+      {/* The height ends in the middle of a line of text, so a longer list is seen to go on. */}
+      <div className={cn("max-h-72 overflow-y-auto", loud ? "text-foreground" : "text-muted")}>
         <ProblemLines problems={missing} ids={ids} />
       </div>
       {ownerLine}

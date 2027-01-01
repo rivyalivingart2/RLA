@@ -62,7 +62,8 @@ export function ProductGallery({ images, productName, labels }: ProductGalleryPr
               if (event.key === "ArrowRight") step(1);
             }}
           >
-            <div className="relative h-[min(70dvh,48rem)]">
+            {/* The window is at most 90% of the screen high. What is above and below the picture takes up to 16rem of that, so the arrows stay in view. */}
+            <div className="relative h-[clamp(14rem,90dvh-16rem,48rem)]">
               <Image src={current.src} alt={current.alt} fill sizes="(min-width: 640px) 70rem, 100vw" className="object-contain" />
             </div>
             {images.length > 1 ? (

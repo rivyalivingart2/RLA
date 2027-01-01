@@ -1,18 +1,19 @@
+import { ChevronRight } from "lucide-react";
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { siteFonts } from "@/app/fonts";
 import { ProductView, similarPieces } from "@/components/site/product-view";
 import { dateTime } from "@/components/studio/format";
+import { StickyBar } from "@/components/studio/sticky-bar";
 import { buttonVariants } from "@/components/ui/button";
 import { Notice, Skeleton } from "@/components/ui/notice";
 import { getDb } from "@/db/client";
 import { picturesFromDoc, previewNotes, productFromDoc, type PreviewPicture } from "@/features/products/preview";
 import { getProducts } from "@/features/products/queries";
 import { getStudioProduct, type StudioProduct } from "@/features/products/studio";
-import { listTaxonomy } from "@/features/products/taxonomy";
+import { hiddenPlace, listTaxonomy } from "@/features/products/taxonomy";
 import { getContactDetails, whatsappChatUrl } from "@/features/settings/queries";
 import { isLocale, localePath, locales, type Locale } from "@/i18n/config";
 import { format, getDictionary } from "@/i18n/dictionaries";
@@ -27,10 +28,12 @@ export const metadata: Metadata = { title: "Product preview" };
 const languages: Record<Locale, string> = { en: "English", hi: "Hindi", gu: "Gujarati" };
 
 /**
- * A product's page as visitors would see it, drawn inside Studio from the
- * saved draft, or from what is published when there is no draft. It is never
- * public: only signed-in staff reach it. `?lang=hi` or `?lang=gu` shows it in
- * that language.
+ * A product's page as visitors would see it, drawn from the saved draft, or
+ * from what is published when there is no draft. It is never public: only
+ * signed-in staff reach it. `?lang=hi` or `?lang=gu` shows it in that language.
+ *
+ * It is outside the Studio menu, in a route group of its own, so the page has
+ * the whole width of the window, as on the website.
  */
 export default function ProductPreviewPage(props: Props) {
   return (
@@ -66,79 +69,84 @@ async function Preview({ params, searchParams }: Props) {
 
   return (
     <>
-      {/* On a wide screen the bar is a single row, and it stays in view while the page below is read. */}
-      <section
-        aria-label="About this preview"
-        className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-line bg-background/95 py-3 backdrop-blur-sm xl:sticky xl:top-0 xl:z-(--z-header)"
-      >
-        <div className="min-w-0 flex-1 basis-80">
-          <p>
-            <strong className="font-semibold">Preview.</strong> This is not public.
-          </p>
-          <p className="text-(length:--text-small) text-muted">{versionLine(product)}</p>
+      {/* From 1,024 px the bar is a single row, and it stays in view while the page below is read. */}
+      <StickyBar role="region" aria-label="About this preview" className="border-b border-line bg-background/95 backdrop-blur-sm lg:sticky lg:top-0 lg:z-(--z-header)">
+        <div className="wrap flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-2">
+          <div className="min-w-0 flex-1 basis-72">
+            <p>
+              <strong className="font-semibold">Preview.</strong> This is not public.
+            </p>
+            <p className="text-(length:--text-small) text-muted wrap-anywhere">{versionLine(product, hiddenPlace(taxonomy, product.published.categoryId))}</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <nav aria-label="Language of the preview" className="flex flex-wrap gap-2">
+              {locales.map((language) => (
+                <Link
+                  key={language}
+                  href={language === "en" ? `${editor}/preview` : `${editor}/preview?lang=${language}`}
+                  aria-current={language === locale ? "page" : undefined}
+                  className="flex min-h-11 items-center rounded-(--radius-button) border border-line px-3 transition-colors duration-(--duration-micro) hover:text-accent-strong aria-[current=page]:border-gold aria-[current=page]:text-accent-strong"
+                >
+                  {languages[language]}
+                </Link>
+              ))}
+            </nav>
+            <Link href={editor} className={cn(buttonVariants({ variant: "outline", size: "sm" }), "min-h-11")}>
+              Back to the editor
+            </Link>
+          </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <nav aria-label="Language of the preview" className="flex flex-wrap gap-2">
-            {locales.map((language) => (
-              <Link
-                key={language}
-                href={language === "en" ? `${editor}/preview` : `${editor}/preview?lang=${language}`}
-                aria-current={language === locale ? "page" : undefined}
-                className="flex min-h-11 items-center rounded-(--radius-button) border border-line px-3 transition-colors duration-(--duration-micro) hover:text-accent-strong aria-[current=page]:border-gold aria-[current=page]:text-accent-strong"
-              >
-                {languages[language]}
-              </Link>
-            ))}
-          </nav>
-          <Link href={editor} className={cn(buttonVariants({ variant: "outline", size: "sm" }), "min-h-11")}>
-            Back to the editor
-          </Link>
-        </div>
-      </section>
+      </StickyBar>
 
-      <div className="mt-3 max-w-(--container-text) text-(length:--text-small) text-muted">
-        <p>Only saved work is shown. If you have changed something in the editor since, save the draft there and reload this page.</p>
-        <p>The button to order, the WhatsApp line and the other pieces at the end do nothing here. Reviews and the save button are left out.</p>
-        {locale === "en" ? null : <p>Text with no {languages[locale]} translation yet is shown in English, as on the website.</p>}
+      <div className="wrap flex flex-col gap-2 py-2">
+        {notes.length > 0 ? (
+          <Notice tone="warning" title="Before you publish" className="mt-1">
+            <ul className="grid gap-1">
+              {notes.map((note) => (
+                <li key={note}>{note}</li>
+              ))}
+            </ul>
+          </Notice>
+        ) : null}
+        <details className="group text-(length:--text-small) text-muted">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-(--radius-button) [&::-webkit-details-marker]:hidden">
+            <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-accent transition-transform duration-(--duration-micro) group-open:rotate-90" />
+            How the preview differs from the website
+          </summary>
+          <div className="flex max-w-(--container-text) flex-col gap-1 pb-2">
+            <p>Only saved work is shown. If you have changed something in the editor since, save the draft there and reload this page.</p>
+            <p>The site&apos;s menu and footer, the reviews and the save button are left out. The button to order, the WhatsApp line and the other pieces at the end do nothing here.</p>
+            {locale === "en" ? null : <p>Text with no {languages[locale]} translation yet is shown in English, as on the website.</p>}
+          </div>
+        </details>
       </div>
-      {notes.length > 0 ? (
-        <Notice tone="warning" title="Before you publish" className="mt-3 max-w-(--container-text)">
-          <ul className="grid gap-1">
-            {notes.map((note) => (
-              <li key={note}>{note}</li>
-            ))}
-          </ul>
-        </Notice>
-      ) : null}
 
-      <section aria-label="The page as visitors would see it" className="mt-4">
-        {/* From here down it is the public page: the site's fonts, text size and background, in the chosen language. */}
-        <div lang={locale} className={cn(siteFonts, "canvas type-body rounded-(--radius-card) border border-line font-sans")}>
-          <ProductView
-            product={shown}
-            similar={similarPieces(shown, catalogue)}
-            locale={locale}
-            t={t}
-            href={(path) => localePath(locale, path)}
-            whatsapp={whatsapp}
-            preview
-            gallery={framed ? <FramedGallery pictures={pictures} visualizationNote={t.product.visualizationNote} /> : undefined}
-          />
-        </div>
-      </section>
+      {/* From here down it is the public page: the site's own background, fonts and text size over the full width, in the chosen language. */}
+      <main lang={locale} aria-label="The page as visitors would see it" className="canvas type-body flex-1 font-sans">
+        <ProductView
+          product={shown}
+          similar={similarPieces(shown, catalogue)}
+          locale={locale}
+          t={t}
+          href={(path) => localePath(locale, path)}
+          whatsapp={whatsapp}
+          preview
+          gallery={framed ? <FramedGallery pictures={pictures} visualizationNote={t.product.visualizationNote} /> : undefined}
+        />
+      </main>
     </>
   );
 }
 
-/** Which version the preview shows, and what visitors see meanwhile. */
-function versionLine({ draft, status }: StudioProduct): string {
+/** Which version the preview shows, and what visitors see meanwhile. `hidden` is what keeps the published version off the website all the same: its category, or its collection. */
+function versionLine({ draft, status }: StudioProduct, hidden: ReturnType<typeof hiddenPlace>): string {
   if (draft) {
     const shown = `This is the draft saved by ${draft.savedBy.name || "someone"} on ${dateTime(new Date(draft.savedAt))}.`;
-    if (status === "published") return `${shown} Visitors still see the published version.`;
+    if (status === "published") return hidden ? `${shown} The published version is not on the website, because its ${hidden} is hidden.` : `${shown} Visitors still see the published version.`;
     if (status === "hidden") return `${shown} The product is hidden, so visitors do not see it.`;
     return `${shown} The product is not published yet, so visitors do not see it.`;
   }
-  if (status === "published") return "This is the published version, as visitors see it now.";
+  if (status === "published") return hidden ? `This is the published version. It is not on the website, because its ${hidden} is hidden.` : "This is the published version, as visitors see it now.";
   if (status === "hidden") return "This is the published version. The product is hidden, so visitors do not see it.";
   return "This is the product as it was created. It is not published yet, so visitors do not see it.";
 }
@@ -185,9 +193,12 @@ function FramedGallery({ pictures, visualizationNote }: { pictures: PreviewPictu
 /** Holds the place of the bar and the page while the product is read. */
 function Loading() {
   return (
-    <>
-      <Skeleton className="h-12 w-full max-w-(--container-form)" />
-      <Skeleton className="mt-4 h-[70vh] w-full rounded-(--radius-card)" />
-    </>
+    <div className="wrap py-2">
+      <p role="status" className="sr-only">
+        Loading the preview
+      </p>
+      <Skeleton className="h-12 w-full" />
+      <Skeleton className="mt-6 h-[70vh] w-full rounded-(--radius-card)" />
+    </div>
   );
 }

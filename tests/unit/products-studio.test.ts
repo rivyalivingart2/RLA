@@ -5,14 +5,15 @@ import { test } from "node:test";
 import { neonConfig } from "@neondatabase/serverless";
 import { asc, eq } from "drizzle-orm";
 import { neonExecutor } from "../../src/db/neon-executor";
-import { media, productFields, productImages, productVariants, products, redirects, revisions } from "../../src/db/schema";
+import { categories, collections, media, productFields, productImages, productVariants, products, redirects, revisions } from "../../src/db/schema";
 import { seedProductsIfEmpty } from "../../src/db/seed";
 import { searchMedia } from "../../src/features/media/studio";
 import { getOrderReceipt, saveOrder } from "../../src/features/orders/save";
-import { checkOrder, variantField } from "../../src/features/orders/schema";
+import { answerName, checkOrder, variantField } from "../../src/features/orders/schema";
 import { getOrder } from "../../src/features/orders/studio";
-import { loadCatalogue, loadCollectionDescriptions, loadMovedAddresses } from "../../src/features/products/catalogue";
-import { changedParts, draftDocSchema, fieldKeyFor, publishProblems, type ProductDoc } from "../../src/features/products/doc";
+import { findProduct, loadCatalogue, loadCollectionDescriptions, loadMovedAddresses } from "../../src/features/products/catalogue";
+import { changedParts, draftDocSchema, fieldKeyFor, localizedSchema, publishProblems, taxonomyLimits, type ProductDoc } from "../../src/features/products/doc";
+import { categoriesOf, collectionsOf } from "../../src/features/products/listing";
 import { productFromDoc } from "../../src/features/products/preview";
 import {
   createProduct,
@@ -26,8 +27,8 @@ import {
   saveProductDraft,
   setProductStatus,
 } from "../../src/features/products/studio";
-import { addCategory, listTaxonomy, reorderCategories, reorderCollections, saveCategory, saveCollection } from "../../src/features/products/taxonomy";
-import { createFirstOwner, createPasswordLink, logIn, redeemPasswordLink, type Staff } from "../../src/features/staff/store";
+import { addCategory, hiddenPlace, listTaxonomy, reorderCategories, reorderCollections, saveCategory, saveCollection, type CategoryEntry, type CollectionEntry } from "../../src/features/products/taxonomy";
+import { createFirstOwner, createPasswordLink, logActivity, logIn, redeemPasswordLink, type Staff } from "../../src/features/staff/store";
 import { createNeonTestDatabase } from "../helpers/neon-database";
 
 const url = "postgres://test:test@localhost:4444/test";
@@ -60,12 +61,18 @@ const onSite = async (db: Database, id: string) => (await loadCatalogue(db)).fin
 /** Saves a document as a draft and publishes it, the way the owner does in the editor. Returns the product afterwards. */
 async function publish(db: Database, owner: Staff, id: string, doc: ProductDoc, now = new Date()) {
   const loaded = await open(db, owner, id);
-  const saved = await saveProductDraft(db, owner, id, loaded.version, doc, {}, now);
+  const saved = await saveProductDraft(db, owner, id, loaded.version, doc, now);
   assert.ok(saved.ok);
   const result = await publishProduct(db, owner, id, saved.version, now);
   assert.ok(result.ok, JSON.stringify(result));
   return open(db, owner, id);
 }
+
+/** The references of the products that were hidden or shown again. */
+const changedIds = (changed: Awaited<ReturnType<typeof setProductStatus>>) => (changed === "forbidden" ? changed : changed.map((product) => product.id));
+
+/** A document without what it remembers of the library: the text, the prices and the lists alone. */
+const withoutLibrary = (doc: ProductDoc): ProductDoc => ({ ...doc, images: doc.images.map(({ mediaId, role, alt }) => ({ mediaId, role, alt })) });
 
 /** Without the keys that are present but undefined, so two records can be compared by what they say. */
 const plain = <T>(value: T): T => JSON.parse(JSON.stringify(value));
@@ -113,6 +120,18 @@ test("a draft is tidied when it is saved and kept within the limits", () => {
   ]);
   assert.ok(draftDocSchema.safeParse({ ...complete, name: { en: "" }, images: [], priceInr: 0 }).success, "unfinished work can be saved");
 
+  // What the database cannot keep goes, wherever the text is: an invisible NUL character, and half of an emoji.
+  const pasted = draftDocSchema.safeParse({
+    ...complete,
+    name: { en: "Ocean\0 tray \uD83D", hi: "\0" },
+    variants: [{ id: "new\0-1", name: { en: "Small\0" }, priceInr: null, active: true }],
+    fields: [{ key: "edge", type: "text", label: { en: "Edge 🌊" }, options: [], required: false, visibleWhen: { field: "wood\0", value: "teak\uDE00" } }],
+  });
+  assert.ok(pasted.success);
+  assert.deepEqual(pasted.data.name, { en: "Ocean tray" });
+  assert.deepEqual([pasted.data.variants[0].id, pasted.data.variants[0].name.en], ["new-1", "Small"]);
+  assert.deepEqual([pasted.data.fields[0].label.en, pasted.data.fields[0].visibleWhen], ["Edge 🌊", { field: "wood", value: "teak" }], "a whole emoji stays");
+
   const refused = (change: Record<string, unknown>) => {
     const result = draftDocSchema.safeParse({ ...complete, ...change });
     assert.ok(!result.success, JSON.stringify(change).slice(0, 80));
@@ -148,6 +167,7 @@ test("publishProblems names everything that stops a publish", () => {
   assert.match(problem({ material: { en: "" } }), /material/);
   assert.match(problem({ dimensions: { en: "", hi: "केवल हिंदी" } }), /size in English/);
   for (const slug of ["", "Ocean Tray", "ocean--tray", "-ocean", "ocean_tray"]) assert.match(problem({ slug }), /address may use only/);
+  assert.match(problem({ slug: "collection" }), /^The address may not be "collection"/);
   for (const priceInr of [0, -5, 100_000_001, 99.5]) assert.match(problem({ priceInr }), /price must be ₹1 to ₹10,00,00,000/);
   for (const deliveryDays of [0, 366, 2.5]) assert.match(problem({ deliveryDays }), /Delivery days must be 1 to 365/);
   assert.deepEqual(publishProblems({ ...complete, priceInr: 100_000_000, deliveryDays: 365 }), []);
@@ -163,11 +183,23 @@ test("publishProblems names everything that stops a publish", () => {
 
   assert.match(problem({ fields: [text("colour", "Colour"), text("colour", "Colour again")] }), /share the short name "colour"/);
   assert.match(problem({ fields: [text("colour", "")] }), /Question 1 needs its wording/);
-  assert.match(problem({ fields: [{ ...text("edge", "Edge"), type: "select", options: choices("live") }] }), /"Edge" needs at least two choices/);
+  assert.match(problem({ fields: [{ ...text("edge", "Edge"), type: "select", options: choices("live") }] }), /^Question 1 \("Edge"\) needs at least two choices/);
   assert.match(problem({ fields: [{ ...text("edge", "Edge"), type: "select", options: choices("live", "live") }] }), /same choice twice/);
   assert.match(problem({ fields: [{ ...text("edge", "Edge"), type: "select", options: [...choices("live"), { value: "straight", label: { en: "" } }] }] }), /a choice with no English text/);
   assert.match(problem({ fields: [{ ...text("count", "How many?"), type: "number", min: 9, max: 3 }] }), /smallest number is larger/);
   assert.match(problem({ fields: [{ ...text("quantity", "Quantity"), type: "number", min: 1, max: 1000 }] }), /1 to 500/);
+  // A limit left empty still counts: it is 1 for the smallest and 500 for the largest.
+  const limits = (min?: number, max?: number, key = "length") => problem({ fields: [{ ...text(key, "Length in millimetres"), type: "number", min, max }] });
+  assert.match(limits(600), /smallest number is larger than the largest\. A limit left empty is 1 for the smallest and 500 for the largest/);
+  assert.match(limits(undefined, 0), /smallest number is larger/);
+  assert.doesNotMatch(limits(9, 3), /left empty/, "nothing is said about empty limits when both are set");
+  assert.match(limits(501, undefined, "quantity"), /1 to 500/);
+  assert.match(limits(undefined, 0, "quantity"), /1 to 500/);
+  assert.match(limits(600, 1000, "quantity"), /1 to 500/);
+
+  // Two questions with the same wording are told apart by their place, so each has lines of its own.
+  const twice = publishProblems({ ...complete, fields: [{ ...text("colour", "Colour"), type: "select" }, text("room", "Room"), { ...text("colour_2", "Colour"), type: "select" }] });
+  assert.deepEqual(twice, ['Question 1 ("Colour") needs at least two choices.', 'Question 3 ("Colour") needs at least two choices.']);
 
   // "Ask only when…" must point back at a question with choices, and at one of its choices.
   const edge = { ...text("edge", "Edge"), type: "select" as const, options: choices("live", "straight") };
@@ -179,6 +211,24 @@ test("publishProblems names everything that stops a publish", () => {
 
   const blank = publishProblems({ ...complete, slug: "", name: { en: "" }, subtitle: { en: "" }, story: { en: "" }, material: { en: "" }, dimensions: { en: "" }, images: [] });
   assert.equal(blank.length, 7, "everything that is missing is listed at once");
+});
+
+test("every number question that can be published can be answered", () => {
+  const customer = { name: "Asha Patel", phone: "98765 43210", email: "", addressLine1: "12 Lake Road", addressLine2: "", city: "Surat", state: "Gujarat", pincode: "395007", notes: "", neededBy: "", consent: "yes" };
+  const limits = [undefined, 0, 1, 2, 499, 500, 501, 600, 1_000_000];
+  let accepted = 0;
+  for (const key of ["length", "quantity"]) {
+    for (const min of limits) {
+      for (const max of limits) {
+        const field: ProductDoc["fields"][number] = { key, type: "number", label: { en: "How many?" }, options: [], required: true, min, max };
+        if (publishProblems({ ...complete, fields: [field] }).length > 0) continue;
+        accepted += 1;
+        const answers = limits.filter((answer) => answer !== undefined && checkOrder({ ...customer, [answerName(key)]: String(answer) }, [field], "2027-01-01").ok);
+        assert.ok(answers.length > 0, `${key} from ${min} to ${max} has an answer that is taken`);
+      }
+    }
+  }
+  assert.ok(accepted > 40, "most of these limits are fine");
 });
 
 test("changedParts says which parts differ between two versions", () => {
@@ -238,7 +288,7 @@ test("a saved draft changes nothing that visitors see", async () => {
       { id: "new-2", name: { en: "No longer made" }, priceInr: null, active: false },
     ],
   };
-  assert.deepEqual(await saveProductDraft(db, helper, "DP001", loaded.version, doc, {}, minute(1)), { ok: true, version: 2 });
+  assert.deepEqual(await saveProductDraft(db, helper, "DP001", loaded.version, doc, minute(1)), { ok: true, version: 2 });
   assert.deepEqual(await loadCatalogue(db), before, "the website is as it was");
 
   const withDraft = await open(db, owner, "DP001");
@@ -300,7 +350,7 @@ test("publishing applies every part of the document", async () => {
       { key: "quantity", type: "number", label: { en: "How many?" }, options: [], required: true, min: 1, max: 20 },
     ],
   };
-  const saved = await saveProductDraft(db, owner, "DP001", 1, doc, {}, minute(1));
+  const saved = await saveProductDraft(db, owner, "DP001", 1, doc, minute(1));
   assert.ok(saved.ok);
   const result = await publishProduct(db, owner, "DP001", saved.version, minute(2));
   assert.deepEqual(result, { ok: true, version: 3, changed: ["Name", "Subtitle", "Story", "Material", "Size", "Category", "Price", "Delivery days", "Featured", "Order in lists", "Variants", "Pictures", "Order questions", "Translations"] });
@@ -310,7 +360,7 @@ test("publishing applies every part of the document", async () => {
   assert.deepEqual([after.status, after.version, after.draft, after.updatedAt.getTime()], ["published", 3, undefined, minute(2).getTime()]);
   assert.deepEqual(after.publishedAt, loaded.publishedAt, "the day it first went public is kept");
   assert.ok(after.published.variants.every((variant) => isUuid(variant.id)), "whatever id the browser sent, a new variant gets one from the server");
-  assert.deepEqual({ ...after.published, variants: after.published.variants.map((variant, index) => ({ ...variant, id: doc.variants[index].id })) }, doc);
+  assert.deepEqual(withoutLibrary({ ...after.published, variants: after.published.variants.map((variant, index) => ({ ...variant, id: doc.variants[index].id })) }), withoutLibrary(doc));
 
   // On the website.
   const catalogue = await loadCatalogue(db);
@@ -327,8 +377,8 @@ test("publishing applies every part of the document", async () => {
       story: doc.story,
       material: doc.material,
       dimensions: doc.dimensions,
-      category: { slug: "consoles", name: { en: "Consoles" } },
-      collection: { slug: "furniture-and-spatial-art", name: { en: "Furniture and spatial art" } },
+      category: { slug: "consoles", name: { en: "Consoles" }, sortOrder: 1 },
+      collection: { slug: "furniture-and-spatial-art", name: { en: "Furniture and spatial art" }, sortOrder: 0 },
       images: [
         { src: "/media/generated/dp001-matching-detail-4x5.webp", alt: { en: "The resin river seen from above", hi: "ऊपर से नदी" }, role: "gallery" },
         { src: "/media/product-scene-001-16x9.webp", alt: scene.alt, role: "scene" },
@@ -361,25 +411,30 @@ test("only the owner publishes, hides and shows again", async () => {
   assert.equal((await onSite(db, "DP001"))?.name.en, "River Channel");
   assert.equal((await open(db, owner, "DP001")).version, saved.version, "a refused publish leaves the product alone");
 
-  assert.equal(await setProductStatus(db, owner, ["DP001", "DP002", "NOPE"], "hidden", minute(1)), 2);
+  const { categoryId } = loaded.published;
+  assert.deepEqual(
+    await setProductStatus(db, owner, ["DP002", "DP001", "NOPE"], "hidden", minute(1)),
+    [{ id: "DP001", name: "River Channel", categoryId }, { id: "DP002", name: "Stillwater", categoryId }],
+    "the products that changed are named, for the activity log",
+  );
   const catalogue = await loadCatalogue(db);
   assert.equal(catalogue.length, 118);
   assert.ok(!catalogue.some((product) => product.id === "DP001" || product.id === "DP002"));
-  assert.equal(await setProductStatus(db, owner, ["DP001"], "hidden"), 0, "it is hidden already");
-  assert.equal(await setProductStatus(db, owner, [], "hidden"), 0);
+  assert.deepEqual(await setProductStatus(db, owner, ["DP001"], "hidden"), [], "it is hidden already");
+  assert.deepEqual(await setProductStatus(db, owner, [], "hidden"), []);
   const hidden = await open(db, owner, "DP001");
   assert.deepEqual([hidden.status, hidden.version], ["hidden", saved.version + 1], "a change of status counts as a save");
   assert.equal(hidden.draft?.doc.name.en, "The helper's wording", "hiding leaves the draft alone");
 
-  assert.equal(await setProductStatus(db, owner, ["DP001", "DP002"], "published"), 2);
+  assert.deepEqual(changedIds(await setProductStatus(db, owner, ["DP001", "DP002"], "published")), ["DP001", "DP002"]);
   assert.equal((await onSite(db, "DP001"))?.name.en, "River Channel", "showing again never applies a draft");
   assert.equal((await open(db, owner, "DP001")).draft?.doc.name.en, "The helper's wording");
   assert.equal((await loadCatalogue(db)).length, 120);
 
   // A product that was never published is not put on the website this way.
   assert.deepEqual(await createProduct(db, helper, { id: "DP900", name: "Not ready", categoryId: loaded.published.categoryId }), { ok: true, id: "DP900" });
-  assert.equal(await setProductStatus(db, owner, ["DP900"], "published"), 0);
-  assert.equal(await setProductStatus(db, owner, ["DP900"], "hidden"), 0);
+  assert.deepEqual(await setProductStatus(db, owner, ["DP900"], "published"), []);
+  assert.deepEqual(await setProductStatus(db, owner, ["DP900"], "hidden"), []);
   assert.equal((await open(db, owner, "DP900")).status, "draft");
   assert.equal(await onSite(db, "DP900"), undefined);
 });
@@ -391,31 +446,37 @@ test("the second of two editors is told who saved first, and when", async () => 
   const theirs: ProductDoc = { ...loaded.published, name: { en: "The helper's name" } };
   const draftName = async () => (await open(db, owner, "DP013")).draft?.doc.name.en;
 
-  assert.deepEqual(await saveProductDraft(db, helper, "DP013", 1, theirs, {}, minute(1)), { ok: true, version: 2 });
+  assert.deepEqual(await saveProductDraft(db, helper, "DP013", 1, theirs, minute(1)), { ok: true, version: 2 });
   const refused = { ok: false, reason: "conflict", version: 2, by: "Helper", at: minute(1).toISOString() };
-  assert.deepEqual(await saveProductDraft(db, owner, "DP013", 1, mine, {}, minute(2)), refused);
+  assert.deepEqual(await saveProductDraft(db, owner, "DP013", 1, mine, minute(2)), refused);
   assert.deepEqual(await discardProductDraft(db, owner, "DP013", 1, minute(2)), refused);
   assert.deepEqual(await publishProduct(db, owner, "DP013", 1, minute(2)), refused, "publishing never overwrites someone else's save");
   assert.equal(await draftName(), "The helper's name", "a refused save writes nothing");
   assert.equal((await onSite(db, "DP013"))?.name.en, "Shallow Basin");
 
-  // "Save mine anyway."
-  assert.deepEqual(await saveProductDraft(db, owner, "DP013", 1, mine, { overwrite: true }, minute(3)), { ok: true, version: 3 });
+  // "Save mine anyway" sends the version the warning named, so it replaces that save.
+  assert.deepEqual(await saveProductDraft(db, owner, "DP013", 2, mine, minute(3)), { ok: true, version: 3 });
   assert.equal(await draftName(), "The owner's name");
-  assert.deepEqual(await saveProductDraft(db, helper, "DP013", 2, theirs, {}, minute(4)), { ok: false, reason: "conflict", version: 3, by: "Owner", at: minute(3).toISOString() });
+  assert.deepEqual(await saveProductDraft(db, helper, "DP013", 2, theirs, minute(4)), { ok: false, reason: "conflict", version: 3, by: "Owner", at: minute(3).toISOString() });
 
   // After a publish there is no draft: the name comes from the history.
   assert.deepEqual(await publishProduct(db, owner, "DP013", 3, minute(5)), { ok: true, version: 4, changed: ["Name"] });
-  assert.deepEqual(await saveProductDraft(db, helper, "DP013", 3, theirs, {}, minute(6)), { ok: false, reason: "conflict", version: 4, by: "Owner", at: minute(5).toISOString() });
+  assert.deepEqual(await saveProductDraft(db, helper, "DP013", 3, theirs, minute(6)), { ok: false, reason: "conflict", version: 4, by: "Owner", at: minute(5).toISOString() });
 
   // A change that leaves no name behind is reported as it is, never under the name of an earlier save.
-  assert.equal(await setProductStatus(db, owner, ["DP013"], "hidden", minute(7)), 1);
-  assert.deepEqual(await saveProductDraft(db, helper, "DP013", 4, theirs, {}, minute(8)), { ok: false, reason: "conflict", version: 5, by: "someone", at: minute(7).toISOString() });
-  assert.deepEqual(await saveProductDraft(db, helper, "DP013", 5, theirs, {}, minute(9)), { ok: true, version: 6 }, "with the current version the save goes through");
+  assert.deepEqual(changedIds(await setProductStatus(db, owner, ["DP013"], "hidden", minute(7))), ["DP013"]);
+  assert.deepEqual(await saveProductDraft(db, helper, "DP013", 4, theirs, minute(8)), { ok: false, reason: "conflict", version: 5, by: "someone", at: minute(7).toISOString() });
+  assert.deepEqual(await saveProductDraft(db, helper, "DP013", 5, theirs, minute(9)), { ok: true, version: 6 }, "with the current version the save goes through");
+
+  // Told of version 7, the owner presses "Save mine anyway", but the helper has saved once more: that newer work is not lost, and the warning comes again.
+  assert.deepEqual(await saveProductDraft(db, helper, "DP013", 6, { ...theirs, name: { en: "The helper's first go" } }, minute(10)), { ok: true, version: 7 });
+  assert.deepEqual(await saveProductDraft(db, owner, "DP013", 6, mine, minute(11)), { ok: false, reason: "conflict", version: 7, by: "Helper", at: minute(10).toISOString() });
+  assert.deepEqual(await saveProductDraft(db, helper, "DP013", 7, { ...theirs, name: { en: "The helper's second go" } }, minute(12)), { ok: true, version: 8 });
+  assert.deepEqual(await saveProductDraft(db, owner, "DP013", 7, mine, minute(13)), { ok: false, reason: "conflict", version: 8, by: "Helper", at: minute(12).toISOString() });
+  assert.equal(await draftName(), "The helper's second go");
 
   const unknown = { ok: false, reason: "unknown" };
   assert.deepEqual(await saveProductDraft(db, owner, "NOPE", 1, mine), unknown);
-  assert.deepEqual(await saveProductDraft(db, owner, "NOPE", 1, mine, { overwrite: true }), unknown);
   assert.deepEqual(await discardProductDraft(db, owner, "NOPE", 1), unknown);
   assert.deepEqual(await publishProduct(db, owner, "NOPE", 1), unknown);
   assert.equal(await getStudioProduct(db, owner, "NOPE"), undefined);
@@ -451,7 +512,7 @@ test("a publish that loses the race to another save changes nothing at all", asy
     images: [...first.published.images].reverse().map((image) => ({ ...image, alt: { en: "A new description" } })),
     fields: [],
   };
-  const saved = await saveProductDraft(db, owner, "DP035", first.version, draft, {}, minute(2));
+  const saved = await saveProductDraft(db, owner, "DP035", first.version, draft, minute(2));
   assert.ok(saved.ok);
   const before = await recordsOf(db, "DP035");
 
@@ -461,7 +522,7 @@ test("a publish that loses the race to another save changes nothing at all", asy
   neonConfig.fetchFunction = async (address: unknown, init?: { body?: unknown }) => {
     if (String(init?.body).includes("for update")) {
       neonConfig.fetchFunction = send;
-      sneaked = await saveProductDraft(db, helper, "DP035", saved.version, { ...draft, name: { en: "The helper got there first" } }, {}, minute(3));
+      sneaked = await saveProductDraft(db, helper, "DP035", saved.version, { ...draft, name: { en: "The helper got there first" } }, minute(3));
     }
     return send(address, init);
   };
@@ -509,7 +570,7 @@ test("a publish copes with a hidden product, an address taken at the last moment
   const { db, owner, helper } = await studio();
 
   // A hidden product with no draft is published as it is: it is shown again, and the history has nothing to add.
-  assert.equal(await setProductStatus(db, owner, ["DP002"], "hidden", minute(1)), 1);
+  assert.deepEqual(changedIds(await setProductStatus(db, owner, ["DP002"], "hidden", minute(1))), ["DP002"]);
   assert.equal(await onSite(db, "DP002"), undefined);
   assert.deepEqual(await publishProduct(db, owner, "DP002", 2, minute(2)), { ok: true, version: 3, changed: [] });
   assert.ok(await onSite(db, "DP002"));
@@ -608,6 +669,12 @@ test("a changed address leaves the old one leading to the new", async () => {
     "the website is told where each old address leads",
   );
 
+  // An order form that was open since before the change still finds its product, and never another one.
+  const [catalogue, moved] = [await loadCatalogue(db), await loadMovedAddresses(db)];
+  const found = (slug: string) => findProduct(catalogue, moved, slug)?.id;
+  assert.deepEqual([found("river-channel"), found("river-dining-table"), found("river-table"), found("shallow-basin")], ["DP001", "DP001", "DP013", "DP013"]);
+  assert.equal(found("never-an-address"), undefined);
+
   // A product that was never public has no old address to keep.
   assert.deepEqual(await createProduct(db, owner, { id: "DP900", name: "Tide bowl", categoryId: table.categoryId }), { ok: true, id: "DP900" });
   const bowl = await open(db, owner, "DP900");
@@ -634,7 +701,7 @@ test("the history keeps the starting version, shows the latest 20 and can bring 
   assert.deepEqual(await restoreRevision(db, helper, "DP001", history[1].id, version, minute(2)), { ok: true, version: version + 1 });
   assert.equal((await onSite(db, "DP001"))?.name.en, "Version 1");
   const { draft } = await open(db, owner, "DP001");
-  assert.deepEqual(draft, { doc: loaded.published, savedBy: { id: helper.id, name: "Helper" }, savedAt: minute(2).toISOString() });
+  assert.deepEqual(draft, { doc: withoutLibrary(loaded.published), savedBy: { id: helper.id, name: "Helper" }, savedAt: minute(2).toISOString() });
   assert.deepEqual(await publishProduct(db, owner, "DP001", version + 1, minute(3)), { ok: true, version: version + 2, changed: ["Name", "Price"] });
   assert.deepEqual(await onSite(db, "DP001"), original, "the product is exactly as it started");
 
@@ -653,6 +720,71 @@ test("the history keeps the starting version, shows the latest 20 and can bring 
   assert.ok(latest.every((line) => line.staffName === "Owner" && line.changed.join() === "Name"));
   assert.equal((await db.select({ id: revisions.id }).from(revisions).where(eq(revisions.entityId, "DP001"))).length, 23);
   assert.deepEqual(await listRevisions(db, owner, "DP013"), [], "each product has its own history");
+});
+
+test("a draft that has waited does not bring an old picture description back", async () => {
+  const { db, owner, helper } = await studio();
+  const alt = async (mediaId: string) => (await db.select({ alt: media.alt }).from(media).where(eq(media.id, mediaId)))[0].alt.en;
+  const table = (await open(db, owner, "DP001")).published;
+  const [shared] = table.images;
+
+  // The helper's draft of DP001 changes only the price. Then the owner publishes DP013 with the same picture and a better description.
+  assert.ok((await saveProductDraft(db, helper, "DP001", 1, { ...table, priceInr: 99_000 }, minute(1))).ok);
+  const basin = (await open(db, owner, "DP013")).published;
+  await publish(db, owner, "DP013", { ...basin, images: [...basin.images, { ...shared, alt: { en: "A better description" } }] }, minute(2));
+  assert.equal(await alt(shared.mediaId), "A better description");
+
+  // The waiting draft is opened, and saved again by a page that was open since before, and published: the newer description stays.
+  const waiting = await open(db, owner, "DP001");
+  assert.equal(waiting.draft?.doc.images[0].alt.en, "A better description", "the editor shows what the library says now");
+  assert.ok((await saveProductDraft(db, helper, "DP001", waiting.version, { ...table, priceInr: 98_000 }, minute(3))).ok);
+  const result = await publishProduct(db, owner, "DP001", waiting.version + 1, minute(4));
+  assert.deepEqual(result, { ok: true, version: waiting.version + 2, changed: ["Price"] }, "and the history does not call it a change of the pictures");
+  assert.equal(await alt(shared.mediaId), "A better description");
+  assert.equal((await onSite(db, "DP001"))?.images[0].alt.en, "A better description");
+
+  // A picture that had no description when the draft took it can be published once the library has one.
+  await db.update(media).set({ alt: { en: "" } }).where(eq(media.id, shared.mediaId));
+  const bare = await open(db, owner, "DP001");
+  const undescribed = await saveProductDraft(db, helper, "DP001", bare.version, { ...bare.published, priceInr: 97_000 }, minute(4));
+  assert.ok(undescribed.ok);
+  const refused = await publishProduct(db, owner, "DP001", undescribed.version, minute(4));
+  assert.ok(!refused.ok && refused.reason === "invalid" && /Picture 1 needs a description/.test(refused.problems.join()));
+  await db.update(media).set({ alt: { en: "Described in the library" } }).where(eq(media.id, shared.mediaId));
+  assert.ok((await publishProduct(db, owner, "DP001", undescribed.version, minute(4))).ok);
+  assert.equal((await onSite(db, "DP001"))?.images[0].alt.en, "Described in the library");
+
+  // A description written in the draft is published, whatever the library says by then.
+  const now = (await open(db, owner, "DP001")).published;
+  const written = { ...now, images: now.images.map((image, index) => (index === 0 ? { ...image, alt: { en: "Written for this product" } } : image)) };
+  await publish(db, owner, "DP001", written, minute(5));
+  assert.equal(await alt(shared.mediaId), "Written for this product");
+
+  // Bringing an earlier version back is a wish for its descriptions too.
+  const original = (await listRevisions(db, owner, "DP001")).at(-1);
+  const { version } = await open(db, owner, "DP001");
+  assert.ok(original && (await restoreRevision(db, owner, "DP001", original.id, version, minute(6))).ok);
+  assert.ok((await publishProduct(db, owner, "DP001", version + 1, minute(7))).ok);
+  assert.equal(await alt(shared.mediaId), "A better description", "as it was before the owner wrote another");
+});
+
+test("text with characters the database refuses is saved without them, and a failed activity line does not undo a change", async () => {
+  const { db, owner } = await studio();
+  const table = (await open(db, owner, "DP001")).published;
+  const parsed = draftDocSchema.parse({ ...table, name: { en: "River\0 Channel \uD83D" }, story: { en: "Poured 🌊\0" } });
+  assert.ok((await saveProductDraft(db, owner, "DP001", 1, parsed)).ok);
+  assert.deepEqual([(await open(db, owner, "DP001")).draft?.doc.name.en, (await open(db, owner, "DP001")).draft?.doc.story.en], ["River Channel", "Poured 🌊"]);
+
+  const written = console.error;
+  const errors: unknown[][] = [];
+  console.error = (...said: unknown[]) => void errors.push(said);
+  try {
+    await db.execute("alter table activity_log rename to activity_log_away");
+    await logActivity(db, owner, "product.publish", "Published River Channel");
+  } finally {
+    console.error = written;
+  }
+  assert.match(String(errors[0]?.[0]), /product\.publish could not be written/, "the server's own log says so");
 });
 
 /* -------------------------------------------------------------------------- */
@@ -683,6 +815,9 @@ test("a new product starts as a draft that only Studio sees", async () => {
   assert.deepEqual(await createProduct(db, owner, { id: "GIFT-7", name: "नदी", categoryId: tables }), { ok: true, id: "GIFT-7" });
   assert.equal((await open(db, owner, "GIFT-7")).published.slug, "gift-7");
   assert.equal(await nextProductReference(db), "DP123", "other series do not count");
+  // /shop/collection/... are pages of the site, so a product never gets that address.
+  assert.deepEqual(await createProduct(db, owner, { id: "GIFT-8", name: "Collection", categoryId: tables }), { ok: true, id: "GIFT-8" });
+  assert.equal((await open(db, owner, "GIFT-8")).published.slug, "collection-gift-8");
 
   // It cannot be published until it is complete, and the list shows it as its draft reads.
   const empty = await publishProduct(db, owner, "DP121", 1);
@@ -697,7 +832,7 @@ test("a new product starts as a draft that only Studio sees", async () => {
     [row.name, row.material, row.status, row.hasDraft, row.priceInr, row.featured, row.categoryName, row.image],
     ["Ocean serving tray", "Resin and walnut", "draft", true, 4_500, true, "Tables", { src: "/media/product-hero-001-4x5.webp", alt: "A blue tray" }],
   );
-  assert.equal((await listStudioProducts(db, helper)).length, 123);
+  assert.equal((await listStudioProducts(db, helper)).length, 124);
 
   assert.deepEqual(await publishProduct(db, owner, "DP121", saved.version, minute(1)), { ok: true, version: saved.version + 1, changed: ["First published"] });
   const shown = await onSite(db, "DP121");
@@ -706,6 +841,16 @@ test("a new product starts as a draft that only Studio sees", async () => {
   assert.deepEqual([published.status, published.publishedAt?.getTime()], ["published", minute(1).getTime()]);
   assert.deepEqual((await listRevisions(db, owner, "DP121")).map((line) => line.changed), [["First published"]], "a new product has no earlier version to keep");
 });
+
+/** A category and a collection as the owner's page shows them, which a save sends back with what was typed. */
+async function shownCategory(db: Database, id: string): Promise<CategoryEntry> {
+  const [{ name, collectionId, visible }] = await db.select().from(categories).where(eq(categories.id, id));
+  return { name, collectionId, visible };
+}
+async function shownCollection(db: Database, id: string): Promise<CollectionEntry> {
+  const [{ name, description, visible }] = await db.select().from(collections).where(eq(collections.id, id));
+  return { name, description, visible };
+}
 
 test("hiding a category or a collection hides its products, and only the owner changes them", async () => {
   const { db, owner, helper } = await studio();
@@ -717,27 +862,27 @@ test("hiding a category or a collection hides its products, and only the owner c
   assert.ok(tables && tables.productCount === 40);
 
   // Staff may look, not change.
-  assert.equal(await saveCollection(db, helper, memory.id, { name: memory.name, description: null, visible: false }), "forbidden");
-  assert.equal(await saveCategory(db, helper, tables.id, { name: tables.name, collectionId: furniture.id, visible: false }), "forbidden");
+  assert.equal(await saveCollection(db, helper, memory.id, await shownCollection(db, memory.id), { name: memory.name, description: null, visible: false }), "forbidden");
+  assert.equal(await saveCategory(db, helper, tables.id, await shownCategory(db, tables.id), { name: tables.name, collectionId: furniture.id, visible: false }), "forbidden");
   assert.deepEqual(await addCategory(db, helper, { name: { en: "Wall clocks" }, collectionId: furniture.id }), { ok: false, reason: "forbidden" });
   assert.equal(await reorderCategories(db, helper, furniture.id, furniture.categories.map((category) => category.id).reverse()), "forbidden");
   assert.equal(await reorderCollections(db, helper, tree.map((collection) => collection.id).reverse()), "forbidden");
   assert.deepEqual(await listTaxonomy(db, owner), tree);
 
   // Hiding a category takes its products off the website; showing it brings them back.
-  assert.equal(await saveCategory(db, owner, tables.id, { name: { en: "Dining tables", hi: "मेज़" }, collectionId: furniture.id, visible: false }), "done");
+  assert.equal(await saveCategory(db, owner, tables.id, await shownCategory(db, tables.id), { name: { en: "Dining tables", hi: "मेज़" }, collectionId: furniture.id, visible: false }), "done");
   assert.equal((await loadCatalogue(db)).length, 80);
   assert.equal(await onSite(db, "DP001"), undefined);
   assert.equal((await open(db, owner, "DP001")).status, "published", "the products themselves are not changed");
-  assert.equal(await saveCategory(db, owner, tables.id, { name: { en: "Dining tables", hi: "मेज़" }, collectionId: furniture.id, visible: true }), "done");
-  assert.deepEqual((await onSite(db, "DP001"))?.category, { slug: "tables", name: { en: "Dining tables", hi: "मेज़" } }, "renamed, with the address it always had");
+  assert.equal(await saveCategory(db, owner, tables.id, await shownCategory(db, tables.id), { name: { en: "Dining tables", hi: "मेज़" }, collectionId: furniture.id, visible: true }), "done");
+  assert.deepEqual((await onSite(db, "DP001"))?.category, { slug: "tables", name: { en: "Dining tables", hi: "मेज़" }, sortOrder: 0 }, "renamed, with the address it always had");
 
   // The same for a collection.
-  assert.equal(await saveCollection(db, owner, memory.id, { name: { en: "Memory art" }, description: { en: "Flowers and keepsakes, preserved." }, visible: false }), "done");
+  assert.equal(await saveCollection(db, owner, memory.id, await shownCollection(db, memory.id), { name: { en: "Memory art" }, description: { en: "Flowers and keepsakes, preserved." }, visible: false }), "done");
   const withoutMemory = await loadCatalogue(db);
   assert.equal(withoutMemory.length, 96);
   assert.ok(withoutMemory.every((product) => product.collection.slug !== "memory-art"));
-  assert.equal(await saveCollection(db, owner, memory.id, { name: { en: "Memory art" }, description: { en: "Flowers and keepsakes, preserved." }, visible: true }), "done");
+  assert.equal(await saveCollection(db, owner, memory.id, await shownCollection(db, memory.id), { name: { en: "Memory art" }, description: { en: "Flowers and keepsakes, preserved." }, visible: true }), "done");
   assert.equal((await loadCatalogue(db)).length, 120);
   assert.deepEqual((await listTaxonomy(db, owner))[1].description, { en: "Flowers and keepsakes, preserved." });
   assert.deepEqual(await loadCollectionDescriptions(db), { "memory-art": { en: "Flowers and keepsakes, preserved." } }, "the website is given the description, and none for a collection that has none");
@@ -750,18 +895,18 @@ test("hiding a category or a collection hides its products, and only the owner c
   assert.deepEqual(await addCategory(db, owner, { name: { en: "घड़ी" }, collectionId: furniture.id }), { ok: false, reason: "unknown" });
   const clocks = (await listTaxonomy(db, owner))[0].categories.at(-1);
   assert.deepEqual([clocks?.id, clocks?.slug, clocks?.name, clocks?.visible, clocks?.productCount], [added.id, "wall-clocks", { en: "Wall clocks", gu: "ઘડિયાળ" }, true, 0]);
-  assert.equal(await saveCategory(db, owner, added.id, { name: { en: "Clocks" }, collectionId: furniture.id, visible: true }), "done");
+  assert.equal(await saveCategory(db, owner, added.id, await shownCategory(db, added.id), { name: { en: "Clocks" }, collectionId: furniture.id, visible: true }), "done");
   assert.equal((await listTaxonomy(db, owner))[0].categories.at(-1)?.slug, "wall-clocks", "a rename never changes the address");
 
   // A category moved to another collection goes to its end, and its products follow.
-  assert.equal(await saveCategory(db, owner, tables.id, { name: tables.name, collectionId: memory.id, visible: true }), "done");
+  assert.equal(await saveCategory(db, owner, tables.id, await shownCategory(db, tables.id), { name: tables.name, collectionId: memory.id, visible: true }), "done");
   const moved = await listTaxonomy(db, owner);
   assert.equal(moved[1].categories.at(-1)?.id, tables.id);
   assert.equal(moved[0].categories.some((category) => category.id === tables.id), false);
   assert.equal((await onSite(db, "DP001"))?.collection.slug, "memory-art");
-  assert.equal(await saveCategory(db, owner, tables.id, { name: tables.name, collectionId: randomUUID(), visible: true }), "unknown");
-  assert.equal(await saveCategory(db, owner, randomUUID(), { name: tables.name, collectionId: memory.id, visible: true }), "unknown");
-  assert.equal(await saveCollection(db, owner, randomUUID(), { name: { en: "Nothing" }, description: null, visible: true }), "unknown");
+  assert.equal(await saveCategory(db, owner, tables.id, await shownCategory(db, tables.id), { name: tables.name, collectionId: randomUUID(), visible: true }), "unknown");
+  assert.equal(await saveCategory(db, owner, randomUUID(), await shownCategory(db, tables.id), { name: tables.name, collectionId: memory.id, visible: true }), "unknown");
+  assert.equal(await saveCollection(db, owner, randomUUID(), await shownCollection(db, memory.id), { name: { en: "Nothing" }, description: null, visible: true }), "unknown");
 
   // Reordering needs the whole list, exactly.
   const order = moved[0].categories.map((category) => category.id);
@@ -774,6 +919,108 @@ test("hiding a category or a collection hides its products, and only the owner c
   assert.equal(await reorderCollections(db, owner, [moved[2].id, moved[0].id, moved[1].id]), "done");
   assert.deepEqual((await listTaxonomy(db, owner)).map((collection) => collection.slug), ["personal-art-and-gifts", "furniture-and-spatial-art", "memory-art"]);
   assert.equal(await reorderCollections(db, owner, [moved[2].id, moved[0].id]), "unknown");
+});
+
+test("the website lists collections and categories in the order Studio shows them", async () => {
+  const { db, owner } = await studio();
+  const onWebsite = async () => {
+    const catalogue = await loadCatalogue(db);
+    return { collections: collectionsOf(catalogue).map((collection) => collection.slug), categories: categoriesOf(catalogue).map((category) => category.slug) };
+  };
+  /** The same two lists as the Studio screen has them, from top to bottom, without categories that hold no product. */
+  const inStudio = async () => {
+    const tree = await listTaxonomy(db, owner);
+    return { collections: tree.map((collection) => collection.slug), categories: tree.flatMap((collection) => collection.categories.filter((category) => category.productCount > 0).map((category) => category.slug)) };
+  };
+  const ids = (places: { id: string }[]) => places.map((place) => place.id);
+
+  // Until the owner changes the order, the website keeps the one it always had: by the first product of each.
+  const before = await onWebsite();
+  const catalogue = await loadCatalogue(db);
+  assert.deepEqual(before.collections, [...new Set(catalogue.map((product) => product.collection.slug))]);
+  assert.deepEqual(before.categories, [...new Set(catalogue.map((product) => product.category.slug))]);
+
+  // A new category, and one moved to another collection, leave the order of the others alone.
+  const [furniture, memory, personal] = await listTaxonomy(db, owner);
+  const added = await addCategory(db, owner, { name: { en: "Wall clocks" }, collectionId: furniture.id });
+  const second = await addCategory(db, owner, { name: { en: "Room dividers" }, collectionId: furniture.id });
+  assert.ok(added.ok && second.ok);
+  assert.deepEqual(await onWebsite(), before);
+  const clock = (await open(db, owner, "DP001")).published;
+  await publish(db, owner, "DP001", { ...clock, categoryId: added.id });
+  await publish(db, owner, "DP002", { ...(await open(db, owner, "DP002")).published, categoryId: second.id });
+  const at = before.categories.indexOf("spatial-art") + 1;
+  const withNew = [...before.categories.slice(0, at), "wall-clocks", "room-dividers", ...before.categories.slice(at)];
+  assert.deepEqual((await onWebsite()).categories, withNew, "both stand after the last category of their collection");
+  const festive = personal.categories.find((category) => category.slug === "festive");
+  assert.ok(festive);
+  assert.equal(await saveCategory(db, owner, festive.id, await shownCategory(db, festive.id), { name: festive.name, collectionId: memory.id, visible: true }), "done");
+  const moved = withNew.filter((slug) => slug !== "festive");
+  moved.splice(moved.indexOf("nameplates") + 1, 0, "festive");
+  assert.deepEqual((await onWebsite()).categories, moved);
+
+  // From the first change of order on, the two read the same from top to bottom.
+  const tree = await listTaxonomy(db, owner);
+  assert.equal(await reorderCategories(db, owner, memory.id, ids(tree[1].categories).reverse()), "done");
+  assert.deepEqual(await onWebsite(), await inStudio());
+  assert.equal((await onWebsite()).categories.indexOf("festive"), 6, "the furniture, then the memory art with its last category first");
+  assert.equal(await reorderCollections(db, owner, [personal.id, furniture.id, memory.id]), "done");
+  assert.deepEqual(await onWebsite(), await inStudio());
+  assert.deepEqual((await onWebsite()).collections, ["personal-art-and-gifts", "furniture-and-spatial-art", "memory-art"]);
+  assert.equal((await onWebsite()).categories[0], "home-objects");
+});
+
+test("a page that was open too long does not undo someone else's change to a category or a collection", async () => {
+  const { db, owner } = await studio();
+  const [furniture, memory] = await listTaxonomy(db, owner);
+  const tables = furniture.categories[0];
+  const loaded = await shownCategory(db, tables.id); // Two pages open the same list.
+
+  assert.equal(await saveCategory(db, owner, tables.id, loaded, { ...loaded, name: { en: "Dining tables", hi: "मेज़" } }), "done");
+  assert.equal(await saveCategory(db, owner, tables.id, loaded, { ...loaded, visible: false }), "changed");
+  assert.equal(await saveCategory(db, owner, tables.id, loaded, { ...loaded, collectionId: memory.id }), "changed");
+  assert.deepEqual(await shownCategory(db, tables.id), { ...loaded, name: { en: "Dining tables", hi: "मेज़" } }, "nothing of the refused saves is kept");
+  const reloaded = await shownCategory(db, tables.id);
+  assert.equal(await saveCategory(db, owner, tables.id, reloaded, { ...reloaded, collectionId: memory.id }), "done");
+  assert.equal(await saveCategory(db, owner, tables.id, reloaded, { ...reloaded, name: { en: "Tables" } }), "changed", "nor does it move the category back");
+  // A reorder changes nothing that these forms hold, so it stands in nobody's way.
+  const [, memoryNow] = await listTaxonomy(db, owner);
+  const inMemory = await shownCategory(db, tables.id);
+  assert.equal(await reorderCategories(db, owner, memory.id, memoryNow.categories.map((category) => category.id).reverse()), "done");
+  assert.equal(await saveCategory(db, owner, tables.id, inMemory, { ...inMemory, visible: false }), "done");
+
+  const described = await shownCollection(db, memory.id);
+  assert.equal(described.description, null);
+  assert.equal(await saveCollection(db, owner, memory.id, described, { ...described, description: { en: "Flowers, kept." } }), "done");
+  assert.equal(await saveCollection(db, owner, memory.id, described, { ...described, visible: false }), "changed");
+  const again = await shownCollection(db, memory.id);
+  assert.deepEqual(again, { ...described, description: { en: "Flowers, kept." } });
+  assert.equal(await saveCollection(db, owner, memory.id, again, { ...again, description: null }), "done");
+});
+
+test("a product of a hidden category or collection is known to be off the website", async () => {
+  const { db, owner } = await studio();
+  const [furniture, memory] = await listTaxonomy(db, owner);
+  const [tables, consoles] = furniture.categories;
+  assert.equal(hiddenPlace([furniture, memory], tables.id), undefined);
+  const now = await shownCategory(db, tables.id);
+  assert.equal(await saveCategory(db, owner, tables.id, now, { ...now, visible: false }), "done");
+  const memoryNow = await shownCollection(db, memory.id);
+  assert.equal(await saveCollection(db, owner, memory.id, memoryNow, { ...memoryNow, visible: false }), "done");
+  const tree = await listTaxonomy(db, owner);
+  assert.deepEqual([tables.id, consoles.id, memory.categories[0].id, randomUUID()].map((id) => hiddenPlace(tree, id)), ["category", undefined, "collection", undefined]);
+
+  // Publishing there goes through, and still puts nothing on the website.
+  const table = await open(db, owner, "DP001");
+  await publish(db, owner, "DP001", { ...table.published, priceInr: 50_000 });
+  assert.equal(await onSite(db, "DP001"), undefined);
+  assert.ok(!collectionsOf(await loadCatalogue(db)).some((collection) => collection.slug === "memory-art"), "a hidden collection is not in the list the sitemap is made from");
+});
+
+test("a collection's description is at most 300 characters, as the plan says", () => {
+  const description = localizedSchema(taxonomyLimits.description, "A description");
+  assert.ok(description.safeParse({ en: "x".repeat(300) }).success);
+  assert.ok(!description.safeParse({ en: "x".repeat(301) }).success);
 });
 
 test("the picture picker finds library pictures by their description or file name", async () => {

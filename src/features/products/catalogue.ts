@@ -78,8 +78,8 @@ export async function loadCatalogue(db: Database): Promise<CatalogueProduct[]> {
     story: product.story,
     material: product.material,
     dimensions: product.dimensions,
-    category: { slug: category.slug, name: category.name },
-    collection: { slug: collection.slug, name: collection.name },
+    category: { slug: category.slug, name: category.name, sortOrder: category.sortOrder },
+    collection: { slug: collection.slug, name: collection.name, sortOrder: collection.sortOrder },
     images: images.get(product.id) ?? [],
     fields: fields.get(product.id) ?? [],
     variants: variants.get(product.id) ?? [],
@@ -111,4 +111,10 @@ export type MovedAddress = { to: string; permanent: boolean };
 export async function loadMovedAddresses(db: Database): Promise<Record<string, MovedAddress>> {
   const rows = await db.select().from(redirects).where(like(redirects.fromPath, "/shop/%"));
   return Object.fromEntries(rows.map((row) => [row.fromPath, { to: row.toPath, permanent: row.permanent }]));
+}
+
+/** The product at an address (the part after /shop/), or the one that had that address before. `moved` is what `loadMovedAddresses` gives. */
+export function findProduct(products: CatalogueProduct[], moved: Record<string, MovedAddress>, slug: string): CatalogueProduct | undefined {
+  const at = (path: string) => products.find((product) => `/shop/${product.slug}` === path);
+  return at(`/shop/${slug}`) ?? at(moved[`/shop/${slug}`]?.to ?? "");
 }

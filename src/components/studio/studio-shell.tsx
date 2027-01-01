@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { StudioNav } from "@/components/studio/studio-nav";
 import { Button } from "@/components/ui/button";
 import { logOutAction } from "@/features/staff/actions";
 import type { Staff } from "@/lib/auth/session";
@@ -23,13 +23,7 @@ export function StudioShell({ staff, children }: { staff: Staff; children: React
             </Button>
           </form>
         </div>
-        <nav aria-label="Studio" className="flex gap-1 overflow-x-auto px-2 py-3 lg:mt-2 lg:flex-col lg:overflow-visible">
-          {links.map((item) => (
-            <Link key={item.href} href={item.href} className="flex min-h-11 shrink-0 items-center rounded-(--radius-button) px-3 transition-colors duration-(--duration-micro) hover:bg-surface hover:text-accent-strong">
-              {item.label}
-            </Link>
-          ))}
-        </nav>
+        <StudioNav links={links.map(({ href, label }) => ({ href, label }))} />
       </aside>
       <main className="min-w-0 flex-1 px-4 py-6 sm:px-8 lg:py-10">{children}</main>
     </div>

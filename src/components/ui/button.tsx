@@ -31,8 +31,8 @@ export const buttonVariants = cva(
       size: {
         /** 48 px tall: the size for anything a finger presses. */
         md: "min-h-12 px-6 py-3",
-        /** 40 px tall: for dense Studio screens, used with a mouse. */
-        sm: "min-h-10 px-4 py-2",
+        /** 40 px tall with a mouse, for dense Studio screens; 44 px where a finger presses. */
+        sm: "min-h-10 px-4 py-2 pointer-coarse:min-h-11",
         /** A square button holding only an icon. Always give it an aria-label. */
         icon: "size-12",
       },

@@ -9,9 +9,10 @@ import { defaultLocale, isLocale, localePath } from "@/i18n/config";
 import { translationFiles } from "@/i18n/dictionaries";
 import { addressFrom, countAttempt, visitorKey } from "@/lib/rate-limit";
 import { privateStorageCapBytes, storedBytes } from "@/lib/storage";
+import { storableText } from "@/lib/text";
 import { customOrderFields } from "./custom";
 import { saveOrder } from "./save";
-import { checkOrder, orderLimits, todayInIndia, type OrderProblem } from "./schema";
+import { asksSomethingNew, checkOrder, orderLimits, todayInIndia, type OrderProblem } from "./schema";
 
 export type OrderFormProblem = keyof typeof translationFiles.en.order.formProblems;
 export type OrderFormResult = {
@@ -28,10 +29,10 @@ export type OrderFormResult = {
  */
 export async function submitOrder(formData: FormData): Promise<OrderFormResult> {
   const raw: Record<string, string> = {};
-  for (const [name, value] of formData.entries()) if (typeof value === "string") raw[name] = value;
+  for (const [name, value] of formData.entries()) if (typeof value === "string") raw[name] = storableText(value);
   const locale = isLocale(raw.locale) ? raw.locale : defaultLocale;
 
-  // The piece: a published product, or a custom order when no product is named.
+  // The piece: a published product, or a custom order when no product is named. It may have moved to another address while the form was open.
   const product = raw.product ? await getCatalogueProduct(raw.product) : undefined;
   if (raw.product && !product) return { formProblem: { kind: "productGone" } };
   const fields = product ? product.fields : customOrderFields();
@@ -39,7 +40,7 @@ export async function submitOrder(formData: FormData): Promise<OrderFormResult> 
   const variants = product?.variants ?? [];
 
   const checked = checkOrder(raw, fields, todayInIndia(), variants);
-  if (!checked.ok) return { problems: checked.problems, formProblem: { kind: "check" } };
+  if (!checked.ok) return asksSomethingNew(raw, checked.problems) ? { formProblem: { kind: "productChanged" } } : { problems: checked.problems, formProblem: { kind: "check" } };
   const variant = variants.find((item) => item.id === checked.order.variantId);
 
   const files = formData.getAll("photos").filter((value): value is File => value instanceof File && value.size > 0);

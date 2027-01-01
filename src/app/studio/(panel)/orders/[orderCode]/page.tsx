@@ -1,8 +1,8 @@
 import { MessageCircle } from "lucide-react";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/studio/action-form";
+import { Breadcrumbs } from "@/components/studio/breadcrumbs";
 import { calendarDate, dateTime } from "@/components/studio/format";
 import { StudioHeading } from "@/components/studio/studio-shell";
 import { buttonVariants } from "@/components/ui/button";
@@ -40,11 +40,7 @@ export default async function StudioOrderPage({ params }: PageProps<"/studio/ord
 
   return (
     <>
-      <p className="mb-2 text-(length:--text-small)">
-        <Link href="/studio/orders" className="link-underline text-muted hover:text-accent-strong">
-          Orders
-        </Link>
-      </p>
+      <Breadcrumbs items={[{ label: "Orders", href: "/studio/orders" }, { label: order.orderCode }]} />
       <StudioHeading title={order.orderCode}>
         <StatusLabel tone={status.tone}>{status.label}</StatusLabel>
       </StudioHeading>

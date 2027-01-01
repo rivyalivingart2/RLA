@@ -18,9 +18,10 @@ import {
   type SortFn,
   type SortingState,
 } from "@tanstack/react-table";
-import { ArrowDown, ArrowUp, Check, ChevronsUpDown, Columns3, Minus } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, ChevronsUpDown, Columns3, Minus, X } from "lucide-react";
 import { Popover } from "radix-ui";
 import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ChangeEventHandler, type ReactNode } from "react";
+import { StickyBar } from "@/components/studio/sticky-bar";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/choice";
 import { Field } from "@/components/ui/field";
@@ -88,6 +89,8 @@ type DataTableProps<Row extends RowData> = {
   toolbar?: ReactNode;
   /** The answer to an action. It stays in view at the top of the list while it is shown. */
   notice?: ReactNode;
+  /** Takes the notice away when the person closes it. With it, the notice has a close button. */
+  onCloseNotice?: () => void;
   /** Shown in place of the table when there are no rows. */
   empty: ReactNode;
   /** Rows on a page. */
@@ -224,6 +227,7 @@ export function DataTable<Row extends RowData>({
   bulkActions,
   toolbar,
   notice,
+  onCloseNotice,
   empty,
   pageSize = 25,
   sort: givenSort,
@@ -234,6 +238,10 @@ export function DataTable<Row extends RowData>({
   usualOrder = "The usual order",
 }: DataTableProps<Row>) {
   const top = useRef<HTMLDivElement>(null);
+  // The rows as a wide screen and as a phone shows them, or what stands there when there are none.
+  const wideRows = useRef<HTMLDivElement>(null);
+  const blocks = useRef<HTMLUListElement>(null);
+  const nothing = useRef<HTMLDivElement>(null);
 
   // The sorting and the page number are the screen's when it passes them, and the table's own otherwise.
   const [ownSort, setOwnSort] = useState<DataSort>(null);
@@ -354,6 +362,31 @@ export function DataTable<Row extends RowData>({
     if (box && box.getBoundingClientRect().top < 0) box.scrollIntoView();
   }
 
+  /** Puts keyboard focus on the rows, for a button that goes when it is pressed. Without it the keyboard would start again at the top of the page. */
+  function focusRows() {
+    const rowsInView = [wideRows.current, blocks.current, nothing.current].find((element) => element?.getClientRects().length);
+    rowsInView?.focus({ preventScroll: true });
+  }
+
+  const answer = notice ? (
+    <div className="flex items-start gap-2">
+      <div className="min-w-0 flex-1">{notice}</div>
+      {onCloseNotice ? (
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label="Close this message"
+          onClick={() => {
+            focusRows();
+            onCloseNotice();
+          }}
+        >
+          <X aria-hidden="true" />
+        </Button>
+      ) : null}
+    </div>
+  ) : null;
+
   // The blocks of a phone: the picture, the heading with what sits under it, then one labelled line for each other column.
   const media = shown.find(({ column }) => column.place === "media");
   const title = shown.find(({ column }) => column.place === "title");
@@ -368,25 +401,35 @@ export function DataTable<Row extends RowData>({
 
       {total === 0 ? (
         <>
-          {notice}
-          <div className="py-6">{empty}</div>
+          {answer}
+          <div ref={nothing} tabIndex={-1} className="py-6">
+            {empty}
+          </div>
         </>
       ) : (
         <div ref={top} className="flex flex-col gap-3">
           {/* The buttons for the ticked rows and the answer to an action stay in view while the list is scrolled. */}
-          {tickedIds.length > 0 || notice ? (
-            <div className="sticky top-0 z-(--z-header) -mx-1 flex flex-col gap-3 bg-background/95 px-1 py-2 backdrop-blur-sm">
+          {tickedIds.length > 0 || answer ? (
+            <StickyBar className="sticky top-0 z-(--z-header) -mx-1 flex flex-col gap-3 bg-background/95 px-1 py-2 backdrop-blur-sm">
               {tickedIds.length > 0 ? (
                 <div className="flex min-h-12 flex-wrap items-center gap-x-4 gap-y-2">
                   <p className="font-semibold">{tickedIds.length} selected</p>
                   {bulkActions?.({ ids: tickedIds, clear: clearTicks })}
-                  <Button variant="ghost" size="sm" className="min-h-11" onClick={clearTicks}>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="min-h-11"
+                    onClick={() => {
+                      focusRows();
+                      clearTicks();
+                    }}
+                  >
                     Untick all
                   </Button>
                 </div>
               ) : null}
-              {notice}
-            </div>
+              {answer}
+            </StickyBar>
           ) : null}
 
           {/* How many rows there are, and the controls of the table. The buttons for ticked rows take its place. */}
@@ -428,6 +471,7 @@ export function DataTable<Row extends RowData>({
 
           {/* From 768 px: a table, which scrolls inside this box when it is wider than the screen. */}
           <div
+            ref={wideRows}
             role="region"
             aria-label={`${label}, table`}
             tabIndex={0}
@@ -503,11 +547,12 @@ export function DataTable<Row extends RowData>({
           </div>
 
           {/* On a phone: one block for each row, every value with its column label. */}
-          <ul aria-label={label} className="type-studio-table border-t border-line md:hidden">
+          <ul ref={blocks} tabIndex={-1} aria-label={label} className="type-studio-table border-t border-line md:hidden">
             {pageRows.map((row) => (
               <li key={row.id} data-ticked={row.getIsSelected() ? "" : undefined} className="flex gap-3 border-b border-line py-3 data-[ticked]:bg-surface">
                 {selectable ? (
-                  <div className="shrink-0">
+                  // The box has 10 px of its own around it, so less is needed beside it.
+                  <div className="-mr-2 shrink-0">
                     <TickBox label={`Select ${rowName(row.original)}`} checked={row.getIsSelected()} onChange={row.getToggleSelectedHandler()} />
                   </div>
                 ) : null}
@@ -522,7 +567,7 @@ export function DataTable<Row extends RowData>({
                     </div>
                   ) : null}
                   {lines.length > 0 ? (
-                    <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1">
+                    <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
                       {lines.map(({ column }) => (
                         <Fragment key={column.id}>
                           <dt className="text-muted">{column.label}</dt>
@@ -597,7 +642,7 @@ function ColumnsMenu({ choices, changed, onToggle, onReset }: { choices: ColumnC
   return (
     <Popover.Root>
       <Popover.Trigger asChild>
-        <Button variant="outline" size="sm" className="min-h-12 shrink-0 md:min-h-11">
+        <Button variant="outline" className="shrink-0 px-4 py-2 md:min-h-11">
           <Columns3 aria-hidden="true" />
           Columns
         </Button>

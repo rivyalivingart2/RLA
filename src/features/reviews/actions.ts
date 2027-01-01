@@ -7,6 +7,7 @@ import { getCatalogueProduct } from "@/features/products/queries";
 import { defaultLocale, isLocale } from "@/i18n/config";
 import { addressFrom, countAttempt, visitorKey } from "@/lib/rate-limit";
 import { privateStorageCapBytes, storedBytes } from "@/lib/storage";
+import { storableText } from "@/lib/text";
 import { checkReview, reviewLimits, type ReviewProblem } from "./schema";
 import { savePendingReview } from "./store";
 
@@ -19,7 +20,7 @@ export type ReviewFormResult = {
 /** Saves a visitor's review of a product as "pending". Staff approve it in Studio before anyone sees it. */
 export async function submitReview(formData: FormData): Promise<ReviewFormResult> {
   const raw: Record<string, string> = {};
-  for (const [name, value] of formData.entries()) if (typeof value === "string") raw[name] = value;
+  for (const [name, value] of formData.entries()) if (typeof value === "string") raw[name] = storableText(value);
 
   const product = await getCatalogueProduct(raw.product ?? "");
   if (!product || !process.env.DATABASE_URL) return { formProblem: "unavailable" };

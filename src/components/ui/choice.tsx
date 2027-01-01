@@ -26,7 +26,7 @@ export function Checkbox({ children, className, error, id, ...props }: ChoicePro
   return (
     <div className={className}>
       <label className="flex min-h-12 cursor-pointer items-start gap-3 py-3 has-disabled:cursor-not-allowed">
-        <span className="relative mt-0.5 grid place-items-center">
+        <span className="relative grid place-items-center">
           <input
             type="checkbox"
             id={id}

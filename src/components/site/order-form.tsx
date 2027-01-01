@@ -9,6 +9,7 @@ import { Field } from "@/components/ui/field";
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { Notice } from "@/components/ui/notice";
 import { submitOrder, type OrderFormResult } from "@/features/orders/actions";
+import { askedQuestions } from "@/features/orders/asked";
 import type { ProductField } from "@/features/products/types";
 import type { Locale } from "@/i18n/config";
 import type { Dictionary } from "@/i18n/dictionaries";
@@ -98,7 +99,13 @@ export function OrderForm({ locale, product, fields, variants, labels, privacyHr
   const heading = useRef<HTMLHeadingElement>(null);
   const picker = useRef<HTMLInputElement>(null);
 
-  const asked = fields.filter((field) => !field.visibleWhen || choices[field.visibleWhen.field] === field.visibleWhen.value);
+  const asked = askedQuestions(fields, (key) => choices[key]);
+  /** Notes the choice made for a question. Choices of questions that are no longer asked because of it are forgotten: if one comes back, it comes back empty. */
+  const choose = (key: string, value: string) => {
+    const next = { ...choices, [key]: value };
+    const still = askedQuestions(fields, (other) => next[other]).map((field) => field.key);
+    setChoices(Object.fromEntries(Object.entries(next).filter(([other]) => still.includes(other))));
+  };
   const sentence = (name: string) => {
     const problem = problems[name];
     if (!problem) return undefined;
@@ -215,6 +222,8 @@ export function OrderForm({ locale, product, fields, variants, labels, privacyHr
     >
       <input type="hidden" name="locale" value={locale} />
       {product ? <input type="hidden" name="product" value={product} /> : null}
+      {/* Which questions this page knows, so the server can tell when the product has got a new one since (`shownField` in features/orders/schema.ts). */}
+      <input type="hidden" name="shown" value={fields.map((field) => field.key).join(" ")} />
 
       <div>
         {step > 0 ? (
@@ -254,7 +263,7 @@ export function OrderForm({ locale, product, fields, variants, labels, privacyHr
                 {field.hint ? <p className="type-caption mt-1">{field.hint}</p> : null}
                 <div className="mt-1">
                   {field.options.map((option) => (
-                    <Radio key={option.value} name={name} value={option.value} onChange={() => setChoices({ ...choices, [field.key]: option.value })}>
+                    <Radio key={option.value} name={name} value={option.value} onChange={() => choose(field.key, option.value)}>
                       {option.label}
                     </Radio>
                   ))}
@@ -266,7 +275,7 @@ export function OrderForm({ locale, product, fields, variants, labels, privacyHr
           return (
             <Field key={field.key} label={field.label} hint={field.hint} error={sentence(name)} required={field.required} optionalText={labels.optional}>
               {field.type === "select" ? (
-                <Select name={name} defaultValue="" onChange={(event) => setChoices({ ...choices, [field.key]: event.target.value })}>
+                <Select name={name} defaultValue="" onChange={(event) => choose(field.key, event.target.value)}>
                   <option value="">{labels.choose}</option>
                   {field.options.map((option) => (
                     <option key={option.value} value={option.value}>

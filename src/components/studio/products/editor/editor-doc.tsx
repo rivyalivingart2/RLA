@@ -37,6 +37,19 @@ export type EditorCollection = { id: string; name: string; visible: boolean; cat
 
 export type EditorStaff = { name: string; role: StaffRole };
 
+/**
+ * Why visitors do not see the products of a category, even published ones:
+ * "its category Tables is hidden". Undefined while both the category and its
+ * collection are shown.
+ */
+export function hiddenBecause(categoryId: string, collections: EditorCollection[]): string | undefined {
+  const collection = collections.find((item) => item.categories.some((category) => category.id === categoryId));
+  const category = collection?.categories.find((item) => item.id === categoryId);
+  if (!collection || !category) return undefined;
+  if (!category.visible) return `its category ${category.name} is hidden`;
+  return collection.visible ? undefined : `its collection ${collection.name} is hidden`;
+}
+
 /* -------------------------------------------------------------------------- */
 /* The working copy.                                                           */
 /* -------------------------------------------------------------------------- */
@@ -187,7 +200,7 @@ export function partOf(problem: string): PartKey | undefined {
   if (/^The price |^Delivery days |^The order in lists /.test(problem)) return "price";
   if (/^Variant \d+|^Two variants|^A variant's |up to \d+ variants/.test(problem)) return "variants";
   if (/^Add at least one picture|^Picture \d+|^Only one picture|^The same picture|^A picture|up to \d+ pictures/.test(problem)) return "pictures";
-  if (/^Two questions|^Question \d+|^The question "|^A question|^A choice|^The longest answer|^The smallest number|^The largest number|order questions/.test(problem)) return "questions";
+  if (/^Two questions|^Question \d+|^A question|^A choice|^The longest answer|^The smallest number|^The largest number|order questions/.test(problem)) return "questions";
   return undefined;
 }
 
@@ -202,10 +215,9 @@ export const onlyMissing = (problem: string) =>
 /** The problems that name a numbered row, such as "Variant 2 needs an English name." */
 export const problemsOfRow = (problems: string[], word: "Variant" | "Picture", index: number) => problems.filter((problem) => problem.startsWith(`${word} ${index + 1} `) || problem.startsWith(`${word} ${index + 1}:`));
 
-/** The problems that are about one question, which `publishProblems` names by its wording, or by its place when it has none. */
-export function problemsOfQuestion(problems: string[], field: { key: string; label: { en: string } }, index: number): string[] {
-  const label = field.label.en.trim();
-  const name = label ? `The question "${label}"` : `Question ${index + 1}`;
+/** The problems that are about one question, which `publishProblems` names by its place. Two questions with the same short name both have that problem. */
+export function problemsOfQuestion(problems: string[], field: { key: string }, index: number): string[] {
+  const name = `Question ${index + 1}`;
   return problems.filter((problem) => problem.startsWith(`${name} `) || problem.startsWith(`${name}:`) || (field.key !== "" && problem.startsWith(`Two questions share the short name "${field.key}"`)));
 }
 

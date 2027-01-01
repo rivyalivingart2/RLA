@@ -2,7 +2,7 @@
 
 The public website and the private admin area ("Studio") in one Next.js project. They share the same code, database and hosting; Studio is everything under `/studio`.
 
-Built so far (phase 1, complete): the design system (colours, type, parts, motion), the full database, addresses in three languages, and the first public pages (home, shop, all 120 product pages, contact). `docs/PLAN.md` has the plan and what comes next. Studio (phase 4, first part) has login, orders, reviews, content publishing, settings and staff accounts; product editing comes next.
+Built so far (phase 1, complete): the design system (colours, type, parts, motion), the full database, addresses in three languages, and the first public pages (home, shop, all 120 product pages, contact). `docs/PLAN.md` has the plan and what comes next. Studio (phase 4, first part) has login, orders, reviews, content publishing, settings and staff accounts; product editing (phase 4, batch A) is built too. `docs/PLAN.md`, section 14, lists what is left.
 
 While the site is private, `/en/style-guide` shows every colour, letter size and part working.
 
@@ -58,8 +58,9 @@ npm run dev                  # http://localhost:3000
 │   │   │   ├── setup/              /studio/setup        Makes the first owner account, once
 │   │   │   ├── set-password/       One-time links for a new account or a new password
 │   │   │   ├── files/              Customers' photos, served only to logged-in staff
-│   │   │   └── (panel)/            Screens that need a login: dashboard, orders, reviews,
-│   │   │                           pages (content), settings, staff, activity, products, media
+│   │   │   ├── (panel)/            Screens that need a login: dashboard, orders, reviews,
+│   │   │   │                       pages (content), settings, staff, activity, products, media
+│   │   │   └── (preview)/          A product's page before it is published, at full width without the Studio menu (login too)
 │   │   ├── globals.css             Global styles and the type classes
 │   │   ├── fonts.ts                The four typefaces
 │   │   ├── global-not-found.tsx    404 for addresses outside the site and Studio

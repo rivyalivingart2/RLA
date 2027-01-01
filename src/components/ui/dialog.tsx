@@ -76,7 +76,8 @@ export function DialogContent({ title, description, hideTitle = false, closeLabe
           </RadixDialog.Close>
         </div>
         {description ? <RadixDialog.Description className="mt-2 text-muted">{description}</RadixDialog.Description> : null}
-        <div className="mt-4 min-h-0 flex-1 overflow-y-auto">{children}</div>
+        {/* A little wider than what it holds: this box cuts off what passes its edge, and the focus ring of a field lies just outside the field. */}
+        <div className="-mx-2 -mb-2 mt-2 min-h-0 flex-1 overflow-y-auto px-2 pb-2 pt-2">{children}</div>
       </RadixDialog.Content>
     </RadixDialog.Portal>
   );

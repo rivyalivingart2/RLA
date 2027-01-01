@@ -9,6 +9,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/choice";
 import { Dialog, DialogClose, DialogContent, DialogTrigger } from "@/components/ui/dialog";
 import { Input, Select } from "@/components/ui/input";
+import { categoriesOf, collectionsOf } from "@/features/products/listing";
 import {
   filterProducts,
   filtersFromQuery,
@@ -76,14 +77,10 @@ export function ShopBrowser({ products, shopHref, labels, prices, showCollection
     change({ ...filters, [kind]: list });
   }
 
-  const collections = unique(products.map((product) => product.collection));
-  const allCategories = unique(products.map((product) => product.category));
+  const collections = collectionsOf(products);
+  const allCategories = categoriesOf(products);
   // Only the categories of the chosen collections are offered.
-  const categories = unique(
-    products
-      .filter((product) => filters.collections.length === 0 || filters.collections.includes(product.collection.slug))
-      .map((product) => product.category),
-  );
+  const categories = categoriesOf(products.filter((product) => filters.collections.length === 0 || filters.collections.includes(product.collection.slug)));
   const hasPrices = products.some((product) => product.priceInr !== undefined);
   const results = filterProducts(products, filters);
   const count = results.length === 1 ? labels.resultsOne : fill(labels.results, { count: results.length });
@@ -165,7 +162,8 @@ export function ShopBrowser({ products, shopHref, labels, prices, showCollection
               </DialogTrigger>
               <DialogContent title={labels.filters} closeLabel={labels.close}>
                 {filterGroups}
-                <div className="sticky bottom-0 -mx-1 mt-6 flex gap-3 bg-surface-raised px-1 pt-4">
+                {/* Set a little below the edge, so nothing shows under it while the list is scrolled. */}
+                <div className="sticky -bottom-3 -mx-2 -mb-2 mt-6 flex gap-3 bg-surface-raised px-2 pb-5 pt-4">
                   <DialogClose asChild>
                     <Button wide>{fill(labels.showResults, { count })}</Button>
                   </DialogClose>
@@ -303,10 +301,4 @@ function FilterGroup({ title, children }: { title: string; children: React.React
       <div className="mt-1">{children}</div>
     </fieldset>
   );
-}
-
-function unique<T extends { slug: string }>(items: T[]): T[] {
-  const seen = new Map<string, T>();
-  for (const item of items) if (!seen.has(item.slug)) seen.set(item.slug, item);
-  return [...seen.values()];
 }

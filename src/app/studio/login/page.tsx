@@ -19,7 +19,7 @@ export default function StudioLoginPage({ searchParams }: PageProps<"/studio/log
       <Suspense fallback={null}>
         <Before searchParams={searchParams} />
       </Suspense>
-      <ActionForm action={logInAction} submit="Log in" className="flex flex-col gap-5">
+      <ActionForm action={logInAction} submit="Log in" opensPage className="flex flex-col gap-5">
         <Field label="Login name" required>
           <Input name="login" autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={120} />
         </Field>

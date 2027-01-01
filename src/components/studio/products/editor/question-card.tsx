@@ -115,8 +115,8 @@ export function QuestionCard({ field, index, earlier, taken, problems, todo, con
           </p>
           <p className="type-caption">{summaryOf(field)}</p>
           {special ? <Hint className="mt-1">{special}</Hint> : null}
-          {open ? null : problems.map((problem) => (
-            <Hint key={problem} tone="error" className="mt-1">
+          {open ? null : problems.map((problem, place) => (
+            <Hint key={place} tone="error" className="mt-1">
               {problem}
             </Hint>
           ))}
@@ -355,7 +355,8 @@ function ConditionFields({ field, earlier, problem, onChange }: ConditionFieldsP
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="grid gap-4 sm:grid-cols-2">
+      {/* The two lists read as one sentence, so they stand level. */}
+      <div className="grid gap-4 sm:grid-cols-2 sm:items-end">
         <Field label="Ask only when" hint="Always, or only after a certain answer to an earlier Choice question.">
           <Select value={source ? source.uid : condition ? "gone" : ""} onChange={(event) => choose(event.target.value)}>
             <option value="">Always ask</option>

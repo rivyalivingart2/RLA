@@ -42,8 +42,8 @@ export default async function FaqAnswerPage({ params }: Props) {
     <article className="section">
       <div className="wrap wrap-text">
         <nav aria-label={t.product.breadcrumb} className="text-(length:--text-small) text-muted">
-          <Link href={href("/faq")} className="link-underline py-3 hover:text-accent-strong">
-            {t.faq.title}
+          <Link href={href("/faq")} className="py-3.5 hover:text-accent-strong">
+            <span className="link-underline">{t.faq.title}</span>
           </Link>
           {faq.topic ? <span> / {faq.topic}</span> : null}
         </nav>

@@ -3,6 +3,7 @@
 import { Check, ImagePlus } from "lucide-react";
 import { useEffect, useRef, useState, useTransition, type RefObject } from "react";
 import { counted } from "@/components/studio/format";
+import { useWindow } from "@/components/studio/use-window";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
@@ -10,8 +11,8 @@ import { Input } from "@/components/ui/input";
 import type { StudioMedia } from "@/features/media/studio";
 import { docLimits } from "@/features/products/doc";
 import { searchMediaAction } from "@/features/products/studio-actions";
+import { loginEnded } from "@/lib/auth/constants";
 import { cn } from "@/lib/utils";
-import { sentElsewhere, useWindow } from "./editor-parts";
 import { Thumb } from "./thumb";
 
 /** The most pictures one search brings: the server's own limit (`mediaSearchLimit`). */
@@ -38,7 +39,8 @@ export function MediaPicker({ used, room, onAdd, buttonRef }: MediaPickerProps) 
   const [search, setSearch] = useState("");
   /** What the last search brought. Null until the first answer. */
   const [found, setFound] = useState<StudioMedia[] | null>(null);
-  const [failed, setFailed] = useState(false);
+  /** Why the last search brought nothing back, in words. */
+  const [failed, setFailed] = useState<string | null>(null);
   const [chosen, setChosen] = useState<StudioMedia[]>([]);
   const [looking, startLooking] = useTransition();
   const searchBox = useRef<HTMLInputElement>(null);
@@ -55,11 +57,10 @@ export function MediaPicker({ used, room, onAdd, buttonRef }: MediaPickerProps) 
       try {
         const pictures = await searchMediaAction({ search: text.trim().slice(0, 100), limit: searchLimit });
         if (asked.current !== mine) return;
-        setFound(pictures);
-        setFailed(false);
-      } catch (error) {
-        // When the login has ended the browser is on its way to the login page: that is no failure of the library.
-        if (asked.current === mine && !sentElsewhere(error)) setFailed(true);
+        if (pictures) setFound(pictures);
+        setFailed(pictures ? null : loginEnded);
+      } catch {
+        if (asked.current === mine) setFailed("The library could not be read. Check your connection and search again.");
       }
     });
   };
@@ -71,7 +72,7 @@ export function MediaPicker({ used, room, onAdd, buttonRef }: MediaPickerProps) 
       setSearch("");
       setChosen([]);
       setFound(null);
-      setFailed(false);
+      setFailed(null);
       look("");
     } else {
       // An answer still on its way is for a window that has closed.
@@ -93,9 +94,9 @@ export function MediaPicker({ used, room, onAdd, buttonRef }: MediaPickerProps) 
   const toggle = (picture: StudioMedia) =>
     setChosen((before) => (before.some((candidate) => candidate.id === picture.id) ? before.filter((candidate) => candidate.id !== picture.id) : before.length >= room ? before : [...before, picture]));
 
-  const state = failed
-    ? "The library could not be read. Check your connection and search again."
-    : found === null
+  const state =
+    failed ??
+    (found === null
       ? "Looking in the library…"
       : offered.length > 0
         ? `${counted(offered.length, "picture", "pictures")}.${found.length >= searchLimit ? " The library has more: search to find them." : ""}`
@@ -103,7 +104,7 @@ export function MediaPicker({ used, room, onAdd, buttonRef }: MediaPickerProps) 
           ? "No picture that this product does not use already matches the search."
           : found.length > 0
             ? "This product already uses every picture of the library."
-            : "The library has no pictures yet.";
+            : "The library has no pictures yet.");
 
   return (
     <Dialog key={life} open={open} onOpenChange={onOpenChange}>
@@ -123,7 +124,7 @@ export function MediaPicker({ used, room, onAdd, buttonRef }: MediaPickerProps) 
           searchBox.current?.focus();
         }}
       >
-        <div className="flex flex-col gap-4 p-2">
+        <div className="flex flex-col gap-4">
           <Field label="Search the library" hint="Words from a picture's description or file name.">
             <Input ref={searchBox} type="search" value={search} onChange={(event) => onSearch(event.target.value)} maxLength={100} autoComplete="off" />
           </Field>
@@ -164,7 +165,8 @@ export function MediaPicker({ used, room, onAdd, buttonRef }: MediaPickerProps) 
             </ul>
           ) : null}
 
-          <div className="sticky bottom-0 -mx-2 flex flex-wrap items-center gap-3 bg-surface-raised px-2 py-3">
+          {/* Set a little below the edge, so no sliver of a picture shows under it while the list is scrolled. */}
+          <div className="sticky -bottom-3 -mx-2 -mb-2 flex flex-wrap items-center gap-3 bg-surface-raised px-2 pb-5 pt-3">
             <Button
               size="sm"
               className="min-h-11"

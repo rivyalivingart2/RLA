@@ -5,7 +5,8 @@ import type { LocalizedText } from "@/db/schema";
 import type { Locale } from "@/i18n/config";
 import { pick } from "@/i18n/localized";
 import snapshot from "../../../db/seed/catalogue.json";
-import { loadCatalogue, loadCollectionDescriptions, loadMovedAddresses, type MovedAddress } from "./catalogue";
+import { findProduct, loadCatalogue, loadCollectionDescriptions, loadMovedAddresses, type MovedAddress } from "./catalogue";
+import { collectionsOf } from "./listing";
 import { catalogueFromSeed, localizeProduct, type CatalogueProduct, type Product } from "./types";
 
 /**
@@ -37,9 +38,13 @@ export async function getProductBySlug(slug: string, locale: Locale): Promise<Pr
   return product ? localizeProduct(product, locale) : undefined;
 }
 
-/** One published product with its text in every language, for saving an order against it. */
+/**
+ * One published product with its text in every language, for saving an order
+ * or a review against it. Also found by an address it had before: a form may
+ * have been open since then.
+ */
 export async function getCatalogueProduct(slug: string): Promise<CatalogueProduct | undefined> {
-  return (await getCatalogue()).find((item) => item.slug === slug);
+  return findProduct(await getCatalogue(), await getMovedAddresses(), slug);
 }
 
 /** The addresses of all products, for the sitemap and for building the pages ahead of time. */
@@ -49,7 +54,7 @@ export async function getProductSlugs(): Promise<string[]> {
 
 /** The addresses of the collections that have a product to show, for the sitemap. A hidden collection has none. */
 export async function getCollectionSlugs(): Promise<string[]> {
-  return [...new Set((await getCatalogue()).map((product) => product.collection.slug))];
+  return collectionsOf(await getCatalogue()).map((collection) => collection.slug);
 }
 
 /** What the owner wrote in Studio about each collection, in every language. Empty without a database. */

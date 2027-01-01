@@ -38,7 +38,7 @@ async function Content() {
       <Breadcrumbs items={[{ label: "Products", href: "/studio/products" }, { label: "New product" }]} />
       <StudioHeading title="New product" note="This makes a draft and opens it, so the rest can be filled in. Nothing shows on the website until the owner publishes it." />
       {groups.length > 0 ? (
-        <ActionForm action={createProductAction} submit="Make the draft" className="flex max-w-(--container-form) flex-col gap-5">
+        <ActionForm action={createProductAction} submit="Make the draft" opensPage className="flex max-w-(--container-form) flex-col gap-5">
           <Field label="Reference" hint="The next free one is suggested. 2 to 20 capital letters, numbers or hyphens. It cannot be changed afterwards." required>
             <Input name="id" defaultValue={reference} maxLength={20} autoCapitalize="characters" autoComplete="off" spellCheck={false} className="uppercase" />
           </Field>

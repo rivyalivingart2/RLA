@@ -103,8 +103,9 @@ test("a draft becomes the product its public page would show", () => {
     story: "Poured in three layers over a week.",
     material: "Walnut and resin",
     dimensions: "180 x 90 cm",
-    category: { slug: "tables", name: "Tables" },
-    collection: { slug: "furniture-and-spatial-art", name: "Furniture and spatial art" },
+    size: "large",
+    category: { slug: "tables", name: "Tables", sortOrder: 0 },
+    collection: { slug: "furniture-and-spatial-art", name: "Furniture and spatial art", sortOrder: 0 },
     images: [{ src: "/products/river-channel.webp", alt: "The table from above", role: "gallery", visualization: true, focalX: 40, focalY: 60 }],
     fields: [
       {
@@ -167,7 +168,7 @@ test("every picture keeps its place, with no address for one that cannot be show
 
 test("a draft whose category is gone still draws, with no category or collection", () => {
   const lost = productFromDoc("DP001", { ...draft, categoryId: randomUUID() }, pictures, taxonomy, "en");
-  assert.deepEqual([lost.category, lost.collection], [{ slug: "", name: "" }, { slug: "", name: "" }]);
+  assert.deepEqual([lost.category, lost.collection], [{ slug: "", name: "", sortOrder: 0 }, { slug: "", name: "", sortOrder: 0 }]);
   assert.equal(lost.name, "River Channel Table");
 });
 

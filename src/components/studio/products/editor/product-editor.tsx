@@ -4,15 +4,17 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
 import { Breadcrumbs } from "@/components/studio/breadcrumbs";
 import { counted } from "@/components/studio/format";
+import { LeaveGuard } from "@/components/studio/leave-guard";
+import { sentElsewhere } from "@/components/studio/sent-elsewhere";
 import { publishProblems, type EditorResult, type ProductDoc } from "@/features/products/doc";
 import { discardProductDraftAction, publishProductAction, restoreRevisionAction, saveProductDraftAction, setProductStatusAction } from "@/features/products/studio-actions";
+import { loginEnded } from "@/lib/auth/constants";
 import { ActionBar, type Doing, type Message } from "./action-bar";
 import { Checklist, ConflictNotice, Refusal, SessionNotice, type Conflict } from "./attention";
 import { CategorySection, DetailsSection, PriceSection } from "./details-sections";
-import { checkDoc, fingerprint, keepRows, lineOf, onlyMissing, openDoc, partOf, parts, type EditorCollection, type EditorDoc, type EditorProduct, type EditorRevision, type EditorStaff, type FieldRow, type PartKey, type PictureRow, type VariantRow } from "./editor-doc";
-import { OnThisPage, sentElsewhere, useSameList } from "./editor-parts";
+import { checkDoc, fingerprint, hiddenBecause, keepRows, lineOf, onlyMissing, openDoc, partOf, parts, type EditorCollection, type EditorDoc, type EditorProduct, type EditorRevision, type EditorStaff, type FieldRow, type PartKey, type PictureRow, type VariantRow } from "./editor-doc";
+import { OnThisPage, useSameList } from "./editor-parts";
 import { HistoryList } from "./history-list";
-import { LeaveGuard } from "./leave-guard";
 import { PicturesEditor } from "./pictures-editor";
 import { QuestionsEditor } from "./questions-editor";
 import { VariantsEditor } from "./variants-editor";
@@ -84,6 +86,9 @@ export function ProductEditor({ product, revisions, revisionLimit, idleMinutes, 
   const [contact, setContact] = useState(0);
   /** Set when the page has held unsaved changes for long without hearing from the server: 1 when logging out is near, 2 when it has probably happened. */
   const [silence, setSilence] = useState<{ contact: number; stage: 1 | 2 } | null>(null);
+
+  /** True once the server has answered that the login is over. The page stays as it is, and the next action asks again. */
+  const [loggedOut, setLoggedOut] = useState(false);
 
   const heading = useRef<HTMLHeadingElement>(null);
   const attention = useRef<HTMLDivElement>(null);
@@ -184,6 +189,7 @@ export function ProductEditor({ product, revisions, revisionLimit, idleMinutes, 
     if (busy) return;
     setDoing(what);
     setMessage(null);
+    setLoggedOut(false);
     startTransition(async () => {
       try {
         await task();
@@ -191,7 +197,7 @@ export function ProductEditor({ product, revisions, revisionLimit, idleMinutes, 
         say(
           "error",
           sentElsewhere(error)
-            ? "That did not go through, because Studio asked for a new login. Log in, then try again."
+            ? "That did not go through: Studio opened another page instead, because your access has changed."
             : "That did not go through. Check your connection and try again. What you typed is still here.",
         );
       } finally {
@@ -200,9 +206,15 @@ export function ProductEditor({ product, revisions, revisionLimit, idleMinutes, 
     });
   };
 
-  /** Says why the server refused: someone else's save, a list of problems, or one sentence. */
+  /** Says why the server refused: the login has ended, someone else's save, a list of problems, or one sentence. */
   const refused = (result: Extract<EditorResult, { ok: false }>, during: Conflict["during"]) => {
-    if (result.conflict) {
+    if (result.loggedOut) {
+      setLoggedOut(true);
+      say("error", "Your login has ended, so that was not done.");
+      askFocus("attention");
+    } else if (result.conflict) {
+      // The same warning a second time would look as if the button had done nothing.
+      if (during === "save" && conflict?.during === "save" && conflict.version !== result.conflict.version) say("error", "This product was saved again just now, so yours is still not saved. Look at their version once more, then choose.");
       setConflict({ ...result.conflict, during });
       setRefusal(null);
       askFocus("attention");
@@ -228,18 +240,20 @@ export function ProductEditor({ product, revisions, revisionLimit, idleMinutes, 
 
   /**
    * Sends the working copy as a draft. `over` is the version of someone
-   * else's save to write over ("Save mine anyway"). Answers with the new
+   * else's save to write over ("Save mine anyway"). `during` is the action the
+   * save is a part of: publishing saves first, and when that meets someone
+   * else's save it is the publishing that was refused. Answers with the new
    * version, or with null when the draft was not saved, which it has said.
    */
-  const sendDraft = async (over?: number): Promise<number | null> => {
+  const sendDraft = async ({ over, during = "save" }: { over?: number; during?: Conflict["during"] } = {}): Promise<number | null> => {
     if (!checked.ok) {
       setRefusal({ title: "This cannot be saved yet", problems: checked.problems });
       askFocus("attention");
       return null;
     }
-    const result = heard(await saveProductDraftAction({ id: product.id, version: over ?? work.version, doc: checked.doc, ...(over === undefined ? {} : { overwrite: true }) }));
+    const result = heard(await saveProductDraftAction({ id: product.id, version: over ?? work.version, doc: checked.doc }));
     if (!result.ok) {
-      refused(result, "save");
+      refused(result, during);
       return null;
     }
     // What was sent is saved. Anything typed while it was on its way is still unsaved.
@@ -249,8 +263,13 @@ export function ProductEditor({ product, revisions, revisionLimit, idleMinutes, 
     return result.version;
   };
 
-  const savedText =
-    product.status === "published" ? "Draft saved. Visitors still see the published version." : product.status === "hidden" ? "Draft saved. The product stays hidden." : "Draft saved. Nothing of it is public until it is published.";
+  /** Why visitors do not see the product although it may be published: its category or its collection is hidden. */
+  const offWebsite = hiddenBecause(product.published.categoryId, collections);
+  const savedText = {
+    published: offWebsite ? `Draft saved. The product is not on the website: ${offWebsite}.` : "Draft saved. Visitors still see the published version.",
+    hidden: "Draft saved. The product stays hidden.",
+    draft: "Draft saved. Nothing of it is public until it is published.",
+  }[product.status];
 
   const save = () => {
     if (busy) return;
@@ -267,7 +286,10 @@ export function ProductEditor({ product, revisions, revisionLimit, idleMinutes, 
     const theirs = conflict?.version;
     if (theirs === undefined) return;
     run("save", async () => {
-      if ((await sendDraft(theirs)) !== null) say("success", savedText);
+      if ((await sendDraft({ over: theirs })) === null) return;
+      say("success", savedText);
+      // The warning is gone, and the pressed button with it.
+      askFocus("heading");
     });
   };
 
@@ -293,7 +315,7 @@ export function ProductEditor({ product, revisions, revisionLimit, idleMinutes, 
       // Publishing takes the saved draft, so what is unsaved is saved first.
       let version = work.version;
       if (dirty) {
-        const saved = await sendDraft();
+        const saved = await sendDraft({ during: "publish" });
         if (saved === null) return;
         version = saved;
       }
@@ -311,7 +333,9 @@ export function ProductEditor({ product, revisions, revisionLimit, idleMinutes, 
       setConflict(null);
       setRefusal(null);
       setAsked(false);
-      say(result.version === version ? "info" : "success", result.message);
+      const unseen = hiddenBecause(doc?.categoryId ?? work.doc.categoryId, collections);
+      if (result.version === version) say("info", result.message);
+      else say("success", unseen ? `Published, but not on the website: ${unseen}.` : result.message);
     });
   };
 
@@ -344,6 +368,8 @@ export function ProductEditor({ product, revisions, revisionLimit, idleMinutes, 
       form.set("status", status);
       form.append("ids", product.id);
       const result = heard(await setProductStatusAction(form));
+      // Not by asking for the page again, as below: that would open the login page over what was typed.
+      if (result.error === loginEnded) return refused({ ok: false, error: result.error, loggedOut: true }, "save");
       if (result.error || !result.done) {
         say("error", result.error ?? "The status was not changed. Reload the page and try again.");
         // The status shown here may be out of date: someone else may have hidden or shown the product.
@@ -353,7 +379,8 @@ export function ProductEditor({ product, revisions, revisionLimit, idleMinutes, 
       // The server counts a change of status as one save, and this page's count moves with it. If someone
       // else saved in between, the counts differ and the next save here meets the two-editors check.
       setWork((before) => ({ ...before, version: before.version + 1 }));
-      say("success", status === "hidden" ? "The product is hidden from the website now." : "The product is on the website again.");
+      if (status === "hidden") say("success", "The product is hidden from the website now.");
+      else say("success", offWebsite ? `The product is published again, but not on the website: ${offWebsite}.` : "The product is on the website again.");
     });
 
   const title = work.doc.name.en.trim() || "Product without a name";
@@ -377,7 +404,8 @@ export function ProductEditor({ product, revisions, revisionLimit, idleMinutes, 
         </h1>
         <p className="flex flex-wrap items-center gap-x-4 text-(length:--text-small) text-muted">
           <span>Reference {product.id}</span>
-          {product.status === "published" ? (
+          {product.status === "published" && offWebsite ? <span className="text-warning">Not on the website: {offWebsite}.</span> : null}
+          {product.status === "published" && !offWebsite ? (
             <a href={`/en/shop/${product.published.slug}`} target="_blank" rel="noopener" className="inline-flex min-h-11 items-center text-accent-strong underline underline-offset-4">
               See it on the website
               <span className="sr-only"> (opens in a new tab)</span>
@@ -409,14 +437,14 @@ export function ProductEditor({ product, revisions, revisionLimit, idleMinutes, 
           />
 
           <div ref={attention} tabIndex={-1} role="group" aria-label="What needs attention" className="mt-4 flex scroll-mt-4 flex-col gap-3">
-            {silent ? <SessionNotice stage={silent} idleMinutes={idleMinutes} /> : null}
+            {loggedOut ? <SessionNotice stage="ended" idleMinutes={idleMinutes} /> : silent ? <SessionNotice stage={silent} idleMinutes={idleMinutes} /> : null}
             {conflict ? <ConflictNotice conflict={conflict} dirty={dirty} busy={busy} href={here} onOpenTheirs={openTheirs} onSaveMine={saveMine} /> : null}
             {refusal ? <Refusal title={refusal.title} problems={refusal.problems} ids={ids} /> : null}
             <Checklist missing={missing} ids={ids} owner={owner} asked={asked} refused={refusal !== null} />
           </div>
 
           {/* A new `turn` is a new document from the server: every part starts afresh with it. */}
-          <div key={work.turn} inert={locked} className="mt-2">
+          <div key={work.turn} inert={locked} className="mt-4">
             <DetailsSection id={ids.details} doc={work.doc} set={set} shown={shown} />
             <CategorySection id={ids.category} doc={work.doc} set={set} shown={shown} collections={collections} publicSlug={product.everPublished ? product.published.slug : undefined} />
             <PriceSection id={ids.price} doc={work.doc} set={set} shown={shown} />
@@ -424,7 +452,7 @@ export function ProductEditor({ product, revisions, revisionLimit, idleMinutes, 
             <PicturesEditor id={ids.pictures} images={work.doc.images} onChange={setImages} shown={shown} pictures={product.pictures} />
             <QuestionsEditor id={ids.questions} fields={work.doc.fields} onChange={setFields} shown={shown} missing={missing} asked={asked} />
           </div>
-          <HistoryList id={ids.history} revisions={revisions} limit={revisionLimit} status={product.status} replaces={dirty || Boolean(product.draft)} busy={busy} onRestore={restore} />
+          <HistoryList id={ids.history} revisions={revisions} limit={revisionLimit} status={product.status} offWebsite={offWebsite} replaces={dirty || Boolean(product.draft)} busy={busy} onRestore={restore} />
         </div>
       </div>
 

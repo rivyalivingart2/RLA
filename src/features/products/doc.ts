@@ -8,11 +8,23 @@
  */
 import { z } from "zod";
 import type { FieldCondition, FieldOption, FieldType, LocalizedText } from "@/db/schema";
-import { coveredByForm } from "../orders/schema";
+import { storableText } from "@/lib/text";
+import { coveredByForm, numberDefaults, numberRange, quantityRange } from "../orders/schema";
 
 export type DocVariant = { id: string; name: LocalizedText; /** Whole rupees. Null means the product's own price applies. */ priceInr: number | null; active: boolean };
 
-export type DocImage = { mediaId: string; role: "gallery" | "scene"; alt: LocalizedText };
+export type DocImage = {
+  mediaId: string;
+  role: "gallery" | "scene";
+  alt: LocalizedText;
+  /**
+   * The library's description of the picture when it came into this document.
+   * While `alt` still says the same it was not changed here, so publishing
+   * leaves the library's own, which may be newer by then. Left out when that
+   * is not known: `alt` then counts as written here.
+   */
+  libraryAlt?: LocalizedText;
+};
 
 export type DocField = {
   /** Short name used in saved answers and in `visibleWhen`, such as `colour`. */
@@ -62,10 +74,11 @@ export type DraftEnvelope = { doc: ProductDoc; savedBy: { id: string; name: stri
  * What the editor gets back from a server action. `doc` comes with it when the
  * server now holds a document the editor does not have: after publishing (new
  * variants have their real ids), discarding a draft and restoring a version.
+ * `loggedOut` comes with a refusal when the login has ended.
  */
 export type EditorResult =
   | { ok: true; version: number; message: string; doc?: ProductDoc }
-  | { ok: false; error: string; conflict?: { by: string; at: string; version: number }; problems?: string[] };
+  | { ok: false; error: string; conflict?: { by: string; at: string; version: number }; problems?: string[]; loggedOut?: true };
 
 /** The limits of a product's text and lists. Change a limit here and nowhere else. */
 export const docLimits = {
@@ -93,10 +106,12 @@ export const docLimits = {
 } as const;
 
 /** The longest name and description of a collection or a category, for the forms and for the server. Change a limit here and nowhere else. */
-export const taxonomyLimits = { name: 80, description: 400 } as const;
+export const taxonomyLimits = { name: 80, description: 300 } as const;
 
 /** A product's address part, such as river-channel. */
 export const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+/** Address parts under /shop that are pages of the site itself, such as /shop/collection/memory-art. */
+export const reservedSlugs: readonly string[] = ["collection"];
 /** A question's short name, such as colour_notes. */
 export const fieldKeyPattern = /^[a-z][a-z0-9_]{0,39}$/;
 /** A product's reference, such as DP121. */
@@ -113,7 +128,9 @@ const rupees = (amount: number) => `₹${amount.toLocaleString("en-IN")}`;
 /* Unfinished work passes; `publishProblems` says what is still missing.       */
 /* -------------------------------------------------------------------------- */
 
-const line = (max: number, what: string) => z.string().trim().max(max, `${what} may be up to ${max.toLocaleString("en-IN")} characters.`);
+/** Any text from a form, without what the database cannot keep. */
+export const textSchema = () => z.string().overwrite(storableText).trim();
+const line = (max: number, what: string) => textSchema().max(max, `${what} may be up to ${max.toLocaleString("en-IN")} characters.`);
 const whole = (max: number, what: string) => z.number(`${what} must be a whole number.`).int(`${what} must be a whole number.`).min(0, `${what} cannot be below 0.`).max(max, `${what} may be up to ${max.toLocaleString("en-IN")}.`);
 
 /**
@@ -127,7 +144,7 @@ export const localizedSchema = (max: number, what: string) =>
     .transform((text): LocalizedText => ({ en: text.en, ...(text.hi ? { hi: text.hi } : {}), ...(text.gu ? { gu: text.gu } : {}) }));
 
 const variantSchema = z.object({
-  id: z.string().min(1).max(60),
+  id: textSchema().min(1).max(60),
   name: localizedSchema(docLimits.variantName, "A variant's name"),
   priceInr: whole(docLimits.priceInr, "A variant's price").nullable(),
   active: z.boolean(),
@@ -137,6 +154,7 @@ const imageSchema = z.object({
   mediaId: z.uuid("A picture in the list is not from the library. Remove it and add it again."),
   role: z.enum(["gallery", "scene"]),
   alt: localizedSchema(docLimits.alt, "A picture's description"),
+  libraryAlt: localizedSchema(docLimits.alt, "A picture's description").optional(),
 });
 
 const fieldSchema = z
@@ -152,7 +170,7 @@ const fieldSchema = z
     maxLength: whole(docLimits.answerLength, "The longest answer").min(1, "The longest answer must be at least 1 character.").nullish(),
     min: whole(docLimits.answerNumber, "The smallest number").nullish(),
     max: whole(docLimits.answerNumber, "The largest number").nullish(),
-    visibleWhen: z.object({ field: z.string().trim().max(40), value: z.string().trim().max(docLimits.optionLabel) }).nullish(),
+    visibleWhen: z.object({ field: textSchema().max(40), value: textSchema().max(docLimits.optionLabel) }).nullish(),
   })
   // Keeps only what the question's type uses, so choices left over from another type are never shown.
   .transform((field): DocField => {
@@ -218,6 +236,7 @@ export function publishProblems(doc: ProductDoc): string[] {
   if (!doc.material.en.trim()) problems.push("Write the material in English.");
   if (!doc.dimensions.en.trim()) problems.push("Write the size in English.");
   if (doc.slug.length > docLimits.slug || !slugPattern.test(doc.slug)) problems.push("The address may use only small letters, numbers and hyphens, such as river-channel.");
+  else if (reservedSlugs.includes(doc.slug)) problems.push(`The address may not be "${doc.slug}": the website uses that address itself. Choose a different address.`);
   if (!priceFits(doc.priceInr)) problems.push(`The price must be ${priceRange}, or empty for "Price on request".`);
   if (doc.deliveryDays !== null && (!Number.isInteger(doc.deliveryDays) || doc.deliveryDays < 1 || doc.deliveryDays > docLimits.deliveryDays)) {
     problems.push(`Delivery days must be 1 to ${docLimits.deliveryDays}, or empty.`);
@@ -239,7 +258,8 @@ export function publishProblems(doc: ProductDoc): string[] {
   for (const key of repeated(doc.fields.map((field) => field.key))) problems.push(`Two questions share the short name "${key}". Each question needs its own.`);
   doc.fields.forEach((field, index) => {
     const label = field.label.en.trim();
-    const name = label ? `The question "${label}"` : `Question ${index + 1}`;
+    // Always with its place, so two questions with the same wording are told apart.
+    const name = label ? `Question ${index + 1} ("${label}")` : `Question ${index + 1}`;
     if (!label) problems.push(`Question ${index + 1} needs its wording in English.`);
     if (!fieldKeyPattern.test(field.key)) problems.push(`${name} needs a short name of small letters, numbers and underscores.`);
     if (field.type === "select") {
@@ -247,12 +267,17 @@ export function publishProblems(doc: ProductDoc): string[] {
       if (field.options.some((option) => !option.value.trim() || !option.label.en.trim())) problems.push(`${name} has a choice with no English text.`);
       if (repeated(field.options.map((option) => option.value)).length > 0) problems.push(`${name} has the same choice twice.`);
     }
-    if (field.type === "number" && field.min !== undefined && field.max !== undefined && field.min > field.max) {
-      problems.push(`${name}: the smallest number is larger than the largest.`);
-    }
-    // The order's quantity comes from the question named "quantity", and an order holds 1 to 500 pieces.
-    if (field.key === "quantity" && field.type === "number" && ((field.min ?? 1) < 1 || (field.max ?? 500) > 500)) {
-      problems.push(`${name} sets how many pieces are ordered, so it may ask for 1 to 500 at most.`);
+    if (field.type === "number") {
+      const limits = [field.min, field.max].filter((limit) => limit !== undefined);
+      const range = numberRange(field);
+      // The order's quantity comes from the question named "quantity", and an order holds 1 to 500 pieces.
+      if (field.key === "quantity" && limits.some((limit) => limit < quantityRange.min || limit > quantityRange.max)) {
+        problems.push(`${name} sets how many pieces are ordered, so it may ask for ${quantityRange.min} to ${quantityRange.max} at most.`);
+      } else if (range.min > range.max) {
+        // Then no answer would be accepted, and nobody could order the product.
+        const empty = limits.length < 2 ? ` A limit left empty is ${numberDefaults.min} for the smallest and ${numberDefaults.max} for the largest.` : "";
+        problems.push(`${name}: the smallest number is larger than the largest.${empty}`);
+      }
     }
     const condition = field.visibleWhen;
     if (condition) {

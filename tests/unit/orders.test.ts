@@ -5,7 +5,7 @@ import { orders, storedFiles } from "../../src/db/schema";
 import { preparePhoto } from "../../src/features/media/images";
 import { isOrderCode, newOrderCode } from "../../src/features/orders/code";
 import { getOrderReceipt, saveOrder, type NewOrder } from "../../src/features/orders/save";
-import { answerName, checkOrder, normalizePhone, todayInIndia, variantField } from "../../src/features/orders/schema";
+import { answerName, asksSomethingNew, checkOrder, normalizePhone, shownField, todayInIndia, variantField } from "../../src/features/orders/schema";
 import type { CatalogueField } from "../../src/features/products/types";
 import { countAttempt, visitorKey } from "../../src/lib/rate-limit";
 import { readFile, storedBytes } from "../../src/lib/storage";
@@ -118,6 +118,26 @@ test("an order never holds more than 500 pieces, whatever a product's quantity q
   assert.equal(quantityOf("500"), 500);
   assert.deepEqual(quantityOf("501"), { [answerName("quantity")]: "number" });
   assert.deepEqual(quantityOf("0"), { [answerName("quantity")]: "number" });
+});
+
+test("a form that was open while the product changed is told so", () => {
+  const variants = [{ id: "5b1f6f0e-6f0a-4c59-9d5e-0c3f1f6a7b11" }];
+  const finish: CatalogueField = { key: "finish", type: "select", label: { en: "Finish" }, options: [{ value: "matt", label: { en: "Matt" } }], required: true };
+  const shown = fields.map((field) => field.key).join(" ");
+  /** Whether the customer must load the form again, or can put right what is marked. */
+  const isNew = (sent: Record<string, string>, asked: CatalogueField[] = fields, sizes: { id: string }[] = []) => {
+    const checked = checkOrder(sent, asked, today, sizes);
+    assert.ok(!checked.ok);
+    return asksSomethingNew(sent, checked.problems);
+  };
+  // The product has got its first sizes, or a new question that must be answered: the open form shows neither.
+  assert.equal(isNew({ ...good, [shownField]: shown }, fields, variants), true);
+  assert.equal(isNew({ ...good, [shownField]: shown }, [...fields, finish]), true);
+  // What the form does show is marked there, as ever.
+  assert.equal(isNew({ ...good, [shownField]: `${shown} finish` }, [...fields, finish]), false, "a question that was left empty");
+  assert.equal(isNew({ ...good, [shownField]: shown, [variantField]: "" }, fields, variants), false, "a size that was not chosen");
+  assert.equal(isNew({ ...good, [shownField]: shown, phone: "12" }), false);
+  assert.equal(isNew(good, [...fields, finish]), false, "a form from before this list was sent is answered as before");
 });
 
 test("phone numbers and dates are read the Indian way", () => {

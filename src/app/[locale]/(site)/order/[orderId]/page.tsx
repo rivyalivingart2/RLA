@@ -134,7 +134,7 @@ async function Receipt({ params }: Pick<Props, "params">) {
       <h2 className="type-h3 mt-12">{labels.summary}</h2>
       <dl className="mt-4">
         {rows.map(([label, value]) => (
-          <div key={label} className="grid gap-x-8 gap-y-1 border-b border-line py-3 sm:grid-cols-[14rem_1fr]">
+          <div key={label} className="grid gap-x-8 gap-y-1 border-b border-line py-3 sm:grid-cols-[14rem_1fr] sm:items-baseline">
             <dt className="text-(length:--text-small) text-muted">{label}</dt>
             <dd className="whitespace-pre-line break-words">{value}</dd>
           </div>

@@ -2,7 +2,7 @@ import "server-only";
 import type { ShopLabels } from "@/components/site/shop-browser";
 import type { Locale } from "@/i18n/config";
 import type { Dictionary } from "@/i18n/dictionaries";
-import { priceText } from "./price";
+import { priceLine } from "./price";
 import { getProducts } from "./queries";
 import { toSummary, type ProductSummary } from "./summary";
 
@@ -10,9 +10,7 @@ import { toSummary, type ProductSummary } from "./summary";
 export async function getShopData(locale: Locale, t: Dictionary) {
   const products: ProductSummary[] = (await getProducts(locale)).map(toSummary);
   // Only real prices are sent; a product without one shows the "Price on request" label.
-  const prices = Object.fromEntries(
-    products.filter((product) => product.priceInr).map((product) => [product.id, priceText(product.priceInr, locale, "")]),
-  );
+  const prices = Object.fromEntries(products.filter((product) => product.priceInr).map((product) => [product.id, priceLine(product, locale, t)]));
   const labels: ShopLabels = {
     ...t.shop,
     category: t.shop.category,

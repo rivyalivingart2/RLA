@@ -47,7 +47,7 @@
     "heroBody": "Flowers, keepsakes, tables and wall art in resin, each made to order. Choose a design, tell us your story, colours and timing, and we take it from there.",
     "heroShop": "See the shop",
     "heroTalk": "Talk to us",
-    "collectionsTitle": "Three collections",
+    "collectionsTitle": "Our collections",
     "collections": {
       "furniture-and-spatial-art": "Tables, consoles, seating and wall pieces, sized and coloured for the room they will live in.",
       "memory-art": "Wedding flowers, a baby's first things, an invitation: kept in resin so they can be held again.",
@@ -114,6 +114,7 @@
     "material": "Material",
     "dimensions": "Dimensions",
     "priceFrom": "From {price}. Made to order.",
+    "madeToOrder": "Made to order.",
     "priceOnRequestNote": "Made to order. The price is confirmed with you once the size and details are agreed.",
     "variants": "Sizes and options",
     "whatsAppMessage": "Hello Rivya Living Art, I would like to ask about {name} ({reference}).",
@@ -123,7 +124,8 @@
     "asked": "What we settle with you",
     "askedIntro": "When you ask about this piece, these are the details we agree before anything is made.",
     "similar": "More in {category}",
-    "delivery": "Usually ready to send in {days} days."
+    "delivery": "Usually ready to send in {days} days.",
+    "deliveryOne": "Usually ready to send in 1 day."
   },
   "contact": {
     "title": "Contact",
@@ -252,6 +254,7 @@
       "photoSize": "{name} is larger than 3 MB. Please choose a smaller picture.",
       "photosTooLarge": "These photos are too large to send together. Please remove one, or send them on WhatsApp after ordering.",
       "rateLimited": "You have sent several orders in the last hour. Please wait a little, or message us on WhatsApp.",
+      "productChanged": "This piece was updated while you were filling in the form. Please reload this page to see the new choices, and fill it in again.",
       "productGone": "This piece can no longer be ordered. Please choose another, or start a custom order.",
       "storageFull": "We could not save your photos just now. Please remove them and send them on WhatsApp after ordering.",
       "unavailable": "We could not save your order just now. Please try again in a minute, or message us on WhatsApp."

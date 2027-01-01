@@ -37,7 +37,17 @@ export default async function StudioStaffPage() {
               </ActionForm>
               {person.id === owner.id ? null : (
                 <>
-                  <ActionForm action={changeAccessAction} submit={person.role === "owner" ? "Make staff" : "Make owner"} variant="outline" size="sm" confirm={person.role === "owner" ? undefined : `Make ${person.name} an owner? Owners can publish, see every order and manage staff.`}>
+                  <ActionForm
+                    action={changeAccessAction}
+                    submit={person.role === "owner" ? "Make staff" : "Make owner"}
+                    variant="outline"
+                    size="sm"
+                    confirm={
+                      person.role === "owner"
+                        ? undefined
+                        : { title: `Make ${person.name} an owner?`, text: "Owners can publish, see every order and manage staff. You can make them staff again at any time.", confirm: "Make them an owner", cancel: "Keep them as staff" }
+                    }
+                  >
                     <input type="hidden" name="staffId" value={person.id} />
                     <input type="hidden" name="role" value={person.role === "owner" ? "staff" : "owner"} />
                   </ActionForm>

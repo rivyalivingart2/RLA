@@ -3,36 +3,23 @@ import Image, { getImageProps } from "next/image";
 import Link from "next/link";
 import { ProductCard } from "@/components/site/product-card";
 import { buttonVariants } from "@/components/ui/button";
-import { priceText } from "@/features/products/price";
+import { homePicks } from "@/features/products/home";
+import { priceLine } from "@/features/products/price";
 import { getCollectionDescriptions, getProducts } from "@/features/products/queries";
 import { toSummary } from "@/features/products/summary";
-import { groupByCategory } from "@/features/products/types";
 import { format } from "@/i18n/dictionaries";
 import { getText } from "@/i18n/server";
 
 export default async function HomePage() {
   const { locale, t, href } = await getText();
   const products = await getProducts(locale);
-  const categories = groupByCategory(products);
+  const { hero, collections: picked, row, closing } = homePicks(products);
+  const collections = picked.map((collection, index) => ({ ...collection, flip: index % 2 === 1 }));
   // What the owner wrote about a collection in Studio comes before the site's own short text for it.
   const described = await getCollectionDescriptions(locale);
 
-  // The hero shows the first piece that has a wide picture of it in a room.
-  const hero = products.find((product) => product.images.some((image) => image.role === "scene")) ?? products[0];
   const heroWide = hero?.images.find((image) => image.role === "scene") ?? hero?.images[0];
   const heroTall = hero?.images[0];
-
-  // The three collections, each with its categories and one piece to stand for it.
-  const collections = [...new Map(products.map((product) => [product.collection.slug, product.collection])).values()].map((collection, index) => {
-    const own = categories.filter((group) => group.products[0].collection.slug === collection.slug);
-    // A different piece from the hero's, so no picture appears twice on the page.
-    const face = own.flatMap((group) => group.products).find((product) => product.id !== hero?.id) ?? own[0]?.products[0];
-    return { ...collection, categories: own, face, flip: index % 2 === 1, total: own.reduce((sum, group) => sum + group.products.length, 0) };
-  });
-  const used = new Set([hero?.id, ...collections.map((collection) => collection.face?.id)]);
-  // One piece from each category, skipping the ones already shown above.
-  const row = categories.map((group) => group.products.find((product) => !used.has(product.id)) ?? group.products[0]);
-  const closing = categories.find((group) => group.category.slug === "flower-preservation")?.products.find((product) => !used.has(product.id) && !row.includes(product));
 
   const steps = [
     { title: t.home.step1Title, text: t.home.step1Text },
@@ -157,7 +144,7 @@ export default async function HomePage() {
             <h2 id="each">
               {t.home.eachLead} <span className="accent-words">{t.home.eachAccent}</span>
             </h2>
-            <p className="mt-3 text-muted">{format(t.home.eachBody, { count: categories.length })}</p>
+            <p className="mt-3 text-muted">{format(t.home.eachBody, { count: row.length })}</p>
           </div>
           <Link href={href("/shop")} className={buttonVariants({ variant: "outline" })}>
             {format(t.home.eachAll, { count: products.length })} <ArrowRight className="nudge" aria-hidden="true" />
@@ -173,7 +160,7 @@ export default async function HomePage() {
               <ProductCard
                 product={toSummary(product)}
                 href={href(`/shop/${product.slug}`)}
-                price={priceText(product.priceInr, locale, t.common.priceOnRequest)}
+                price={priceLine(toSummary(product), locale, t)}
                 sizes="(min-width: 640px) 16rem, 62vw"
               />
             </li>

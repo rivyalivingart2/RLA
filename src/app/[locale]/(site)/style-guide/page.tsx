@@ -17,9 +17,10 @@ import { Field } from "@/components/ui/field";
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { Notice, Skeleton, StatusLabel } from "@/components/ui/notice";
 import { orderStatusDisplay } from "@/features/orders/status";
+import { groupByCategory } from "@/features/products/listing";
+import { priceLine } from "@/features/products/price";
 import { getProducts } from "@/features/products/queries";
 import { toSummary } from "@/features/products/summary";
-import { groupByCategory } from "@/features/products/types";
 import { getText } from "@/i18n/server";
 import { contrastRatio, passesAA } from "@/lib/contrast";
 import { siteConfig } from "@/lib/site-config";
@@ -609,7 +610,7 @@ export default async function StyleGuidePage() {
               <Part title="A product card" note="Hover: the card lifts, the picture grows by 5% and a pass of light crosses it.">
                 {sample ? (
                   <div className="max-w-64">
-                    <ProductCard product={toSummary(sample)} href={href(`/shop/${sample.slug}`)} price={t.common.priceOnRequest} />
+                    <ProductCard product={toSummary(sample)} href={href(`/shop/${sample.slug}`)} price={priceLine(toSummary(sample), locale, t)} />
                   </div>
                 ) : null}
               </Part>
@@ -660,7 +661,7 @@ export default async function StyleGuidePage() {
                         <td className={`${cell} text-muted`}>{product.id}</td>
                         <th scope="row" className={`${cell} text-left font-medium`}>{product.name}</th>
                         <td className={cell}>{product.category.name}</td>
-                        <td className={cell}>{product.priceInr ? product.priceInr : t.common.priceOnRequest}</td>
+                        <td className={cell}>{priceLine(toSummary(product), locale, t)}</td>
                         <td className={cell}>
                           <StatusLabel tone="success" className="text-(length:--text-studio-table)">Published</StatusLabel>
                         </td>

@@ -1,10 +1,17 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { useWindow } from "./editor-parts";
+import { useWindow } from "./use-window";
+
+type LeaveGuardProps = {
+  /** True while the page holds changes that are not saved. */
+  active: boolean;
+  /** The part of the page whose forms save its work. Sending one of those is no leaving, so they are let through. */
+  own?: RefObject<HTMLElement | null>;
+};
 
 /**
  * Stands between unsaved changes and the ways out of the page.
@@ -13,13 +20,13 @@ import { useWindow } from "./editor-parts";
  *   warning.
  * - A link to another page of this site, such as a Studio menu item: the
  *   question "Leave without saving?".
- * - A form outside the editor, which here is the Log out button: the same
- *   question.
+ * - A form that is not part of the page's own work, such as the Log out
+ *   button: the same question.
  *
  * The browser's Back and Forward buttons cannot be stopped. Links that open a
  * new tab are let through: they leave nothing behind.
  */
-export function LeaveGuard({ active }: { active: boolean }) {
+export function LeaveGuard({ active, own }: LeaveGuardProps) {
   const router = useRouter();
   // The question is gone when the person comes back to the page they chose to leave.
   const [asking, setAsking, life] = useWindow();
@@ -61,7 +68,7 @@ export function LeaveGuard({ active }: { active: boolean }) {
         return;
       }
       const form = event.target;
-      if (event.defaultPrevented || !(form instanceof HTMLFormElement)) return;
+      if (event.defaultPrevented || !(form instanceof HTMLFormElement) || own?.current?.contains(form)) return;
       const submitter = event.submitter instanceof HTMLElement ? event.submitter : null;
       event.preventDefault();
       pressed.current = submitter;
@@ -81,14 +88,14 @@ export function LeaveGuard({ active }: { active: boolean }) {
       window.removeEventListener("click", onClick, true);
       window.removeEventListener("submit", onSubmit, true);
     };
-  }, [active, router, setAsking]);
+  }, [active, own, router, setAsking]);
 
   return (
     <Dialog key={life} open={asking} onOpenChange={setAsking}>
       <DialogContent
         role="alertdialog"
         title="Leave without saving?"
-        description="This page has changes that are not saved. Save the draft first if you want to keep them."
+        description="This page has changes that are not saved. Save them first if you want to keep them."
         closeLabel="Close"
         onOpenAutoFocus={(event) => {
           event.preventDefault();
@@ -99,7 +106,7 @@ export function LeaveGuard({ active }: { active: boolean }) {
           pressed.current?.focus();
         }}
       >
-        <div className="flex flex-wrap gap-3">
+        <div className="flex flex-wrap gap-3 max-sm:*:grow">
           <Button ref={stay} variant="outline" size="sm" className="min-h-11" onClick={() => setAsking(false)}>
             Stay on this page
           </Button>

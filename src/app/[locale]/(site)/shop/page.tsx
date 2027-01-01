@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { ShopBrowser } from "@/components/site/shop-browser";
+import { collectionsOf } from "@/features/products/listing";
 import { getShopData } from "@/features/products/shop-data";
 import { getText } from "@/i18n/server";
 
@@ -13,7 +14,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function ShopPage() {
   const { locale, t, href } = await getText();
   const { products, prices, labels } = await getShopData(locale, t);
-  const collections = [...new Map(products.map((product) => [product.collection.slug, product.collection])).values()];
+  const collections = collectionsOf(products);
 
   return (
     <div className="section">

@@ -90,7 +90,7 @@ export function CategorySection({ id, doc, set, shown, collections, publicSlug }
   const groups = collections.filter((collection) => collection.categories.length > 0);
   const collection = groups.find((group) => group.categories.some((category) => category.id === doc.categoryId));
   const category = collection?.categories.find((candidate) => candidate.id === doc.categoryId);
-  const taken = shown.find((problem) => problem.startsWith("Another product already uses the address"));
+  const taken = shown.find((problem) => /^Another product already uses the address|^The address may not be/.test(problem));
   const moved = publicSlug !== undefined && doc.slug !== publicSlug;
 
   return (
@@ -158,28 +158,31 @@ export function CategorySection({ id, doc, set, shown, collections, publicSlug }
 export function PriceSection({ id, doc, set, shown }: PartProps) {
   return (
     <Section id={id} title="Price and delivery">
-      <NumberField
-        label="Price in rupees"
-        hint={'Whole rupees. Leave empty to show "Price on request".'}
-        error={shown.find((problem) => problem.startsWith("The price must be"))}
-        value={doc.priceInr}
-        onChange={(priceInr) => set({ priceInr })}
-        min={1}
-        max={docLimits.priceInr}
-        sign="₹"
-      />
-      <NumberField
-        label="Delivery days"
-        hint="The usual number of days from a confirmed order to dispatch. Leave empty when it is agreed for each order."
-        error={shown.find((problem) => problem.startsWith("Delivery days must be"))}
-        value={doc.deliveryDays}
-        onChange={(deliveryDays) => set({ deliveryDays })}
-        min={1}
-        max={docLimits.deliveryDays}
-      />
+      {/* Both hints take two lines beside each other, so the two fields stand level. */}
+      <div className="grid gap-5 md:grid-cols-2">
+        <NumberField
+          label="Price in rupees"
+          hint={'In whole rupees. Left empty, the website says "Price on request".'}
+          error={shown.find((problem) => problem.startsWith("The price must be"))}
+          value={doc.priceInr}
+          onChange={(priceInr) => set({ priceInr })}
+          min={1}
+          max={docLimits.priceInr}
+          sign="₹"
+        />
+        <NumberField
+          label="Delivery days"
+          hint="From a confirmed order to dispatch. Leave empty if agreed each time."
+          error={shown.find((problem) => problem.startsWith("Delivery days must be"))}
+          value={doc.deliveryDays}
+          onChange={(deliveryDays) => set({ deliveryDays })}
+          min={1}
+          max={docLimits.deliveryDays}
+        />
+      </div>
       <Checkbox checked={doc.featured} onChange={(event) => set({ featured: event.target.checked })}>
         Featured
-        <span className="type-caption block">A mark of your own. The product list in Studio can show the featured products only.</span>
+        <span className="type-caption block">The home page prefers featured products, as the picture of their collection or as the piece of their category.</span>
       </Checkbox>
       <NumberField
         label="Order in lists"

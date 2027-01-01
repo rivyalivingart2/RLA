@@ -6,11 +6,12 @@ import { cn } from "@/lib/utils";
 import { useFieldControl } from "./field";
 
 /**
- * Shared look of text fields. 16 px text so iPhones do not zoom in, 48 px tall,
+ * Shared look of text fields. 16 px text so iPhones do not zoom in, 48 px tall
+ * with its border (so it lines up with a button beside it),
  * a gold border that brightens on focus and turns to the error colour when invalid.
  */
 export const controlClasses = cn(
-  "w-full min-h-12 rounded-(--radius-field) border border-control bg-surface px-4 py-3",
+  "w-full min-h-12 rounded-(--radius-field) border border-control bg-surface px-4 py-2.75",
   "text-(length:--text-field) leading-normal text-foreground placeholder:text-muted/70",
   "transition-[border-color,box-shadow] duration-(--duration-micro)",
   "hover:border-gold focus-visible:border-accent-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40",

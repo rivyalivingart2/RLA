@@ -5,7 +5,7 @@ import { ProductCard } from "@/components/site/product-card";
 import { ProductGallery } from "@/components/site/product-gallery";
 import { SaveButton } from "@/components/site/save-button";
 import { buttonVariants } from "@/components/ui/button";
-import { priceText } from "@/features/products/price";
+import { priceLine, priceText, startingPrice, variantPrice } from "@/features/products/price";
 import { toSummary, type ProductSummary } from "@/features/products/summary";
 import type { Product } from "@/features/products/types";
 import type { Locale } from "@/i18n/config";
@@ -47,14 +47,15 @@ export function similarPieces(product: Product, products: Product[]): ProductSum
 
 /** One step of the breadcrumb. In the preview it opens the public site in a new tab, so Studio is never left by accident. */
 function Crumb({ to, preview, children }: { to: string; preview: boolean; children: ReactNode }) {
-  const className = "link-underline py-3 hover:text-accent-strong";
+  // The space around the word makes it tall enough for a finger; the line under it stays at the word.
+  const className = "py-3.5 hover:text-accent-strong";
   return preview ? (
     <a href={to} target="_blank" rel="noopener noreferrer" className={className}>
-      {children}
+      <span className="link-underline">{children}</span>
     </a>
   ) : (
     <Link href={to} className={className}>
-      {children}
+      <span className="link-underline">{children}</span>
     </Link>
   );
 }
@@ -82,6 +83,12 @@ export function ProductView({ product, similar, locale, t, href, whatsapp, previ
   ];
   // The questions a visitor always sees on this product's order form (not the follow-up ones).
   const questions = product.fields.filter((field) => !field.visibleWhen);
+  // What is said about time and price under the order button. That the price is still to be agreed is true only while none is set,
+  // and a "From ..." price line says itself that the piece is made to order.
+  const starting = startingPrice(product);
+  const delivery = product.deliveryDays === 1 ? t.product.deliveryOne : product.deliveryDays ? format(t.product.delivery, { days: product.deliveryDays }) : "";
+  const terms = !starting.priceInr ? t.product.priceOnRequestNote : starting.priceFrom ? "" : t.product.madeToOrder;
+  const small = [delivery, terms].filter(Boolean).join(" ");
   const saveLabels = { save: format(t.common.save, { name: product.name }), unsave: format(t.common.unsave, { name: product.name }) };
   const askLine = "mt-3 inline-flex min-h-11 items-center gap-2 text-(length:--text-small) text-muted transition-colors duration-(--duration-micro) hover:text-accent-strong";
   const ask = (
@@ -125,7 +132,7 @@ export function ProductView({ product, similar, locale, t, href, whatsapp, previ
           <div className="lg:sticky lg:top-28 lg:self-start">
             <p className="type-caption">{product.subtitle}</p>
             <h1 className="mt-2">{product.name}</h1>
-            <p className="type-lead mt-3 text-accent">{priceText(product.priceInr, locale, t.common.priceOnRequest)}</p>
+            <p className="type-lead mt-3 text-accent">{priceLine(starting, locale, t)}</p>
 
             {product.variants.length > 0 ? (
               <div className="mt-4">
@@ -134,8 +141,7 @@ export function ProductView({ product, similar, locale, t, href, whatsapp, previ
                 </p>
                 <ul aria-labelledby="variants" className="mt-2">
                   {product.variants.map((variant, index) => {
-                    // A size or option with no price of its own is made at the product's price.
-                    const price = variant.priceInr ?? product.priceInr;
+                    const price = variantPrice(variant, product);
                     return (
                       <li key={`${index}-${variant.id}`} className="flex justify-between gap-6 border-b border-line py-2 text-(length:--text-small) first:border-t">
                         <span className="min-w-0">{variant.name}</span>
@@ -147,7 +153,7 @@ export function ProductView({ product, similar, locale, t, href, whatsapp, previ
               </div>
             ) : null}
 
-            <p className="mt-5 text-muted">{product.story}</p>
+            <p className="mt-5 whitespace-pre-line text-muted">{product.story}</p>
 
             <div className="mt-6 flex items-center gap-3">
               {preview ? (
@@ -169,10 +175,7 @@ export function ProductView({ product, similar, locale, t, href, whatsapp, previ
                 </a>
               )
             ) : null}
-            <p className="type-caption mt-3">
-              {product.deliveryDays ? `${format(t.product.delivery, { days: product.deliveryDays })} ` : null}
-              {t.product.priceOnRequestNote}
-            </p>
+            {small ? <p className="type-caption mt-3">{small}</p> : null}
 
             <dl className="mt-8">
               {specs.map((spec) => (
@@ -219,7 +222,7 @@ export function ProductView({ product, similar, locale, t, href, whatsapp, previ
             <ul inert={preview} className="mt-8 grid grid-cols-2 gap-x-4 gap-y-10 sm:gap-x-6 lg:grid-cols-4">
               {similar.map((other) => (
                 <li key={other.id}>
-                  <ProductCard product={other} href={href(`/shop/${other.slug}`)} price={priceText(other.priceInr, locale, t.common.priceOnRequest)} sizes="(min-width: 1024px) 22vw, 46vw" />
+                  <ProductCard product={other} href={href(`/shop/${other.slug}`)} price={priceLine(other, locale, t)} sizes="(min-width: 1024px) 22vw, 46vw" />
                 </li>
               ))}
             </ul>

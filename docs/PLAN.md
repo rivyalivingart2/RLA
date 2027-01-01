@@ -1,6 +1,6 @@
 # Rivya Living Art: final build plan
 
-Final version, 31 December 2026. Written so that a new chat can start building from this page alone.
+Final version, 31 December 2026; kept up to date since (last change 1 January 2027). Written so that a new chat can start building from this page alone.
 Where this plan differs from the original brief (`RLA build brief`), this plan wins.
 
 ## 0. Start here
@@ -23,6 +23,8 @@ Phase 2 so far: the home page redesigned (full-screen hero, the three collection
 Phase 3: the order form for every product and the custom order form (three steps, up to 3 reference photos), the receipt with Open WhatsApp and Copy, product reviews saved as pending, and the hourly limits. 45 passing tests. Orders and reviews have been tried only on a throwaway local database (`npm run db:local`), never on Neon or a host.
 
 Phase 4, first part (deployed to the private site on 31 December 2026 with the owner's permission): Studio login with owner and staff accounts; the first owner account made once at `/studio/setup`; the dashboard; the order list with search and status filter; the order page (customer, what they sent, reference photos, status with history, staff notes with follow-up dates, assigning); review approval; publishing, hiding and returning to draft for pages, questions and articles, one at a time or a whole list; editing a question's wording; the contact details in Settings; staff accounts through one-time links; the activity log. 54 passing tests. Before the deploy it was tried only on the throwaway local database, so the owner's first login on the private site is the first real one. Still to build in phase 4: see section 14.
+
+Phase 4, batch A, products (1 January 2027, on the branch only, not deployed): the product list with search, filters, sorting, column choice and bulk hide or show; the product editor (texts in three languages, size, material, price, delivery days, featured, order, variants, pictures with drag-to-reorder and required descriptions, order-form questions); draft, full-width preview, publish; edit history; the two-editors warning; collections and categories. On the public side: variants with their prices on the product page, the order form, the receipt and the WhatsApp text; old addresses lead to the new one; "Featured" decides which pieces the home page shows. No database change. 118 passing tests. Tried in Chrome on the throwaway local database only.
 
 The journal (120 articles), the questions (120), the policies and the three information pages are **drafts** brought over from the previous website's repository (its files, not its database). They are visible, marked as drafts, only while the site is private, and need the owner's approval. Their text lives in the database, where Studio publishes them (and, from the next part of phase 4, edits pages and articles; questions can be edited now).
 
@@ -271,6 +273,20 @@ Studio design puts speed of work before decoration: collapsible sidebar, breadcr
 - The first owner account is made at `/studio/setup`. That page works only while the site is private and no account exists; afterwards it sends everyone to the login page. Staff accounts are made by the owner on the Staff screen: Studio shows a one-time link, and the owner sends it to the person. There is no email sending and no public "request an account" form.
 - If the only owner forgets the password, nobody in Studio can make a new link. Recovery is done in the database by whoever maintains the site (delete that owner's sessions and set a new password link by hand). A second owner account avoids this.
 - Choices made while building, open to change: assigned staff may change an order's status; a reason is required to cancel an order or move it back a step, not to move it forward; review photos are shown to the owner only; reviews are approved by the owner only.
+- An action on a screen that may hold unsaved work calls `requireStaff({ stay: true })` or `requireOwner({ stay: true })`. When the login has ended it does nothing and answers with the sentence `loginEnded`, and the page keeps what was typed. Without `stay` the person is sent to the login page. `src/proxy.ts` lets Studio server actions through without a cookie for this reason; each action makes the real check itself.
+- Choices made while building the product screens (batch A), open to change:
+  - Staff make and edit drafts. Only the owner publishes, hides, shows again, and changes collections and categories.
+  - A draft holds the whole product, including the order of its pictures. A picture's description belongs to the picture in the library, so publishing a changed description changes it wherever that picture is used.
+  - The second person's save is refused with the name and the time. They can open the other version or press "Save mine anyway". Publishing never overwrites someone else's save.
+  - Products, collections and categories are never deleted in Studio, only hidden. Hiding a category or a collection hides its products. New categories can be added, new collections cannot. A category's address never changes.
+  - A product's changed address leaves a redirect behind, in every language, also for its order form.
+  - The history keeps every published version and shows the latest 20. Bringing one back makes it the draft; nothing is published by that.
+  - The public order of collections and categories follows their order in Studio. It is exactly the old order until the owner first changes it.
+  - Price line: a product's own price if it has one; else "From" and the lowest price of its variants (also when only one has a price); else "Price on request".
+  - "Featured" puts a piece first when the home page picks the piece for its category or the picture for its collection.
+  - The preview opens at full width without the Studio menu, at the same address. It does not draw the site's header and footer, and says so.
+  - Every saved draft writes a line in the activity log. If that line cannot be written, the save still counts.
+  - The editor is one column with a list of its parts beside it, so wide screens have empty space on the right.
 - A session is checked against the clock, so `getCurrentStaff()` calls `io()` first: Studio pages are rendered for a real request only, never prepared ahead for a link.
 - A public page with a changing address part (`[product]`, `[slug]`) exports `ensureStatic = "navigation"`. Without it, the first visitor after a change in Studio was handed the copy made at the last build (found in testing: an approved review or an edited answer appeared only on the second visit).
 - Draft, preview and publish are separate steps. If two people edit the same record, the second is warned instead of overwriting.
@@ -292,7 +308,7 @@ At the start of each page's design: reference research, recorded in the matrix. 
 | 1. Foundation and design system | Tokens, fonts, icons, UI parts, full schema and migrations, language routes, style-guide page | Done; deployed to the private site |
 | 2. Public pages | Reference research, then home (redesigned), shop with search and quick view, product, creations, journal, testimonials, FAQ, information and policy pages, saved pieces | Home, shop, collections, product, saved pieces, journal, questions, policies, contact, Our story, Process and Materials and care done. Still to build: creations and testimonials pages (they start empty, so they appear when the first real entry exists) |
 | 3. Order flow and reviews | Order and custom forms, photo upload and storage, receipt, WhatsApp, review form, rate limits | Done and deployed to the private site; before that it was tried on a local stand-in database only, so the owner's first order on the private site is the first real one. Reviews appear once the owner approves them in Studio. Automated browser tests are not written yet; the browser checks used so far are hand-run scripts in `tests/e2e/manual` (see its README) |
-| 4. Studio | Login and roles, orders, products, import, content screens, media, staff, settings, history, activity log | First part done and deployed to the private site: login and roles, first-owner setup, dashboard, orders (list, page, status, notes, follow-ups, assigning, photos), reviews, publish and hide for content, question editing, contact settings, staff accounts, activity log. Still to build: product editing (variants, pictures, order questions, draft and preview), Excel import, photo and video library, the editor for pages and articles, home sections, creations and testimonials, redirects, CSV export, order board, printable order card, manual orders, deleting a customer's data, the warning when two people edit the same record, quick search |
+| 4. Studio | Login and roles, orders, products, import, content screens, media, staff, settings, history, activity log | First part done and deployed to the private site: login and roles, first-owner setup, dashboard, orders (list, page, status, notes, follow-ups, assigning, photos), reviews, publish and hide for content, question editing, contact settings, staff accounts, activity log. Second part (products, batch A) done on the branch. Still to build: Excel import, photo and video library, the editor for pages and articles, home sections, creations and testimonials, redirects, CSV export, order board, printable order card, manual orders, deleting a customer's data, quick search |
 | 5. Languages and SEO | Hindi and Gujarati, sitemap, structured data, hreflang, redirects | Language addresses and switcher done; menus translated, page text still English |
 | 6. Polish and performance | Full motion set, pause control, Lighthouse and accessibility pass, final visual QA and scorecard | First CSS animations done, and the hero heading rises line by line |
 
@@ -302,7 +318,7 @@ Given by the owner on 31 December 2026. Built in this order, one batch at a time
 
 Phase 4, the rest of Studio:
 
-- [ ] **A. Products.** List with search and filters; edit text, size, material, price, delivery days, featured, order; variants; pictures with drag-to-reorder and required alt text; the order-form questions; collections and categories; draft, preview, publish; edit history (latest 20); a warning when two people edit the same record.
+- [x] **A. Products.** (Finished 1 January 2027, not deployed.) List with search and filters; edit text, size, material, price, delivery days, featured, order; variants; pictures with drag-to-reorder and required alt text; the order-form questions; collections and categories; draft, preview, publish; edit history (latest 20); a warning when two people edit the same record.
 - [ ] **B. Photo and video library**, with the upload rules of section 8.
 - [ ] **C. Editor** (Tiptap) for pages and journal articles; add and delete questions; home page sections; announcement bar.
 - [ ] **D. Creations, testimonials and Instagram posts.** Studio screens and the public pages. They start empty and stay hidden until a real entry exists. No sample entries.

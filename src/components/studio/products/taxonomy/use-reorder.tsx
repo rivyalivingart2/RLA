@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useOptimistic, useRef, useState, useTransition } from "react";
+import { focusIsLost } from "@/components/studio/confirm-dialog";
+import { sentElsewhere } from "@/components/studio/sent-elsewhere";
 import type { ActionState } from "@/features/staff/actions";
 
 /** What the screen says about the last move. `about` is the id of the item that moved, when it is still in the list. */
@@ -19,8 +21,6 @@ function inOrder<Item extends { id: string }>(items: Item[], ids: string[]): Ite
   const place = (item: Item) => (ids.includes(item.id) ? ids.indexOf(item.id) : ids.length);
   return [...items].sort((a, b) => place(a) - place(b));
 }
-
-const focusIsLost = () => document.activeElement === null || document.activeElement === document.body;
 
 /**
  * A list put in order with Move up and Move down. The new order shows at once
@@ -83,7 +83,9 @@ export function useReorder<Item extends { id: string }>(items: Item[], nameOf: (
       let answer: ActionState;
       try {
         answer = (await save(next)) ?? {};
-      } catch {
+      } catch (error) {
+        // The person's access has changed, and the browser is on its way to another page. The move was not saved.
+        if (sentElsewhere(error)) return setNote({ tone: "quiet", text: "" });
         answer = { error: "That could not be saved. Please try again." };
       }
       setNote(answer.error ? { about: id, tone: "error", text: `${answer.error} The order is as it was.` } : { about: id, tone: "done", text: answer.done ?? "Order saved." });

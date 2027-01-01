@@ -18,20 +18,32 @@ export async function getCurrentStaff(): Promise<Staff | null> {
 }
 
 /**
+ * For an action pressed on a page that may hold unsaved work. When the login
+ * has ended the check then answers null instead of opening the login page,
+ * which would take the person away from what they typed. The action does
+ * nothing and answers with `loginEnded` (constants.ts).
+ */
+type Stay = { stay: true };
+
+/**
  * Call this first in every Studio page, server action and data function.
  * The layout alone is not enough: page content is rendered separately from
  * the layout, so each page must check for itself before it reads any data.
  */
-export async function requireStaff(): Promise<Staff> {
+export async function requireStaff(): Promise<Staff>;
+export async function requireStaff(options: Stay): Promise<Staff | null>;
+export async function requireStaff(options?: Stay): Promise<Staff | null> {
   const staff = await getCurrentStaff();
-  if (!staff) redirect("/studio/login");
+  if (!staff && !options?.stay) redirect("/studio/login");
   return staff;
 }
 
 /** As requireStaff, for what only the owner may do (publish, staff, settings, exports). */
-export async function requireOwner(): Promise<Staff> {
-  const staff = await requireStaff();
-  if (staff.role !== "owner") redirect("/studio");
+export async function requireOwner(): Promise<Staff>;
+export async function requireOwner(options: Stay): Promise<Staff | null>;
+export async function requireOwner(options?: Stay): Promise<Staff | null> {
+  const staff = options ? await requireStaff(options) : await requireStaff();
+  if (staff && staff.role !== "owner") redirect("/studio");
   return staff;
 }
 

@@ -107,26 +107,29 @@ function VariantCard({ variant, index, controls, problems, autoFocus, onChange, 
         <RemoveButton name={nameOf(variant, index)} onClick={onRemove} />
       </div>
       <div className="mt-2 flex flex-col gap-4">
-        <TextField
-          label="Name"
-          hint="As visitors read it, such as Small or Large."
-          error={problems.find((problem) => problem.endsWith("needs an English name."))}
-          value={variant.name.en}
-          onChange={(en) => onChange({ name: { ...variant.name, en } })}
-          max={docLimits.variantName}
-          autoFocus={autoFocus}
-          required
-        />
-        <NumberField
-          label="Price in rupees"
-          hint="Whole rupees. Leave empty to use the product's price."
-          error={problems.find((problem) => problem.includes("the price must be"))}
-          value={variant.priceInr}
-          onChange={(priceInr) => onChange({ priceInr })}
-          min={1}
-          max={docLimits.priceInr}
-          sign="₹"
-        />
+        {/* Side by side from a tablet up. Both hints are one line there, so the two fields stand level. */}
+        <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_16rem]">
+          <TextField
+            label="Name"
+            hint="As visitors read it, such as Large."
+            error={problems.find((problem) => problem.endsWith("needs an English name."))}
+            value={variant.name.en}
+            onChange={(en) => onChange({ name: { ...variant.name, en } })}
+            max={docLimits.variantName}
+            autoFocus={autoFocus}
+            required
+          />
+          <NumberField
+            label="Price in rupees"
+            hint="Leave empty for the product's price."
+            error={problems.find((problem) => problem.includes("the price must be"))}
+            value={variant.priceInr}
+            onChange={(priceInr) => onChange({ priceInr })}
+            min={1}
+            max={docLimits.priceInr}
+            sign="₹"
+          />
+        </div>
         <Checkbox checked={variant.active} onChange={(event) => onChange({ active: event.target.checked })}>
           Offered on the website
           <span className="type-caption block">Untick to keep the variant here without offering it.</span>

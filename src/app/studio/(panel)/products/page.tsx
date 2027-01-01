@@ -38,18 +38,23 @@ async function Content() {
     name: named(collection),
     categories: collection.categories.map((category) => ({ slug: category.slug, name: named(category) })),
   }));
-  const collectionSlug = new Map(taxonomy.map((collection) => [collection.id, collection.slug]));
-  const categorySlug = new Map(taxonomy.flatMap((collection) => collection.categories.map((category) => [category.id, category.slug] as const)));
+  // A row's category also says it when only the collection is hidden: either way its products are not on the website.
+  const collectionOf = new Map(taxonomy.map((collection) => [collection.id, { slug: collection.slug, name: named(collection) }]));
+  const categoryOf = new Map(
+    taxonomy.flatMap(({ visible, categories }) =>
+      categories.map((category) => [category.id, { slug: category.slug, name: category.visible && !visible ? `${category.name.en} (collection hidden)` : named(category) }] as const),
+    ),
+  );
 
   // The price and the date are put into words here, so the server and the browser cannot word them differently.
   const rows: ProductListRow[] = products.map((product) => ({
     id: product.id,
     name: product.name,
     material: product.material,
-    categorySlug: categorySlug.get(product.categoryId) ?? "",
-    categoryName: product.categoryName,
-    collectionSlug: collectionSlug.get(product.collectionId) ?? "",
-    collectionName: product.collectionName,
+    categorySlug: categoryOf.get(product.categoryId)?.slug ?? "",
+    categoryName: categoryOf.get(product.categoryId)?.name ?? product.categoryName,
+    collectionSlug: collectionOf.get(product.collectionId)?.slug ?? "",
+    collectionName: collectionOf.get(product.collectionId)?.name ?? product.collectionName,
     status: product.status,
     hasDraft: product.hasDraft,
     priceInr: product.priceInr,

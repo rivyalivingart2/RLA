@@ -97,11 +97,16 @@ function CollectionForm({ collection }: { collection: TaxonomyCollection }) {
   const flag = useId();
   const about = useId();
   const products = productsIn(collection);
-  const { answer, changed, saving, form } = useSaveForm(saveCollectionAction, {
+  const { answer, changed, saving, form, questionWindow } = useSaveForm(saveCollectionAction, {
     // Ask once before a save that takes products off the website.
     ask: (data) =>
       collection.visible && data.get("visible") !== "yes" && products > 0
-        ? `Hide ${collection.name.en}? The ${counted(products, "product", "products")} in it will not show on the website until you show it again.`
+        ? {
+            title: `Hide ${collection.name.en}?`,
+            text: `The ${counted(products, "product", "products")} in it will not show on the website until you show it again. Nothing is deleted.`,
+            confirm: "Hide the collection",
+            cancel: "Keep it on the website",
+          }
         : undefined,
   });
 
@@ -141,6 +146,7 @@ function CollectionForm({ collection }: { collection: TaxonomyCollection }) {
         </span>
       </div>
       <SaveAnswer answer={answer} className="mt-2" />
+      {questionWindow}
     </form>
   );
 }

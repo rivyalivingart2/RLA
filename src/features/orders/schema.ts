@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { OrderAnswer } from "../../db/schema";
 import type { CatalogueField } from "../products/types";
+import { askedQuestions } from "./asked";
 
 /** The limits of section 6 of docs/PLAN.md. Change a limit here and nowhere else. */
 export const orderLimits = {
@@ -76,12 +77,23 @@ export const answerName = (key: string) => `answer.${key}`;
 /** The form's name for the choice of size or option. Its value is the variant's id. */
 export const variantField = "variant";
 
-/** An order holds 1 to 500 pieces, whatever a product's quantity question allows. */
-const quantityRange = { min: 1, max: 500 } as const;
+/**
+ * The form's name for the list of questions it showed: their short names with
+ * a space between. A product can change in Studio while a form is open, and
+ * this tells what the customer could see.
+ */
+export const shownField = "shown";
 
-/** True when a question applies, given the answers so far. */
-export function isAsked(field: CatalogueField, raw: Record<string, string>): boolean {
-  return !field.visibleWhen || raw[answerName(field.visibleWhen.field)] === field.visibleWhen.value;
+/** The smallest and largest answer to a number question whose own limits are left empty. */
+export const numberDefaults = { min: 1, max: 500 } as const;
+
+/** An order holds 1 to 500 pieces, whatever a product's quantity question allows. */
+export const quantityRange = { min: 1, max: 500 } as const;
+
+/** The limits that really apply to the answer of a number question. When `min` is above `max`, no answer is accepted. */
+export function numberRange(field: { key: string; min?: number; max?: number }): { min: number; max: number } {
+  const { min = numberDefaults.min, max = numberDefaults.max } = field;
+  return field.key === "quantity" ? { min: Math.max(min, quantityRange.min), max: Math.min(max, quantityRange.max) } : { min, max };
 }
 
 /**
@@ -123,8 +135,7 @@ export function checkOrder(raw: Record<string, string>, fields: CatalogueField[]
 
   const answers: OrderAnswer[] = [];
   let quantity = 1;
-  for (const field of orderQuestions(fields)) {
-    if (!isAsked(field, raw)) continue;
+  for (const field of askedQuestions(orderQuestions(fields), (key) => raw[answerName(key)])) {
     const name = answerName(field.key);
     const value = (raw[name] ?? "").trim();
     if (!value) {
@@ -133,11 +144,9 @@ export function checkOrder(raw: Record<string, string>, fields: CatalogueField[]
     }
     if (field.type === "number") {
       const number = Number(value);
-      const isQuantity = field.key === "quantity";
-      const min = isQuantity ? Math.max(field.min ?? quantityRange.min, quantityRange.min) : (field.min ?? 1);
-      const max = isQuantity ? Math.min(field.max ?? quantityRange.max, quantityRange.max) : (field.max ?? 500);
+      const { min, max } = numberRange(field);
       if (!/^\d+$/.test(value) || number < min || number > max) problems[name] = "number";
-      else if (isQuantity) quantity = number;
+      else if (field.key === "quantity") quantity = number;
       else answers.push({ question: field.label.en, answer: value });
     } else if (field.type === "select") {
       const option = field.options.find((candidate) => candidate.value === value);
@@ -154,6 +163,18 @@ export function checkOrder(raw: Record<string, string>, fields: CatalogueField[]
   const { consent: _consent, email, neededBy, ...rest } = base.data;
   void _consent;
   return { ok: true, order: { ...rest, email: email || undefined, neededBy: neededBy || undefined, quantity, answers, ...(variantId ? { variantId } : {}) } };
+}
+
+/**
+ * True when a problem is about something the customer's form never showed: the
+ * product got its first sizes or a new question while the form was open. The
+ * form cannot point such a problem out, so it has to be loaded again.
+ */
+export function asksSomethingNew(raw: Record<string, string>, problems: Record<string, OrderProblem>): boolean {
+  if (problems[variantField] && raw[variantField] === undefined) return true;
+  if (raw[shownField] === undefined) return false;
+  const shown = new Set(raw[shownField].split(" ").map(answerName));
+  return Object.keys(problems).some((name) => name.startsWith(answerName("")) && !shown.has(name));
 }
 
 /** Today's date in India, as YYYY-MM-DD: "not in the past" is judged where the studio is. */

@@ -54,7 +54,7 @@ type CategoryRowProps = {
 export function CategoryRow({ category, collection, collections, first, last, note, onMove, onMovedAway }: CategoryRowProps) {
   const name = category.name.en;
   const flag = useId();
-  const { answer, changed, saving, form } = useSaveForm(saveCategoryAction, {
+  const { answer, changed, saving, form, questionWindow } = useSaveForm(saveCategoryAction, {
     // Ask once before a save that takes products off the website.
     ask: (data) => {
       const to = collections.find((item) => item.id === data.get("collectionId")) ?? collection;
@@ -62,8 +62,20 @@ export function CategoryRow({ category, collection, collections, first, last, no
       const shownAfter = to.visible && data.get("visible") === "yes";
       if (!shownNow || shownAfter || category.productCount === 0) return undefined;
       const products = counted(category.productCount, "product", "products");
-      if (!to.visible) return `Move ${name} to ${to.name.en}? ${to.name.en} is hidden, so the ${products} in ${name} will not show on the website.`;
-      return `Hide ${name}? The ${products} in it will not show on the website until you show it again.`;
+      if (!to.visible) {
+        return {
+          title: `Move ${name} to ${to.name.en}?`,
+          text: `${to.name.en} is hidden, so the ${products} in ${name} will not show on the website.`,
+          confirm: "Move the category",
+          cancel: "Keep it where it is",
+        };
+      }
+      return {
+        title: `Hide ${name}?`,
+        text: `The ${products} in it will not show on the website until you show it again. Nothing is deleted.`,
+        confirm: "Hide the category",
+        cancel: "Keep it on the website",
+      };
     },
     done: (data) => {
       const to = collections.find((item) => item.id === data.get("collectionId"));
@@ -113,6 +125,7 @@ export function CategoryRow({ category, collection, collections, first, last, no
             <SaveAnswer answer={answer} className="mt-2" />
           </div>
         </div>
+        {questionWindow}
       </form>
     </li>
   );

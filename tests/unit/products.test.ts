@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import snapshot from "../../db/seed/catalogue.json" with { type: "json" };
+import { groupByCategory } from "../../src/features/products/listing";
 import {
   catalogueFromSeed,
-  groupByCategory,
   localizeProduct,
   parseSeedProducts,
   slugify,
@@ -33,7 +33,7 @@ test("every product gets a collection, a category and a main picture", () => {
   ]);
 });
 
-test("products group by category in first-seen order", () => {
+test("products group by category", () => {
   const groups = groupByCategory(catalogueFromSeed(snapshot));
   assert.equal(groups[0].category.slug, "tables");
   assert.equal(groups.reduce((n, g) => n + g.products.length, 0), snapshot.length);

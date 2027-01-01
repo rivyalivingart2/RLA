@@ -1,9 +1,11 @@
+import { startingPrice } from "./price";
 import type { Product } from "./types";
 
 /**
  * How big a piece is, from its largest side: small under 30 cm, medium up to
  * 100 cm, large above that. Undefined when the dimensions are agreed per
- * order ("Dimensions tailored to your brief").
+ * order ("Dimensions tailored to your brief"). Give it the English text: the
+ * Hindi and Gujarati words for the unit, and their digits, are not read here.
  */
 export type SizeClass = "small" | "medium" | "large";
 export const sizeClasses: SizeClass[] = ["small", "medium", "large"];
@@ -26,10 +28,13 @@ export type ProductSummary = {
   material: string;
   dimensions: string;
   image?: { src: string; alt: string; visualization: boolean };
-  category: { slug: string; name: string };
-  collection: { slug: string; name: string };
+  category: Product["category"];
+  collection: Product["collection"];
   size?: SizeClass;
+  /** The price the lists show and sort by: see `startingPrice`. */
   priceInr?: number;
+  /** True when that is the lowest price among its sizes and options. */
+  priceFrom: boolean;
 };
 
 export function toSummary(product: Product): ProductSummary {
@@ -44,8 +49,8 @@ export function toSummary(product: Product): ProductSummary {
     image: image ? { src: image.src, alt: image.alt, visualization: image.visualization } : undefined,
     category: product.category,
     collection: product.collection,
-    size: sizeClassOf(product.dimensions),
-    priceInr: product.priceInr,
+    size: product.size,
+    ...startingPrice(product),
   };
 }
 
@@ -63,13 +68,18 @@ export type ShopFilters = {
 
 export const noFilters: ShopFilters = { query: "", collections: [], categories: [], sizes: [], sort: "recommended" };
 
-/** Lower case, without accents or punctuation, so "Live-edge" matches "live edge". */
-function plain(text: string): string {
+/**
+ * Text as a search compares it: lower case, without accents or punctuation,
+ * so "Live-edge" matches "live edge". The vowel signs of Hindi and Gujarati
+ * are marks too, but they are part of the word and stay. The two invisible
+ * joiners that some keyboards add between letters go.
+ */
+export function plainWords(text: string): string {
   return text
     .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[\u0300-\u036f\u200c\u200d]/g, "")
     .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, " ")
     .trim();
 }
 
@@ -79,13 +89,13 @@ function plain(text: string): string {
  * match (Tables or Seating); different kinds must all match (Tables and Large).
  */
 export function filterProducts(products: ProductSummary[], filters: ShopFilters): ProductSummary[] {
-  const words = plain(filters.query).split(" ").filter(Boolean);
+  const words = plainWords(filters.query).split(" ").filter(Boolean);
   const matching = products.filter((product) => {
     if (filters.collections.length > 0 && !filters.collections.includes(product.collection.slug)) return false;
     if (filters.categories.length > 0 && !filters.categories.includes(product.category.slug)) return false;
     if (filters.sizes.length > 0 && !(product.size && filters.sizes.includes(product.size))) return false;
     if (words.length === 0) return true;
-    const text = plain(`${product.name} ${product.id} ${product.material} ${product.subtitle} ${product.category.name}`);
+    const text = plainWords(`${product.name} ${product.id} ${product.material} ${product.subtitle} ${product.category.name}`);
     return words.every((word) => text.includes(word));
   });
 

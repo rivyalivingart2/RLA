@@ -1,8 +1,7 @@
 "use client";
 
 import { Trash2 } from "lucide-react";
-import { unstable_rethrow } from "next/navigation";
-import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useRef, useState, type ReactNode, type RefObject } from "react";
 import { counted } from "@/components/studio/format";
 import { buttonVariants } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -11,42 +10,6 @@ import { cn } from "@/lib/utils";
 import { jumpTo, parts, type PartKey } from "./editor-doc";
 
 /* Small things the parts of the product editor share. */
-
-/**
- * True for what a server action throws when the server answers by sending the
- * browser to another page, as it does once the login has ended. The page is
- * being left then; nothing failed on the way.
- */
-export function sentElsewhere(error: unknown): boolean {
-  try {
-    unstable_rethrow(error);
-    return false;
-  } catch {
-    return true;
-  }
-}
-
-/**
- * The state of a window that opens over the page: whether it is open, the way
- * to open or close it, and a number to give the window as its `key`.
- *
- * Next keeps a page that was left alive, out of sight, and shows it again when
- * the person comes back. A window that was open then, or still fading out,
- * would be there again. So when the page is left the window is closed and the
- * number changes, which makes the page come back with a new, closed window.
- */
-export function useWindow(): [open: boolean, setOpen: (open: boolean) => void, life: number] {
-  const [open, setOpen] = useState(false);
-  const [life, setLife] = useState(0);
-  useLayoutEffect(
-    () => () => {
-      setOpen(false);
-      setLife((before) => before + 1);
-    },
-    [],
-  );
-  return [open, setOpen, life];
-}
 
 /**
  * The same list for as long as its lines stay the same. The editor works out
@@ -85,7 +48,7 @@ export function OnThisPage({ ids, missing, className }: { ids: Record<PartKey, s
   return (
     <nav aria-label="On this page" className={cn("min-w-0", className)}>
       <p className="mb-1 hidden px-2 text-(length:--text-small) font-semibold xl:block">On this page</p>
-      <ul role="list" className="flex gap-1 overflow-x-auto p-1 xl:flex-col xl:overflow-visible xl:p-0">
+      <ul role="list" className="-mx-3 flex gap-1 overflow-x-auto p-1 xl:mx-0 xl:flex-col xl:overflow-visible xl:p-0">
         {parts.map((part) => {
           const count = missing[part.key] ?? 0;
           return (
@@ -126,14 +89,33 @@ type NumberFieldProps = {
   /** The range the server takes. A number outside it is pointed out, never changed for the person typing. */
   min?: number;
   max: number;
-  /** A sign shown in front of the number, such as ₹. */
+  /** For an amount of money: the sign shown in front of it, such as ₹. The amount is then also written out under the field, where a zero too many is easy to see. */
   sign?: string;
   className?: string;
 };
 
-/** A whole number, or nothing. Only digits can be typed; a pasted "₹ 1,50,000.00" becomes 150000. */
+/** What a number may be written with: "₹ 1,50,000.00" keeps all but its sign and spaces. "Rs." goes as a whole, or its dot would seem to end the number. */
+const asNumberText = (text: string) =>
+  text
+    .replace(/rs\.?/i, "")
+    .replace(/[^\d.,]/g, "")
+    .slice(0, 20);
+
+/** The whole number in such a text, or null when there is none. What comes after the dot is paise, and is left out. */
+function wholeNumber(text: string): number | null {
+  const digits = text.split(".")[0].replace(/\D/g, "").slice(0, 15);
+  return digits === "" ? null : Number(digits);
+}
+
+/**
+ * A whole number, or nothing. What is typed stays as it was typed until the
+ * field is left, and then shows the number that was understood: "4500.00" and
+ * a pasted "₹ 4,500.00" both become 4500. Taking the dot away while typing
+ * would join the paise to the rupees.
+ */
 export function NumberField({ label, hint, error, value, onChange, min = 0, max, sign, className }: NumberFieldProps) {
-  const digits = String(max).length;
+  /** The text as typed, while the field is being typed in. */
+  const [typed, setTyped] = useState<string | null>(null);
   const outside = value !== null && (value < min || value > max) ? `Use a whole number from ${min.toLocaleString("en-IN")} to ${max.toLocaleString("en-IN")}.` : undefined;
   return (
     <Field label={label} hint={hint} error={error ?? outside} className={cn("sm:max-w-64", className)}>
@@ -146,14 +128,22 @@ export function NumberField({ label, hint, error, value, onChange, min = 0, max,
         <Input
           inputMode="numeric"
           autoComplete="off"
-          value={value === null ? "" : String(value)}
+          value={typed ?? (value === null ? "" : String(value))}
           onChange={(event) => {
-            const typed = event.target.value.split(".")[0].replace(/\D/g, "").slice(0, digits);
-            onChange(typed === "" ? null : Number(typed));
+            const text = asNumberText(event.target.value);
+            setTyped(text);
+            onChange(wholeNumber(text));
           }}
+          onBlur={() => setTyped(null)}
           className={sign ? "pl-9" : undefined}
         />
       </div>
+      {sign && value !== null ? (
+        <p className="type-caption tabular-nums">
+          That is {sign}
+          {value.toLocaleString("en-IN")}.
+        </p>
+      ) : null}
     </Field>
   );
 }

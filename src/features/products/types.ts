@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { FieldCondition, FieldOption, FieldType, LocalizedText } from "@/db/schema";
 import { pick } from "@/i18n/localized";
 import type { Locale } from "@/i18n/config";
+import { sizeClassOf, type SizeClass } from "./summary";
 
 /* -------------------------------------------------------------------------- */
 /* The catalogue as the database holds it: text in every language.             */
@@ -38,6 +39,9 @@ export type CatalogueVariant = {
   priceInr?: number;
 };
 
+/** A category or a collection of a product. `sortOrder` is its place among the others, as set in Studio: see `listing.ts`. */
+export type CataloguePlace = { slug: string; name: LocalizedText; sortOrder: number };
+
 export type CatalogueProduct = {
   /** The product's reference, such as DP001. */
   id: string;
@@ -47,8 +51,8 @@ export type CatalogueProduct = {
   story: LocalizedText;
   material: LocalizedText;
   dimensions: LocalizedText;
-  category: { slug: string; name: LocalizedText };
-  collection: { slug: string; name: LocalizedText };
+  category: CataloguePlace;
+  collection: CataloguePlace;
   /** In display order. The first is the main picture. */
   images: CatalogueImage[];
   fields: CatalogueField[];
@@ -57,6 +61,7 @@ export type CatalogueProduct = {
   /** Whole rupees. Missing means "Price on request". */
   priceInr?: number;
   deliveryDays?: number;
+  /** Marked in Studio. The home page prefers these pieces: see `home.ts`. */
   featured: boolean;
 };
 
@@ -74,6 +79,8 @@ export type ProductField = Omit<CatalogueField, "label" | "hint" | "options"> & 
 
 export type ProductVariant = Omit<CatalogueVariant, "name"> & { name: string };
 
+export type ProductPlace = Omit<CataloguePlace, "name"> & { name: string };
+
 export type Product = Omit<
   CatalogueProduct,
   "name" | "subtitle" | "story" | "material" | "dimensions" | "category" | "collection" | "images" | "fields" | "variants"
@@ -83,8 +90,10 @@ export type Product = Omit<
   story: string;
   material: string;
   dimensions: string;
-  category: { slug: string; name: string };
-  collection: { slug: string; name: string };
+  /** How big the piece is, for the shop's size filter. Missing when the size is agreed per order. */
+  size?: SizeClass;
+  category: ProductPlace;
+  collection: ProductPlace;
   images: ProductImage[];
   fields: ProductField[];
   variants: ProductVariant[];
@@ -99,8 +108,10 @@ export function localizeProduct(product: CatalogueProduct, locale: Locale): Prod
     story: pick(product.story, locale),
     material: pick(product.material, locale),
     dimensions: pick(product.dimensions, locale),
-    category: { slug: product.category.slug, name: pick(product.category.name, locale) },
-    collection: { slug: product.collection.slug, name: pick(product.collection.name, locale) },
+    // Always worked out from the English text: its unit and digits are the ones the rule can read.
+    size: sizeClassOf(product.dimensions.en),
+    category: { ...product.category, name: pick(product.category.name, locale) },
+    collection: { ...product.collection, name: pick(product.collection.name, locale) },
     images: product.images.map((image) => ({ ...image, alt: pick(image.alt, locale) })),
     fields: product.fields.map((field) => ({
       ...field,
@@ -110,20 +121,6 @@ export function localizeProduct(product: CatalogueProduct, locale: Locale): Prod
     })),
     variants: product.variants.map((variant) => ({ ...variant, name: pick(variant.name, locale) })),
   };
-}
-
-/** Categories in the order they first appear, with their products. */
-export function groupByCategory<P extends { category: { slug: string } }>(
-  products: P[],
-): { category: P["category"]; products: P[] }[] {
-  type Group = { category: P["category"]; products: P[] };
-  const groups = new Map<string, Group>();
-  for (const product of products) {
-    const group: Group = groups.get(product.category.slug) ?? { category: product.category, products: [] };
-    group.products.push(product);
-    groups.set(product.category.slug, group);
-  }
-  return [...groups.values()];
 }
 
 /** "Baby keepsakes" -> "baby-keepsakes". The same rule the database migration used for category slugs. */
@@ -192,8 +189,12 @@ export const collectionSeeds = [
  * the catalogue on a computer that has no database connection.
  */
 export function catalogueFromSeed(documents: unknown[]): CatalogueProduct[] {
+  /** The category names met so far. A category's place in the list is its number, as the database migration numbers them. */
+  const categoryNames: string[] = [];
+
   return parseSeedProducts(documents).map((seed) => {
     const collection = collectionSeeds.find((item) => item.tier === seed.tier) ?? collectionSeeds[2];
+    if (!categoryNames.includes(seed.category)) categoryNames.push(seed.category);
 
     // The gallery in its order; then the main picture and the room scene if the gallery lacks them.
     const pictures = [...seed.gallery];
@@ -227,8 +228,8 @@ export function catalogueFromSeed(documents: unknown[]): CatalogueProduct[] {
       story: { en: seed.story },
       material: { en: seed.material },
       dimensions: { en: seed.dimensions },
-      category: { slug: slugify(seed.category), name: { en: seed.category } },
-      collection: { slug: collection.slug, name: { en: collection.name } },
+      category: { slug: slugify(seed.category), name: { en: seed.category }, sortOrder: categoryNames.indexOf(seed.category) },
+      collection: { slug: collection.slug, name: { en: collection.name }, sortOrder: collectionSeeds.indexOf(collection) },
       images,
       fields: seed.fields.map((field) => ({
         key: field.id,

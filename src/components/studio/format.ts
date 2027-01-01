@@ -2,7 +2,11 @@
 const dateTimeFormat = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" });
 const dateFormat = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeZone: "UTC" });
 
-export const dateTime = (value: Date) => dateTimeFormat.format(value);
+/** A date with its time, such as "1 Jan 2027, 10:55 am". Only the comma may end a line, so neither the date nor the time is split on a phone. */
+export const dateTime = (value: Date) => {
+  const [date, time] = dateTimeFormat.format(value).split(", ");
+  return [date, time].map((part) => part.replace(/\s/g, "\u00a0")).join(", ");
+};
 /** A calendar date stored as YYYY-MM-DD. */
 export const calendarDate = (value: string) => dateFormat.format(new Date(`${value}T00:00:00Z`));
 

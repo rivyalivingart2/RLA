@@ -106,7 +106,7 @@ function CategoryFacts({ category }: { category: TaxonomyCategory }) {
         {category.productCount.toLocaleString("en-IN")}
         <span className="xl:sr-only"> {category.productCount === 1 ? "product" : "products"}</span>
       </span>
-      <span className="col-span-2 wrap-anywhere text-(length:--text-small) md:col-span-1">
+      <span className="col-span-2 wrap-anywhere text-(length:--text-small) md:col-span-3 xl:col-span-1">
         <span className={rowLabel}>Address: </span>
         {categoryAddress(category.slug)}
       </span>

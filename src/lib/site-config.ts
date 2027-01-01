@@ -42,3 +42,11 @@ export const studioNav = [
   { href: "/studio/settings", label: "Settings", ownerOnly: true },
   { href: "/studio/activity", label: "Activity", ownerOnly: true },
 ] as const;
+
+/**
+ * The entry of the Studio menu a page belongs to, by its address: a product's
+ * editor belongs to Products. The dashboard's address is the start of every
+ * other one, so it counts only when it is the whole address.
+ */
+export const studioPart = <Entry extends { href: string }>(pathname: string, entries: readonly Entry[]): Entry | undefined =>
+  entries.find(({ href }) => pathname === href || (href !== "/studio" && pathname.startsWith(`${href}/`)));

@@ -17,7 +17,7 @@ export default function StudioSetupPage() {
       <Suspense fallback={null}>
         <Gate />
       </Suspense>
-      <ActionForm action={setupAction} submit="Create the account" className="flex flex-col gap-5">
+      <ActionForm action={setupAction} submit="Create the account" opensPage className="flex flex-col gap-5">
         <Field label="Your name" required>
           <Input name="name" autoComplete="name" maxLength={80} />
         </Field>

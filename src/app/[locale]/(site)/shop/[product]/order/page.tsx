@@ -5,7 +5,7 @@ import { notFound, permanentRedirect, redirect } from "next/navigation";
 import { OrderForm } from "@/components/site/order-form";
 import { getPage } from "@/features/content/queries";
 import { orderQuestions, variantField } from "@/features/orders/schema";
-import { priceText } from "@/features/products/price";
+import { priceText, variantPrice } from "@/features/products/price";
 import { getMovedProduct, getProductBySlug, getProductSlugs } from "@/features/products/queries";
 import { format } from "@/i18n/dictionaries";
 import { getText } from "@/i18n/server";
@@ -41,9 +41,9 @@ export default async function ProductOrderPage({ params }: Props) {
   }
   const image = product.images[0];
   const privacy = await getPage("privacy");
-  // The sizes and options to choose from. One with no price of its own is made at the product's price.
+  // The sizes and options to choose from.
   // Prices are named only when at least one is set; otherwise every choice would say "Price on request".
-  const prices = product.variants.map((variant) => variant.priceInr ?? product.priceInr);
+  const prices = product.variants.map((variant) => variantPrice(variant, product));
   const priced = prices.some(Boolean);
   const options = product.variants.map((variant, index) => ({
     id: variant.id,
@@ -54,10 +54,10 @@ export default async function ProductOrderPage({ params }: Props) {
     <div className="section">
       <div className="wrap grid gap-x-16 gap-y-10 lg:grid-cols-[minmax(0,36rem)_minmax(0,24rem)] lg:justify-between">
         <div>
-          <Link href={href(`/shop/${product.slug}`)} className="link-underline text-(length:--text-small) text-muted hover:text-accent-strong">
-            {product.name}
+          <Link href={href(`/shop/${product.slug}`)} className="inline-flex min-h-11 items-center text-(length:--text-small) text-muted hover:text-accent-strong">
+            <span className="link-underline">{product.name}</span>
           </Link>
-          <h1 className="type-h2 mt-3">{format(t.order.title, { name: product.name })}</h1>
+          <h1 className="type-h2 mt-1">{format(t.order.title, { name: product.name })}</h1>
           <p className="mt-3 text-muted">{t.order.intro}</p>
           <noscript>
             <p className="mt-4 text-warning">{t.order.noScript}</p>

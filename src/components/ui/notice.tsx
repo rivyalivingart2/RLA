@@ -32,7 +32,10 @@ export function Notice({ tone, title, children, className }: NoticeProps) {
       role={tone === "error" ? "alert" : "status"}
       className={cn("flex gap-3 rounded-(--radius-card) p-4", tint, className)}
     >
-      <Icon className={cn("mt-0.5 size-5 shrink-0", text)} aria-hidden="true" />
+      {/* As tall as the title's first line, so the two share a middle at every text size. */}
+      <span className="flex h-lh shrink-0 items-center leading-snug" aria-hidden="true">
+        <Icon className={cn("size-5", text)} />
+      </span>
       <div className="min-w-0">
         <p className={cn("font-semibold leading-snug", text)}>{title}</p>
         {children ? <div className="mt-1 text-(length:--text-small) leading-relaxed text-foreground">{children}</div> : null}

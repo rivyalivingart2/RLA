@@ -54,7 +54,7 @@ export async function seedProductsIfEmpty(executor: SqlExecutor, documents: unkn
         collectionId,
         slug: product.category.slug,
         name: product.category.name,
-        sortOrder: categoryRows.size,
+        sortOrder: product.category.sortOrder,
       };
       categoryRows.set(product.category.slug, category);
     }

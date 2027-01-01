@@ -1,12 +1,14 @@
 "use client";
 
 import { ChevronUp, LoaderCircle } from "lucide-react";
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactElement } from "react";
+import { useId, useLayoutEffect, useState, type ReactElement } from "react";
+import { ConfirmDialog } from "@/components/studio/confirm-dialog";
+import { StickyBar } from "@/components/studio/sticky-bar";
 import { Button } from "@/components/ui/button";
 import { StatusLabel } from "@/components/ui/notice";
 import type { ProductStatus } from "@/db/schema";
 import { cn } from "@/lib/utils";
-import { ConfirmDialog } from "./confirm-dialog";
+import { productStatusDisplay } from "../status";
 import { smallButton } from "./editor-parts";
 
 /** What the editor is waiting for, so the right button shows that it is working. */
@@ -14,12 +16,6 @@ export type Doing = "save" | "publish" | "status" | "discard" | "restore" | "ope
 
 /** The answer to the last action. `id` changes with every message, so the same words are announced again. */
 export type Message = { id: number; tone: "success" | "info" | "error"; text: string };
-
-const statusWords: Record<ProductStatus, { word: string; tone: "success" | "neutral" }> = {
-  published: { word: "Published", tone: "success" },
-  draft: { word: "Draft", tone: "neutral" },
-  hidden: { word: "Hidden", tone: "neutral" },
-};
 
 type ActionBarProps = {
   /** The product's English name as it was last published: hiding and showing are about that version, not about the draft. */
@@ -56,49 +52,22 @@ type ActionBarProps = {
 export function ActionBar({ name, status, draft, everPublished, owner, dirty, busy, doing, message, previewHref, onSave, onPublish, onPreviewRefused, onStatus, onDiscard }: ActionBarProps) {
   const [more, setMore] = useState(false);
   const moreId = useId();
-  const bar = useRef<HTMLDivElement>(null);
   // The opened "More" is closed when the page is left, so coming back shows the short bar.
   useLayoutEffect(() => () => setMore(false), []);
 
-  // The bar lies over the page. The browser is told how much of the screen it takes, so whatever it scrolls
-  // into view (the field that gets keyboard focus, a part jumped to) stops clear of the bar, not under it.
-  useEffect(() => {
-    const element = bar.current;
-    if (!element) return;
-    const page = document.documentElement;
-    const tell = () => {
-      const room = `${Math.ceil(element.getBoundingClientRect().height) + 12}px`;
-      const atTop = getComputedStyle(element).top === "0px";
-      page.style.scrollPaddingTop = atTop ? room : "";
-      page.style.scrollPaddingBottom = atTop ? "" : room;
-    };
-    tell();
-    const watcher = new ResizeObserver(tell);
-    watcher.observe(element);
-    // Its place changes with the width of the window, which need not change its height.
-    window.addEventListener("resize", tell);
-    return () => {
-      watcher.disconnect();
-      window.removeEventListener("resize", tell);
-      page.style.scrollPaddingTop = "";
-      page.style.scrollPaddingBottom = "";
-    };
-  }, []);
-
-  const { word, tone } = statusWords[status];
-  /** True while visitors can see the product. */
+  const { label, tone } = productStatusDisplay[status];
+  /** True while the product is on the website, or would be if its category were not hidden. */
   const shown = status === "published";
   /** A button of the bar. While the editor waits for the server it stays where it is, keeps keyboard focus and does nothing. */
-  const action = (label: string, what: Doing, onClick: (() => void) | undefined, variant: "primary" | "outline" | "ghost" = "outline"): ReactElement => (
+  const action = (text: string, what: Doing, onClick: (() => void) | undefined, variant: "primary" | "outline" | "ghost" = "outline"): ReactElement => (
     <Button variant={variant} size="sm" className="min-h-11" aria-disabled={busy || undefined} aria-busy={doing === what || undefined} onClick={busy ? undefined : onClick}>
       {doing === what ? <LoaderCircle aria-hidden="true" className="animate-spin" /> : null}
-      {label}
+      {text}
     </Button>
   );
 
   return (
-    <div
-      ref={bar}
+    <StickyBar
       role="region"
       aria-label="Save and publish"
       className={cn(
@@ -107,7 +76,7 @@ export function ActionBar({ name, status, draft, everPublished, owner, dirty, bu
       )}
     >
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-        <StatusLabel tone={tone}>{word}</StatusLabel>
+        <StatusLabel tone={tone}>{label}</StatusLabel>
         {draft ? <StatusLabel tone="info">Unpublished changes</StatusLabel> : null}
         {dirty ? <StatusLabel tone="warning">Unsaved changes</StatusLabel> : null}
         {draft ? (
@@ -171,6 +140,6 @@ export function ActionBar({ name, status, draft, everPublished, owner, dirty, bu
           {message?.tone === "error" ? <span key={message.id}>{message.text}</span> : null}
         </p>
       </div>
-    </div>
+    </StickyBar>
   );
 }

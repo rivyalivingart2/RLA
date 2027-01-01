@@ -42,7 +42,11 @@ const listProblems = ["Add at least one picture.", "Only one picture can be the 
  */
 export const PicturesEditor = memo(function PicturesEditor({ id, images, onChange, shown, pictures }: PicturesEditorProps) {
   const { removed, back, remember, takeBack, undoButton } = useRemoved<PictureRow>();
-  /** Pictures picked from the library since the page was loaded. The page learns of them when the draft is saved. */
+  /**
+   * What is known of pictures the page was not given: those picked from the
+   * library since it was loaded, which it learns of when the draft is saved,
+   * and those removed, which a save takes out of what it is given.
+   */
   const [picked, setPicked] = useState<Record<string, EditorPicture>>({});
   const [note, setNote] = useState("");
   const addButton = useRef<HTMLButtonElement>(null);
@@ -58,12 +62,15 @@ export const PicturesEditor = memo(function PicturesEditor({ id, images, onChang
   };
 
   const add = (chosen: StudioMedia[]) => {
-    setPicked({ ...picked, ...Object.fromEntries(chosen.map((picture) => [picture.id, { src: picture.src, visualization: picture.visualization }])) });
-    onChange([...images, ...chosen.map((picture): PictureRow => ({ uid: newUid(), mediaId: picture.id, role: "gallery", alt: picture.alt }))]);
+    setPicked((before) => ({ ...before, ...Object.fromEntries(chosen.map((picture) => [picture.id, { src: picture.src, visualization: picture.visualization }])) }));
+    onChange([...images, ...chosen.map((picture): PictureRow => ({ uid: newUid(), mediaId: picture.id, role: "gallery", alt: picture.alt, libraryAlt: picture.alt }))]);
     setNote(`${counted(chosen.length, "picture", "pictures")} added at the end of the list. Check ${chosen.length === 1 ? "its description" : "their descriptions"}.`);
   };
   const remove = (index: number) => {
     const image = images[index];
+    // "Put it back" may come after a save: the picture is then still in the library, but no longer among the page's own.
+    const known = pictures[image.mediaId];
+    if (known) setPicked((before) => ({ ...before, [image.mediaId]: known }));
     onChange(images.filter((_, place) => place !== index));
     remember(image, index, nameOf(image, index));
     setNote("");
@@ -141,8 +148,11 @@ function PictureCard({ image, index, picture, controls, problems, onChange, onRo
               Picture {index + 1}
               {index === 0 ? <span className="font-normal text-muted">, the main picture</span> : null}
             </p>
-            {controls}
-            <RemoveButton name={nameOf(image, index)} onClick={onRemove} />
+            {/* Together, so that on a phone the four buttons move to the next line as one. */}
+            <div className="flex items-center gap-x-2">
+              {controls}
+              <RemoveButton name={nameOf(image, index)} onClick={onRemove} />
+            </div>
           </div>
           {picture?.visualization ? <p className="type-caption">Design visualization</p> : null}
           {picture && !picture.src ? <Hint tone="warning">This picture cannot be shown yet, so visitors will not see it.</Hint> : null}
@@ -150,22 +160,24 @@ function PictureCard({ image, index, picture, controls, problems, onChange, onRo
         </div>
       </div>
       <div className="mt-3 flex flex-col gap-4">
-        <TextField
-          label="Description (alt text)"
-          hint="Says what the picture shows, for people who cannot see it and for search engines."
-          error={problems.find((problem) => problem.includes("needs a description"))}
-          value={image.alt.en}
-          onChange={(en) => onChange({ alt: { ...image.alt, en } })}
-          max={docLimits.alt}
-          rows={2}
-          required
-        />
-        <Field label="Role" hint="A room scene shows the piece in a room. A product has one at most." className="sm:max-w-64">
-          <Select value={image.role} onChange={(event) => onRole(event.target.value === "scene" ? "scene" : "gallery")}>
-            <option value="gallery">Gallery</option>
-            <option value="scene">Room scene</option>
-          </Select>
-        </Field>
+        <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_16rem]">
+          <TextField
+            label="Description (alt text)"
+            hint="Says what the picture shows, for people who cannot see it and for search engines."
+            error={problems.find((problem) => problem.includes("needs a description"))}
+            value={image.alt.en}
+            onChange={(en) => onChange({ alt: { ...image.alt, en } })}
+            max={docLimits.alt}
+            rows={2}
+            required
+          />
+          <Field label="Role" hint="A room scene shows the piece in a room. A product has one at most.">
+            <Select value={image.role} onChange={(event) => onRole(event.target.value === "scene" ? "scene" : "gallery")}>
+              <option value="gallery">Gallery</option>
+              <option value="scene">Room scene</option>
+            </Select>
+          </Field>
+        </div>
         <Translations items={[{ label: "Description", text: image.alt, onChange: (alt) => onChange({ alt }), max: docLimits.alt, rows: 2 }]} />
       </div>
     </div>

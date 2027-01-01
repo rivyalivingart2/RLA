@@ -40,7 +40,7 @@ async function Form({ params }: Pick<PageProps<"/studio/set-password/[token]">, 
     );
   }
   return (
-    <ActionForm action={setPasswordAction} submit="Save my password" className="flex flex-col gap-5">
+    <ActionForm action={setPasswordAction} submit="Save my password" opensPage className="flex flex-col gap-5">
       <p className="text-(length:--text-small) text-muted">
         For {link.name || link.login}. Your login name is <strong className="text-foreground">{link.login}</strong>.
       </p>

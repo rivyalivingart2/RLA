@@ -39,8 +39,8 @@ export default async function JournalArticlePage({ params }: Props) {
     <article className="section">
       <div className="wrap wrap-text">
         <nav aria-label={t.product.breadcrumb} className="text-(length:--text-small) text-muted">
-          <Link href={href("/journal")} className="link-underline py-3 hover:text-accent-strong">
-            {t.journal.title}
+          <Link href={href("/journal")} className="py-3.5 hover:text-accent-strong">
+            <span className="link-underline">{t.journal.title}</span>
           </Link>
           {topic ? <span> / {topic}</span> : null}
         </nav>

@@ -1,7 +1,7 @@
 "use client";
 
+import { ConfirmDialog } from "@/components/studio/confirm-dialog";
 import type { ProductStatus } from "@/db/schema";
-import { ConfirmDialog } from "./confirm-dialog";
 import type { EditorRevision } from "./editor-doc";
 import { Hint, Section, smallButton } from "./editor-parts";
 
@@ -13,6 +13,8 @@ type HistoryListProps = {
   /** How many versions the page is given at most. */
   limit: number;
   status: ProductStatus;
+  /** Why visitors do not see the product although it is published, when that is so: "its category Tables is hidden". */
+  offWebsite?: string;
   /** True when restoring would replace a saved draft or unsaved changes. */
   replaces: boolean;
   /** True while the page waits for the server: the buttons then do nothing. */
@@ -27,12 +29,18 @@ function changeOf(revision: EditorRevision): string {
   return revision.changed.length > 0 ? `Changed: ${revision.changed.join(", ")}.` : "Published again with no change that visitors see.";
 }
 
+/** What the newest version is to visitors now. */
+function standingOf(status: ProductStatus, offWebsite?: string): string {
+  if (status !== "published") return "This is the latest published version. The product is hidden.";
+  return offWebsite ? `This is the published version. It is not on the website: ${offWebsite}.` : "This is the version on the website now.";
+}
+
 /**
  * The last part: the versions that were published, newest first, with who
  * published each and what changed. "Restore as draft" puts a version back as
  * the draft, after asking; nothing is published by it.
  */
-export function HistoryList({ id, revisions, limit, status, replaces, busy, onRestore }: HistoryListProps) {
+export function HistoryList({ id, revisions, limit, status, offWebsite, replaces, busy, onRestore }: HistoryListProps) {
   return (
     <Section id={id} title="History" note="Every published version is kept. Restoring one makes it the draft: visitors see no change until it is published.">
       {revisions.length === 0 ? (
@@ -47,7 +55,7 @@ export function HistoryList({ id, revisions, limit, status, replaces, busy, onRe
                   {revision.by ? <span className="font-normal text-muted"> by {revision.by}</span> : null}
                 </p>
                 <p className="text-(length:--text-small) text-muted wrap-anywhere">{changeOf(revision)}</p>
-                {index === 0 && status !== "draft" ? <p className="text-(length:--text-small) text-muted">{status === "published" ? "This is the version on the website now." : "This is the latest published version. The product is hidden."}</p> : null}
+                {index === 0 && status !== "draft" ? <p className="text-(length:--text-small) text-muted">{standingOf(status, offWebsite)}</p> : null}
               </div>
               <ConfirmDialog
                 trigger={

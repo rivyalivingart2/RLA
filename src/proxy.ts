@@ -8,6 +8,9 @@ import { SESSION_COOKIE } from "@/lib/auth/constants";
  * 1. Studio: a visitor with no session cookie is sent to the login page before
  *    any Studio page runs. This is only the first, cheap check; the real one
  *    (is the session valid, who is it) is requireStaff() inside each page.
+ *    A server action is let through: it calls requireStaff() itself, and only
+ *    its own answer can tell the open page that the login has ended. A
+ *    redirect from here reaches that page as a failed connection.
  *
  * 2. Language: a public address without a language (/, /shop) is sent to the
  *    same address in the visitor's language: the one they chose before, or
@@ -19,7 +22,8 @@ export function proxy(request: NextRequest) {
   if (pathname === "/studio" || pathname.startsWith("/studio/")) {
     // The pages for getting in need no session: login, first-time setup, and a one-time password link.
     if (pathname === "/studio/login" || pathname === "/studio/setup" || pathname.startsWith("/studio/set-password/")) return NextResponse.next();
-    if (!request.cookies.has(SESSION_COOKIE)) {
+    const serverAction = request.method === "POST" && request.headers.has("next-action");
+    if (!request.cookies.has(SESSION_COOKIE) && !serverAction) {
       return NextResponse.redirect(new URL("/studio/login", request.url));
     }
     return NextResponse.next();

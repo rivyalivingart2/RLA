@@ -51,8 +51,8 @@ export default async function CollectionPage({ params }: Props) {
     <div className="section">
       <div className="wrap">
         <nav aria-label={t.product.breadcrumb} className="text-(length:--text-small) text-muted">
-          <Link href={href("/shop")} className="link-underline py-3 hover:text-accent-strong">
-            {t.nav.shop}
+          <Link href={href("/shop")} className="py-3.5 hover:text-accent-strong">
+            <span className="link-underline">{t.nav.shop}</span>
           </Link>
           <span aria-hidden="true"> / </span>
           <span>{collection.name}</span>

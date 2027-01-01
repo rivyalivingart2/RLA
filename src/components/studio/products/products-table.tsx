@@ -2,10 +2,12 @@
 
 import { SlidersHorizontal, X } from "lucide-react";
 import Link from "next/link";
-import { unstable_rethrow, usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { startTransition, useEffect, useId, useMemo, useOptimistic, useRef, useState, useTransition } from "react";
-import { DataTable, type DataColumn, type DataSort } from "@/components/studio/data-table";
+import { focusIsLost, useQuestion, type Question } from "@/components/studio/confirm-dialog";
+import { DataTable, type DataColumn } from "@/components/studio/data-table";
 import { FillPicture } from "@/components/studio/fill-picture";
+import { sentElsewhere } from "@/components/studio/sent-elsewhere";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/choice";
 import { Dialog, DialogClose, DialogContent, DialogTrigger } from "@/components/ui/dialog";
@@ -13,8 +15,10 @@ import { Field } from "@/components/ui/field";
 import { Input, Select } from "@/components/ui/input";
 import { Notice, StatusLabel } from "@/components/ui/notice";
 import type { ProductStatus } from "@/db/schema";
+import { listStatuses, readView, rowsInView, searchLimit, writeView, type ListView } from "@/features/products/list-view";
 import { setProductStatusAction } from "@/features/products/studio-actions";
 import type { ActionState } from "@/features/staff/actions";
+import { productStatusDisplay } from "./status";
 
 /**
  * One product as the list shows it. The page makes these on the server, so
@@ -49,27 +53,6 @@ export type ProductListRow = {
 /** A collection with its categories, for the filters. */
 export type ProductListCollection = { slug: string; name: string; categories: { slug: string; name: string }[] };
 
-/** What the person asked to see. All of it is kept in the address. */
-type View = {
-  q: string;
-  status: ProductStatus | "";
-  /** The address parts (slugs) of the chosen collection and category. */
-  collection: string;
-  category: string;
-  featured: "yes" | "no" | "";
-  /** Only products with unpublished changes. */
-  draft: boolean;
-  sort: DataSort;
-  page: number;
-};
-
-const searchLimit = 100;
-const statuses: readonly ProductStatus[] = ["published", "draft", "hidden"];
-const statusDisplay = {
-  published: { label: "Published", tone: "success", order: 0 },
-  draft: { label: "Draft", tone: "warning", order: 1 },
-  hidden: { label: "Hidden", tone: "neutral", order: 2 },
-} as const;
 const noun = ["product", "products"] as const;
 const rowId = (row: ProductListRow) => row.id;
 const rowName = (row: ProductListRow) => `${row.id}, ${row.name}`;
@@ -83,7 +66,7 @@ const columns: DataColumn<ProductListRow>[] = [
   { id: "picture", label: "Picture", place: "media", cell: (row) => <Thumbnail src={row.picture} /> },
   { id: "reference", label: "Reference", sortValue: (row) => row.id, cell: (row) => row.id },
   { id: "name", label: "Name", place: "title", pinned: true, wrap: true, canHide: false, sortValue: (row) => row.name, cell: (row) => <NameLink row={row} /> },
-  { id: "status", label: "Status", place: "aside", sortValue: (row) => statusDisplay[row.status].order, sortWords: ["Published first", "Hidden first"], cell: (row) => <Status row={row} /> },
+  { id: "status", label: "Status", place: "aside", sortValue: (row) => listStatuses.indexOf(row.status), sortWords: ["Published first", "Hidden first"], cell: (row) => <Status row={row} /> },
   { id: "category", label: "Category", sortValue: (row) => row.categoryName, cell: (row) => row.categoryName || <span className="text-muted">None</span> },
   { id: "collection", label: "Collection", hiddenAtFirst: true, sortValue: (row) => row.collectionName, cell: (row) => row.collectionName || <span className="text-muted">None</span> },
   {
@@ -105,59 +88,19 @@ const columns: DataColumn<ProductListRow>[] = [
   { id: "changed", label: "Last changed", largestFirst: true, sortValue: (row) => row.changedAt, sortWords: ["Oldest first", "Newest first"], cell: (row) => row.changed },
 ];
 
-/** Reads the view from the address. Anything unknown is ignored, so an old or mistyped link still opens the list. */
-function readView(params: URLSearchParams, collections: ProductListCollection[]): View {
-  const one = (key: string) => params.get(key) ?? "";
-  const collection = collections.find((item) => item.slug === one("collection"));
-  // A category counts only inside the chosen collection.
-  const category = (collection ? [collection] : collections).flatMap((item) => item.categories).find((item) => item.slug === one("category"));
-  const featured = one("featured");
-  const sortBy = columns.find((column) => column.sortValue && column.id === one("sort"));
-  const page = Number(one("page"));
+/** The columns the list can be sorted by. */
+const sortable = columns.flatMap((column) => (column.sortValue ? [column.id] : []));
+
+/** The question asked before hiding: how many of the ticked products are published now, and so will leave the website. */
+function hideQuestion(live: number, ticked: number): Question {
+  const one = live === 1;
+  const only = live < ticked ? `Of the ${ticked} ticked products, only ${live} ${one ? "is" : "are"} published now. ` : "";
   return {
-    q: one("q").slice(0, searchLimit),
-    status: statuses.find((value) => value === one("status")) ?? "",
-    collection: collection?.slug ?? "",
-    category: category?.slug ?? "",
-    featured: featured === "yes" || featured === "no" ? featured : "",
-    draft: one("draft") === "yes",
-    sort: sortBy ? { column: sortBy.id, descending: one("dir") === "desc" } : null,
-    page: Number.isInteger(page) && page > 0 ? page : 1,
+    title: one ? "Hide 1 product?" : `Hide ${live} products?`,
+    text: `${only}${one ? "It leaves the website until you show it again." : "They leave the website until you show them again."} Nothing is deleted.`,
+    confirm: one ? "Hide the product" : "Hide the products",
+    cancel: one ? "Keep it on the website" : "Keep them on the website",
   };
-}
-
-/** Writes the view as the part of the address after the question mark. What is not set is left out. */
-function writeView(view: View): string {
-  const params = new URLSearchParams();
-  if (view.q) params.set("q", view.q);
-  if (view.status) params.set("status", view.status);
-  if (view.collection) params.set("collection", view.collection);
-  if (view.category) params.set("category", view.category);
-  if (view.featured) params.set("featured", view.featured);
-  if (view.draft) params.set("draft", "yes");
-  if (view.sort) {
-    params.set("sort", view.sort.column);
-    if (view.sort.descending) params.set("dir", "desc");
-  }
-  if (view.page > 1) params.set("page", String(view.page));
-  return params.toString();
-}
-
-/** Lower case, without accents or punctuation, so "live edge" finds "Live-edge" (as the shop's own search does). */
-function plain(text: string): string {
-  return text
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, " ")
-    .trim();
-}
-
-/** The question asked before hiding: how many of the ticked products are on the website now, and so will leave it. */
-function hideQuestion(live: number, ticked: number): string {
-  const leaving = live === 1 ? "It leaves the website until you show it again." : "They leave the website until you show them again.";
-  if (live === ticked) return live === 1 ? `Hide this product? ${leaving}` : `Hide ${live} products? ${leaving}`;
-  return `${live} of the ${ticked} ticked products ${live === 1 ? "is" : "are"} on the website now. Hide ${live === 1 ? "it" : "them"}? ${leaving}`;
 }
 
 type ProductsTableProps = {
@@ -170,19 +113,20 @@ type ProductsTableProps = {
 /**
  * The product list of Studio: a search box, filters, and the table with its
  * sorting, columns and pages. Every product is already here, so each choice
- * shows at once; the choices are kept in the address, so a reload or the Back
- * button brings the same list back.
+ * shows at once and the server is not asked; the choices are kept in the
+ * address, so a reload or the Back button brings the same list back.
  */
 export function ProductsTable({ rows, collections, canPublish }: ProductsTableProps) {
-  const router = useRouter();
   const pathname = usePathname();
   const address = useSearchParams().toString();
   // A choice shows straight away from here; the address follows a moment later and is then the one source again.
   const [query, setQuery] = useOptimistic(address);
-  const view = useMemo(() => readView(new URLSearchParams(query), collections), [query, collections]);
+  const view = useMemo(() => readView(new URLSearchParams(query), collections, sortable), [query, collections]);
 
   const [answer, setAnswer] = useState<ActionState>({});
   const answerBox = useRef<HTMLDivElement>(null);
+  const [ask, questionWindow] = useQuestion();
+  const filters = useRef<HTMLDivElement>(null);
   const [busy, startAction] = useTransition();
   // Which of the two bulk buttons was pressed, so only that one shows it is working.
   const [doing, setDoing] = useState<"published" | "hidden" | null>(null);
@@ -192,39 +136,38 @@ export function ProductsTable({ rows, collections, canPublish }: ProductsTablePr
 
   // After an action the pressed button is gone, or was switched off for a moment. If that left the keyboard nowhere, it carries on from the answer.
   useEffect(() => {
-    if ((answer.error || answer.done) && document.activeElement === document.body) answerBox.current?.focus({ preventScroll: true });
+    if ((answer.error || answer.done) && focusIsLost()) answerBox.current?.focus({ preventScroll: true });
   }, [answer]);
 
-  /** Shows a view and writes it into the address. */
-  function show(next: View) {
+  /**
+   * Shows a view and writes it into the address. The browser's own history
+   * does that without asking the server for the page again, and Next keeps
+   * `useSearchParams` in step with it.
+   */
+  function show(next: ListView) {
     const text = writeView(next);
     if (text === writeView(view)) return;
     // The answer to an earlier action is about the list as it was.
     if (answer.error || answer.done) setAnswer({});
     startTransition(() => {
       setQuery(text);
-      router.replace(text ? `${pathname}?${text}` : pathname, { scroll: false });
+      window.history.replaceState(null, "", text ? `${pathname}?${text}` : pathname);
     });
   }
   /** A new search, filter or sort order starts again at page 1. */
-  const change = (part: Partial<View>) => show({ ...view, ...part, page: 1 });
-  const clearFilters = () => change({ q: "", status: "", collection: "", category: "", featured: "", draft: false });
+  const change = (part: Partial<ListView>) => show({ ...view, ...part, page: 1 });
+  /**
+   * Takes filters away by a button that goes with them. Keyboard focus moves to
+   * the block of filters, just before the search box; not into the box, which
+   * would bring up the keyboard of a phone.
+   */
+  const takeAway = (without: Partial<ListView>) => {
+    filters.current?.focus({ preventScroll: true });
+    change(without);
+  };
 
   const { q, status, collection, category, featured, draft } = view;
-  const found = useMemo(() => {
-    const words = plain(q).split(" ").filter(Boolean);
-    return rows.filter((row) => {
-      if (status && row.status !== status) return false;
-      if (collection && row.collectionSlug !== collection) return false;
-      if (category && row.categorySlug !== category) return false;
-      if (featured && row.featured !== (featured === "yes")) return false;
-      if (draft && !row.hasDraft) return false;
-      if (words.length === 0) return true;
-      // Every word typed must be somewhere in the name, the reference or the material.
-      const text = plain(`${row.name} ${row.id} ${row.material}`);
-      return words.every((word) => text.includes(word));
-    });
-  }, [rows, q, status, collection, category, featured, draft]);
+  const found = useMemo(() => rowsInView(rows, { q, status, collection, category, featured, draft }), [rows, q, status, collection, category, featured, draft]);
 
   const chosenCollection = collections.find((item) => item.slug === collection);
   // For the Category filter: a collection without categories gives no empty group.
@@ -232,9 +175,9 @@ export function ProductsTable({ rows, collections, canPublish }: ProductsTablePr
   const chosenCategory = collections.flatMap((item) => item.categories).find((item) => item.slug === category);
 
   // The filters in use, each as a label that takes it away again.
-  const inUse: { key: string; text: string; without: Partial<View> }[] = [];
+  const inUse: { key: string; text: string; without: Partial<ListView> }[] = [];
   if (q.trim()) inUse.push({ key: "q", text: `Search: ${q.trim()}`, without: { q: "" } });
-  if (status) inUse.push({ key: "status", text: `Status: ${statusDisplay[status].label}`, without: { status: "" } });
+  if (status) inUse.push({ key: "status", text: `Status: ${productStatusDisplay[status].label}`, without: { status: "" } });
   if (chosenCollection) inUse.push({ key: "collection", text: `Collection: ${chosenCollection.name}`, without: { collection: "" } });
   if (chosenCategory) inUse.push({ key: "category", text: `Category: ${chosenCategory.name}`, without: { category: "" } });
   if (featured) inUse.push({ key: "featured", text: featured === "yes" ? "Featured" : "Not featured", without: { featured: "" } });
@@ -242,12 +185,15 @@ export function ProductsTable({ rows, collections, canPublish }: ProductsTablePr
   const moreInUse = inUse.filter((item) => item.key === "category" || item.key === "featured" || item.key === "draft").length;
   const filtersInUse = inUse.filter((item) => item.key !== "q").length;
 
+  /** Asks before hiding, when any of the ticked products is published. */
+  function hide(ids: string[], clear: () => void) {
+    const live = rows.filter((row) => row.status === "published" && ids.includes(row.id)).length;
+    if (live > 0) ask(hideQuestion(live, ids.length), () => setStatus("hidden", ids, clear));
+    else setStatus("hidden", ids, clear);
+  }
+
   /** Hides the ticked products, or shows them again, and keeps the server's answer to show. */
   function setStatus(next: "published" | "hidden", ids: string[], clear: () => void) {
-    if (next === "hidden") {
-      const live = rows.filter((row) => row.status === "published" && ids.includes(row.id)).length;
-      if (live > 0 && !window.confirm(hideQuestion(live, ids.length))) return;
-    }
     const data = new FormData();
     data.set("status", next);
     for (const id of ids) data.append("ids", id);
@@ -257,8 +203,8 @@ export function ProductsTable({ rows, collections, canPublish }: ProductsTablePr
       try {
         result = await setProductStatusAction(data);
       } catch (error) {
-        // A session that has ended sends the browser to the login page. That is Next's to carry out, not a failure to report.
-        unstable_rethrow(error);
+        // The person's access has changed, and the browser is on its way to another page.
+        if (sentElsewhere(error)) return;
         result = { error: "That could not be done. Check your connection and try again." };
       }
       setAnswer(result);
@@ -268,11 +214,11 @@ export function ProductsTable({ rows, collections, canPublish }: ProductsTablePr
 
   const statusField = (
     <Field label="Status">
-      <Select value={status} onChange={(event) => change({ status: statuses.find((value) => value === event.target.value) ?? "" })}>
+      <Select value={status} onChange={(event) => change({ status: listStatuses.find((value) => value === event.target.value) ?? "" })}>
         <option value="">Every status</option>
-        {statuses.map((value) => (
+        {listStatuses.map((value) => (
           <option key={value} value={value}>
-            {statusDisplay[value].label}
+            {productStatusDisplay[value].label}
           </option>
         ))}
       </Select>
@@ -335,8 +281,8 @@ export function ProductsTable({ rows, collections, canPublish }: ProductsTablePr
   );
 
   const toolbar = (
-    <div className="flex flex-col gap-3">
-      <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] md:items-end xl:grid-cols-[minmax(0,1fr)_11rem_14rem_auto]">
+    <div ref={filters} role="group" aria-label="Search and filters" tabIndex={-1} className="flex flex-col gap-3">
+      <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] md:items-end xl:grid-cols-[minmax(0,1fr)_11rem_16rem_auto]">
         <Field label="Search by name, reference or material" className="md:col-span-3 xl:col-span-1">
           <Input type="search" value={q} onChange={(event) => change({ q: event.target.value })} maxLength={searchLimit} autoComplete="off" spellCheck={false} enterKeyHint="search" />
         </Field>
@@ -362,7 +308,7 @@ export function ProductsTable({ rows, collections, canPublish }: ProductsTablePr
               {categoryField}
               {featuredField}
               {draftField}
-              <div className="flex flex-wrap gap-3">
+              <div className="flex flex-wrap gap-3 *:grow">
                 <DialogClose asChild>
                   <Button>{found.length === 1 ? "Show 1 product" : `Show ${found.length} products`}</Button>
                 </DialogClose>
@@ -377,7 +323,7 @@ export function ProductsTable({ rows, collections, canPublish }: ProductsTablePr
         </Dialog>
       </div>
 
-      <div id={moreId} className={moreOpen ? "hidden gap-3 md:grid md:grid-cols-[minmax(0,16rem)_minmax(0,12rem)_auto] md:items-end" : "hidden"}>
+      <div id={moreId} className={moreOpen ? "hidden gap-3 md:grid md:grid-cols-[minmax(0,14rem)_minmax(0,12rem)_auto] md:items-end" : "hidden"}>
         {categoryField}
         {featuredField}
         {draftField}
@@ -390,7 +336,7 @@ export function ProductsTable({ rows, collections, canPublish }: ProductsTablePr
               <button
                 type="button"
                 aria-label={`Remove the filter ${item.text}`}
-                onClick={() => change(item.without)}
+                onClick={() => takeAway(item.without)}
                 className="inline-flex min-h-11 max-w-full items-center gap-2 rounded-(--radius-button) border border-line px-3 text-left text-(length:--text-small) transition-colors duration-(--duration-micro) hover:border-gold hover:text-accent-strong"
               >
                 <span className="min-w-0 wrap-anywhere">{item.text}</span>
@@ -399,7 +345,7 @@ export function ProductsTable({ rows, collections, canPublish }: ProductsTablePr
             </li>
           ))}
           <li>
-            <Button variant="ghost" size="sm" className="min-h-11" onClick={clearFilters}>
+            <Button variant="ghost" size="sm" className="min-h-11" onClick={() => takeAway({ q: "", status: "", collection: "", category: "", featured: "", draft: false })}>
               Clear filters
             </Button>
           </li>
@@ -423,7 +369,7 @@ export function ProductsTable({ rows, collections, canPublish }: ProductsTablePr
           canPublish
             ? ({ ids, clear }) => (
                 <>
-                  <Button variant="outline" size="sm" className="min-h-11" loading={busy && doing === "hidden"} disabled={busy} onClick={() => setStatus("hidden", ids, clear)}>
+                  <Button variant="outline" size="sm" className="min-h-11" loading={busy && doing === "hidden"} disabled={busy} onClick={() => hide(ids, clear)}>
                     Hide products
                   </Button>
                   <Button variant="outline" size="sm" className="min-h-11" loading={busy && doing === "published"} disabled={busy} onClick={() => setStatus("published", ids, clear)}>
@@ -436,14 +382,12 @@ export function ProductsTable({ rows, collections, canPublish }: ProductsTablePr
         toolbar={rows.length > 0 ? toolbar : undefined}
         notice={
           answer.error || answer.done ? (
-            <div ref={answerBox} tabIndex={-1} className="flex items-start gap-2">
-              <Notice tone={answer.error ? "error" : "success"} title={answer.error ?? answer.done ?? ""} className="min-w-0 flex-1" />
-              <Button variant="ghost" size="icon" aria-label="Close this message" onClick={() => setAnswer({})}>
-                <X aria-hidden="true" />
-              </Button>
+            <div ref={answerBox} tabIndex={-1}>
+              <Notice tone={answer.error ? "error" : "success"} title={answer.error ?? answer.done ?? ""} />
             </div>
           ) : null
         }
+        onCloseNotice={() => setAnswer({})}
         empty={
           rows.length === 0 ? (
             <p className="text-muted">There are no products yet. Start the first one with New product.</p>
@@ -459,6 +403,7 @@ export function ProductsTable({ rows, collections, canPublish }: ProductsTablePr
         usualOrder="Website order"
       />
       {found.some((row) => row.picture) ? <p className="type-caption">Product pictures are design visualizations.</p> : null}
+      {questionWindow}
     </div>
   );
 }
@@ -471,7 +416,7 @@ function Thumbnail({ src }: { src?: string }) {
 /** The product's name, which opens its editor. It is the one link of a row. */
 function NameLink({ row }: { row: ProductListRow }) {
   return (
-    <Link href={`/studio/products/${row.id}`} className="inline-flex min-h-11 items-center font-medium text-foreground transition-colors duration-(--duration-micro) hover:text-accent-strong">
+    <Link href={`/studio/products/${row.id}`} className="inline-flex min-h-11 min-w-11 items-center font-medium text-foreground transition-colors duration-(--duration-micro) hover:text-accent-strong">
       <span className="link-underline">{row.name || "No name yet"}</span>
     </Link>
   );
@@ -479,7 +424,7 @@ function NameLink({ row }: { row: ProductListRow }) {
 
 /** Published, Draft or Hidden, with a quiet note when edits are saved that visitors do not see yet. */
 function Status({ row }: { row: ProductListRow }) {
-  const { label, tone } = statusDisplay[row.status];
+  const { label, tone } = productStatusDisplay[row.status];
   return (
     <span className="flex flex-col items-start gap-0.5">
       <StatusLabel tone={tone}>{label}</StatusLabel>

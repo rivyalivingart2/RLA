@@ -172,7 +172,15 @@ export async function changeAccess(db: Db, staffId: string, change: { role?: Sta
   return "done";
 }
 
-/** Writes one line of the activity log: who did what to what. */
+/**
+ * Writes one line of the activity log: who did what to what. By then the
+ * change itself is saved, so a line that cannot be written is only noted in
+ * the server's own log: the person must not be told that the change failed.
+ */
 export async function logActivity(db: Db, by: Staff, action: string, summary: string, entity?: { type: string; id: string }): Promise<void> {
-  await db.insert(activityLog).values({ staffId: by.id, staffName: by.name, action, summary, entityType: entity?.type, entityId: entity?.id });
+  try {
+    await db.insert(activityLog).values({ staffId: by.id, staffName: by.name, action, summary, entityType: entity?.type, entityId: entity?.id });
+  } catch (error) {
+    console.error(`The activity line for ${action} could not be written`, error);
+  }
 }
