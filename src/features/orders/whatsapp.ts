@@ -11,6 +11,8 @@
 export type OrderSummary = {
   orderCode: string;
   productName: string;
+  /** The size or option ordered, for a product that has them. */
+  variantName?: string;
   /** Whole rupees. Leave out when the price is still to be quoted. */
   priceInr?: number;
   /** How many, when more than one. */
@@ -46,6 +48,7 @@ export function buildOrderMessage(order: OrderSummary): string {
     `*New order ${order.orderCode}*`,
     "",
     `Product: ${order.productName}`,
+    ...(order.variantName ? [`Size or option: ${order.variantName}`] : []),
     `Price: ${order.priceInr === undefined ? "To be confirmed" : inr.format(order.priceInr)}`,
     ...(order.quantity && order.quantity > 1 ? [`Quantity: ${order.quantity}`] : []),
     ...(order.answers ?? []).map(({ question, answer }) => `${question}: ${answer}`),

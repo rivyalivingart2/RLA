@@ -5,7 +5,7 @@ import { orders, storedFiles } from "../../src/db/schema";
 import { preparePhoto } from "../../src/features/media/images";
 import { isOrderCode, newOrderCode } from "../../src/features/orders/code";
 import { getOrderReceipt, saveOrder, type NewOrder } from "../../src/features/orders/save";
-import { answerName, checkOrder, normalizePhone, todayInIndia } from "../../src/features/orders/schema";
+import { answerName, checkOrder, normalizePhone, todayInIndia, variantField } from "../../src/features/orders/schema";
 import type { CatalogueField } from "../../src/features/products/types";
 import { countAttempt, visitorKey } from "../../src/lib/rate-limit";
 import { readFile, storedBytes } from "../../src/lib/storage";
@@ -87,6 +87,37 @@ test("each rule of the order form is enforced", () => {
   // A follow-up question is asked only when its condition is met.
   assert.deepEqual(problemsOf({ [answerName("size")]: "own" }), { [answerName("size_detail")]: "required" });
   assert.deepEqual(problemsOf({ [answerName("size_detail")]: "ignored when not asked" }), {});
+});
+
+test("a product with sizes or options is ordered as one of them", () => {
+  const variants = [{ id: "5b1f6f0e-6f0a-4c59-9d5e-0c3f1f6a7b11" }, { id: "0d9a7c2e-3b44-4f0e-8a51-7e2b9c4d6f22" }];
+  const problemsOf = (chosen?: string) => {
+    const result = checkOrder(chosen === undefined ? good : { ...good, [variantField]: chosen }, fields, today, variants);
+    return result.ok ? {} : result.problems;
+  };
+  assert.deepEqual(problemsOf(), { [variantField]: "required" });
+  assert.deepEqual(problemsOf("  "), { [variantField]: "required" });
+  assert.deepEqual(problemsOf("made-up"), { [variantField]: "choice" }, "only a variant of this product can be chosen");
+
+  const chosen = checkOrder({ ...good, [variantField]: ` ${variants[1].id} ` }, fields, today, variants);
+  assert.ok(chosen.ok);
+  assert.equal(chosen.order.variantId, variants[1].id);
+
+  // A product without variants is ordered as before, whatever the browser sends.
+  const plain = checkOrder({ ...good, [variantField]: variants[0].id }, fields, today);
+  assert.ok(plain.ok);
+  assert.equal("variantId" in plain.order, false);
+});
+
+test("an order never holds more than 500 pieces, whatever a product's quantity question allows", () => {
+  const generous: CatalogueField[] = fields.map((field) => (field.key === "quantity" ? { ...field, min: 0, max: 100_000 } : field));
+  const quantityOf = (value: string) => {
+    const result = checkOrder({ ...good, [answerName("quantity")]: value }, generous, today);
+    return result.ok ? result.order.quantity : result.problems;
+  };
+  assert.equal(quantityOf("500"), 500);
+  assert.deepEqual(quantityOf("501"), { [answerName("quantity")]: "number" });
+  assert.deepEqual(quantityOf("0"), { [answerName("quantity")]: "number" });
 });
 
 test("phone numbers and dates are read the Indian way", () => {

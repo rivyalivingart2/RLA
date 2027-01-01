@@ -67,6 +67,12 @@ async function Receipt({ params }: Pick<Props, "params">) {
         <dl className="mt-6 grid grid-cols-[auto_1fr] gap-x-8 gap-y-2">
           <dt className="text-muted">{labels.product}</dt>
           <dd>{order.productName}</dd>
+          {order.variantName ? (
+            <>
+              <dt className="text-muted">{labels.variant}</dt>
+              <dd>{order.variantName}</dd>
+            </>
+          ) : null}
           <dt className="text-muted">{labels.status}</dt>
           <dd>{labels.statuses[order.status]}</dd>
         </dl>
@@ -80,6 +86,7 @@ async function Receipt({ params }: Pick<Props, "params">) {
   const summary: OrderSummary = {
     orderCode: order.orderCode,
     productName: order.productName,
+    variantName: order.variantName ?? undefined,
     priceInr: order.priceInr ?? undefined,
     quantity: order.quantity,
     answers: order.answers,
@@ -97,6 +104,7 @@ async function Receipt({ params }: Pick<Props, "params">) {
   const link = digits.length >= 10 ? buildWhatsAppUrl(digits, message.length > longestLinkedMessage ? buildShortOrderMessage(summary) : message) : undefined;
   const rows: [string, string][] = [
     [labels.product, order.productName],
+    ...(order.variantName ? [[labels.variant, order.variantName] as [string, string]] : []),
     ...(order.quantity > 1 ? [[labels.quantity, String(order.quantity)] as [string, string]] : []),
     [labels.price, priceText(order.priceInr ?? undefined, locale, labels.priceToConfirm)],
     ...order.answers.map(({ question, answer }) => [question, answer] as [string, string]),

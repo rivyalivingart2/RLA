@@ -60,6 +60,8 @@ export type OrderDetail = {
   status: OrderStatus;
   productId: string | null;
   productName: string;
+  /** The size or option ordered, for a product that has them. */
+  variantName: string | null;
   priceInr: number | null;
   quantity: number;
   answers: OrderAnswer[];
@@ -105,6 +107,7 @@ export async function getOrder(db: Db, staff: Staff, orderCode: string): Promise
     status: order.status,
     productId: order.productId,
     productName: order.productName,
+    variantName: order.variantName,
     priceInr: order.priceInr,
     quantity: order.quantity,
     answers: Array.isArray(order.answers) ? order.answers : [],

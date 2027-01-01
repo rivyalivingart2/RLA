@@ -4,7 +4,7 @@ import Link from "next/link";
 import { ProductCard } from "@/components/site/product-card";
 import { buttonVariants } from "@/components/ui/button";
 import { priceText } from "@/features/products/price";
-import { getProducts } from "@/features/products/queries";
+import { getCollectionDescriptions, getProducts } from "@/features/products/queries";
 import { toSummary } from "@/features/products/summary";
 import { groupByCategory } from "@/features/products/types";
 import { format } from "@/i18n/dictionaries";
@@ -14,6 +14,8 @@ export default async function HomePage() {
   const { locale, t, href } = await getText();
   const products = await getProducts(locale);
   const categories = groupByCategory(products);
+  // What the owner wrote about a collection in Studio comes before the site's own short text for it.
+  const described = await getCollectionDescriptions(locale);
 
   // The hero shows the first piece that has a wide picture of it in a room.
   const hero = products.find((product) => product.images.some((image) => image.role === "scene")) ?? products[0];
@@ -120,7 +122,7 @@ export default async function HomePage() {
                 <div className={`reveal lg:col-span-5 ${collection.flip ? "lg:order-1 lg:col-start-1" : "lg:col-start-8"}`}>
                   <p className="type-caption tabular-nums">{format(t.home.designs, { count: collection.total })}</p>
                   <h3 className="type-h2 mt-1">{collection.name}</h3>
-                  <p className="mt-3 max-w-md text-muted">{(t.home.collections as Record<string, string>)[collection.slug]}</p>
+                  <p className="mt-3 max-w-md text-muted">{described[collection.slug] ?? (t.home.collections as Record<string, string>)[collection.slug]}</p>
                   <ul className="mt-4 flex flex-wrap gap-x-6">
                     {collection.categories.map((group) => (
                       <li key={group.category.slug}>

@@ -53,6 +53,8 @@ export type OrderDetails = {
   quantity: number;
   /** The product's own questions and their answers, in English, for Studio and the WhatsApp message. */
   answers: OrderAnswer[];
+  /** The id of the size or option chosen, for a product that has variants. */
+  variantId?: string;
 };
 
 export type OrderCheck = { ok: true; order: OrderDetails } | { ok: false; problems: Record<string, OrderProblem> };
@@ -61,7 +63,7 @@ export type OrderCheck = { ok: true; order: OrderDetails } | { ok: false; proble
  * Questions the catalogue asks that the order form already covers: the
  * delivery step asks for the full address and the date needed.
  */
-const coveredByForm = new Set(["city", "timing"]);
+export const coveredByForm = new Set(["city", "timing"]);
 
 /** The questions of a product that its order form shows. */
 export function orderQuestions<F extends { key: string }>(fields: F[]): F[] {
@@ -71,17 +73,24 @@ export function orderQuestions<F extends { key: string }>(fields: F[]): F[] {
 /** The form's name for a product question. */
 export const answerName = (key: string) => `answer.${key}`;
 
+/** The form's name for the choice of size or option. Its value is the variant's id. */
+export const variantField = "variant";
+
+/** An order holds 1 to 500 pieces, whatever a product's quantity question allows. */
+const quantityRange = { min: 1, max: 500 } as const;
+
 /** True when a question applies, given the answers so far. */
 export function isAsked(field: CatalogueField, raw: Record<string, string>): boolean {
   return !field.visibleWhen || raw[answerName(field.visibleWhen.field)] === field.visibleWhen.value;
 }
 
 /**
- * Checks everything a customer typed, against the fixed rules and the
- * product's own questions. `today` is the current date in India (YYYY-MM-DD).
+ * Checks everything a customer typed, against the fixed rules, the product's
+ * own questions and, for a product that has them, its sizes and options
+ * (`variants`). `today` is the current date in India (YYYY-MM-DD).
  * Runs on the server for every order; nothing is saved unless it passes.
  */
-export function checkOrder(raw: Record<string, string>, fields: CatalogueField[], today: string): OrderCheck {
+export function checkOrder(raw: Record<string, string>, fields: CatalogueField[], today: string, variants: { id: string }[] = []): OrderCheck {
   const problems: Record<string, OrderProblem> = {};
   const base = baseSchema(today).safeParse({
     name: raw.name ?? "",
@@ -103,6 +112,15 @@ export function checkOrder(raw: Record<string, string>, fields: CatalogueField[]
     }
   }
 
+  // A product with sizes or options is ordered as one of them.
+  let variantId: string | undefined;
+  if (variants.length > 0) {
+    const chosen = (raw[variantField] ?? "").trim();
+    if (!chosen) problems[variantField] = "required";
+    else if (!variants.some((variant) => variant.id === chosen)) problems[variantField] = "choice";
+    else variantId = chosen;
+  }
+
   const answers: OrderAnswer[] = [];
   let quantity = 1;
   for (const field of orderQuestions(fields)) {
@@ -115,8 +133,11 @@ export function checkOrder(raw: Record<string, string>, fields: CatalogueField[]
     }
     if (field.type === "number") {
       const number = Number(value);
-      if (!/^\d+$/.test(value) || number < (field.min ?? 1) || number > (field.max ?? 500)) problems[name] = "number";
-      else if (field.key === "quantity") quantity = number;
+      const isQuantity = field.key === "quantity";
+      const min = isQuantity ? Math.max(field.min ?? quantityRange.min, quantityRange.min) : (field.min ?? 1);
+      const max = isQuantity ? Math.min(field.max ?? quantityRange.max, quantityRange.max) : (field.max ?? 500);
+      if (!/^\d+$/.test(value) || number < min || number > max) problems[name] = "number";
+      else if (isQuantity) quantity = number;
       else answers.push({ question: field.label.en, answer: value });
     } else if (field.type === "select") {
       const option = field.options.find((candidate) => candidate.value === value);
@@ -132,7 +153,7 @@ export function checkOrder(raw: Record<string, string>, fields: CatalogueField[]
   if (!base.success || Object.keys(problems).length > 0) return { ok: false, problems };
   const { consent: _consent, email, neededBy, ...rest } = base.data;
   void _consent;
-  return { ok: true, order: { ...rest, email: email || undefined, neededBy: neededBy || undefined, quantity, answers } };
+  return { ok: true, order: { ...rest, email: email || undefined, neededBy: neededBy || undefined, quantity, answers, ...(variantId ? { variantId } : {}) } };
 }
 
 /** Today's date in India, as YYYY-MM-DD: "not in the past" is judged where the studio is. */

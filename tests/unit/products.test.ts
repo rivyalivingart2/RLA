@@ -47,6 +47,14 @@ test("a product is shown in the wanted language, and in English where it is not 
   assert.equal(localizeProduct(translated, "hi").subtitle, product.subtitle.en);
 });
 
+test("sizes and options are shown in the wanted language, with their own price when they have one", () => {
+  const [product] = catalogueFromSeed(snapshot);
+  assert.deepEqual(product.variants, [], "the starting catalogue has none");
+  const withVariants = { ...product, variants: [{ id: "a", name: { en: "Six seats", hi: "छह सीटें" }, priceInr: 120000 }, { id: "b", name: { en: "Made to your size" } }] };
+  assert.deepEqual(localizeProduct(withVariants, "hi").variants, [{ id: "a", name: "छह सीटें", priceInr: 120000 }, { id: "b", name: "Made to your size" }]);
+  assert.deepEqual(localizeProduct(withVariants, "en").variants.map((variant) => variant.name), ["Six seats", "Made to your size"]);
+});
+
 test("slugs are url-safe", () => {
   assert.equal(slugify("Baby keepsakes"), "baby-keepsakes");
 });

@@ -35,9 +35,12 @@ export async function submitOrder(formData: FormData): Promise<OrderFormResult> 
   const product = raw.product ? await getCatalogueProduct(raw.product) : undefined;
   if (raw.product && !product) return { formProblem: { kind: "productGone" } };
   const fields = product ? product.fields : customOrderFields();
+  // The sizes and options on offer. A product that has any is ordered as one of them.
+  const variants = product?.variants ?? [];
 
-  const checked = checkOrder(raw, fields, todayInIndia());
+  const checked = checkOrder(raw, fields, todayInIndia(), variants);
   if (!checked.ok) return { problems: checked.problems, formProblem: { kind: "check" } };
+  const variant = variants.find((item) => item.id === checked.order.variantId);
 
   const files = formData.getAll("photos").filter((value): value is File => value instanceof File && value.size > 0);
   if (files.length > orderLimits.photos) return { formProblem: { kind: "tooManyPhotos" } };
@@ -64,7 +67,8 @@ export async function submitOrder(formData: FormData): Promise<OrderFormResult> 
       ...checked.order,
       productId: product?.id ?? null,
       productName: product ? product.name.en : translationFiles.en.order.custom.product,
-      priceInr: product?.priceInr ?? null,
+      variantName: variant?.name.en,
+      priceInr: variant?.priceInr ?? product?.priceInr ?? null,
       locale,
       photos,
     });

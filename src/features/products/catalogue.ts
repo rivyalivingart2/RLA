@@ -1,23 +1,25 @@
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq, like } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
-import { categories, collections, media, productFields, productImages, products } from "@/db/schema";
-import type { CatalogueField, CatalogueImage, CatalogueProduct } from "./types";
+import { categories, collections, media, productFields, productImages, productVariants, products, redirects, type LocalizedText } from "@/db/schema";
+import type { CatalogueField, CatalogueImage, CatalogueProduct, CatalogueVariant } from "./types";
 
 type Database = PgDatabase<PgQueryResultHKT, Record<string, unknown>>;
 
 /**
- * Reads every published product with its category, collection, pictures and
- * order-form questions, in catalogue order. Works with any Postgres driver,
- * so the tests can run it against an in-memory database.
+ * Reads every published product with its category, collection, pictures,
+ * order-form questions and the sizes and options on offer, in catalogue
+ * order. A product whose category or collection is hidden is left out.
+ * Works with any Postgres driver, so the tests can run it against an
+ * in-memory database.
  */
 export async function loadCatalogue(db: Database): Promise<CatalogueProduct[]> {
-  const [productRows, imageRows, fieldRows] = await Promise.all([
+  const [productRows, imageRows, fieldRows, variantRows] = await Promise.all([
     db
       .select({ product: products, category: categories, collection: collections })
       .from(products)
       .innerJoin(categories, eq(products.categoryId, categories.id))
       .innerJoin(collections, eq(categories.collectionId, collections.id))
-      .where(eq(products.status, "published"))
+      .where(and(eq(products.status, "published"), eq(categories.visible, true), eq(collections.visible, true)))
       .orderBy(asc(products.sortOrder), asc(products.id)),
     db
       .select({ image: productImages, media })
@@ -25,6 +27,7 @@ export async function loadCatalogue(db: Database): Promise<CatalogueProduct[]> {
       .innerJoin(media, eq(productImages.mediaId, media.id))
       .orderBy(asc(productImages.sortOrder), asc(productImages.id)),
     db.select().from(productFields).orderBy(asc(productFields.sortOrder), asc(productFields.id)),
+    db.select().from(productVariants).where(eq(productVariants.active, true)).orderBy(asc(productVariants.sortOrder), asc(productVariants.id)),
   ]);
 
   const images = new Map<string, CatalogueImage[]>();
@@ -60,6 +63,13 @@ export async function loadCatalogue(db: Database): Promise<CatalogueProduct[]> {
     fields.set(row.productId, list);
   }
 
+  const variants = new Map<string, CatalogueVariant[]>();
+  for (const row of variantRows) {
+    const list = variants.get(row.productId) ?? [];
+    list.push({ id: row.id, name: row.name, priceInr: row.priceInr ?? undefined });
+    variants.set(row.productId, list);
+  }
+
   return productRows.map(({ product, category, collection }) => ({
     id: product.id,
     slug: product.slug,
@@ -72,8 +82,33 @@ export async function loadCatalogue(db: Database): Promise<CatalogueProduct[]> {
     collection: { slug: collection.slug, name: collection.name },
     images: images.get(product.id) ?? [],
     fields: fields.get(product.id) ?? [],
+    variants: variants.get(product.id) ?? [],
     priceInr: product.priceInr ?? undefined,
     deliveryDays: product.deliveryDays ?? undefined,
     featured: product.featured,
   }));
+}
+
+/**
+ * What the owner wrote in Studio about each collection that is shown on the
+ * website, by the collection's address. A collection with no description is
+ * left out, and the pages then show the site's own short text for it.
+ */
+export async function loadCollectionDescriptions(db: Database): Promise<Record<string, LocalizedText>> {
+  const rows = await db.select({ slug: collections.slug, description: collections.description }).from(collections).where(eq(collections.visible, true));
+  return Object.fromEntries(rows.flatMap((row) => (row.description ? [[row.slug, row.description]] : [])));
+}
+
+/** Where an address that is no longer used leads now, and whether for good. */
+export type MovedAddress = { to: string; permanent: boolean };
+
+/**
+ * Where each product address that is no longer used leads now, without the
+ * language part: { "/shop/old-name": { to: "/shop/new-name", permanent: true } }.
+ * Publishing a product at a new address in Studio writes these, so a link
+ * that visitors already have keeps working.
+ */
+export async function loadMovedAddresses(db: Database): Promise<Record<string, MovedAddress>> {
+  const rows = await db.select().from(redirects).where(like(redirects.fromPath, "/shop/%"));
+  return Object.fromEntries(rows.map((row) => [row.fromPath, { to: row.toPath, permanent: row.permanent }]));
 }

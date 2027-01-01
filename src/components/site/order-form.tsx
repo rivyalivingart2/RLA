@@ -22,6 +22,12 @@ type OrderFormProps = {
   product?: string;
   /** The questions of this product, or of the custom order. */
   fields: ProductField[];
+  /**
+   * The sizes and options of a product that has them: one must be chosen.
+   * `name` is the form's name for the choice, as the server reads it; each
+   * option's `label` is its name, with its price when one is set.
+   */
+  variants?: { name: string; options: { id: string; label: string }[] };
   labels: Labels;
   /** Where the privacy policy is, when it can be read. */
   privacyHref?: string;
@@ -80,7 +86,7 @@ function problemOf(control: HTMLInputElement | HTMLTextAreaElement | HTMLSelectE
  * The same form serves a product (with that product's questions) and a custom order.
  * The browser checks each step as the customer goes; the server checks everything again.
  */
-export function OrderForm({ locale, product, fields, labels, privacyHref }: OrderFormProps) {
+export function OrderForm({ locale, product, fields, variants, labels, privacyHref }: OrderFormProps) {
   const [step, setStep] = useState(0);
   const [problems, setProblems] = useState<Record<string, Problem>>({});
   const [formProblem, setFormProblem] = useState<OrderFormResult["formProblem"]>();
@@ -225,6 +231,20 @@ export function OrderForm({ locale, product, fields, labels, privacyHref }: Orde
       {formMessage ? <Notice tone="error" title={formMessage} /> : null}
 
       <fieldset {...stepProps(0)}>
+        {/* A product with sizes or options is ordered as one of them, so that is asked first. */}
+        {variants && variants.options.length > 0 ? (
+          <Field label={labels.variant} error={sentence(variants.name)} required>
+            <Select name={variants.name} defaultValue="">
+              <option value="">{labels.choose}</option>
+              {variants.options.map((option) => (
+                <option key={option.id} value={option.id}>
+                  {option.label}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        ) : null}
+
         {asked.map((field) => {
           const name = answerName(field.key);
           if (field.type === "select" && field.options.length <= 4) {

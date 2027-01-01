@@ -1,7 +1,6 @@
 import type { MetadataRoute } from "next";
 import { getFaqs, getPages, getPostList } from "@/features/content/queries";
-import { getProductSlugs } from "@/features/products/queries";
-import { collectionSeeds } from "@/features/products/types";
+import { getCollectionSlugs, getProductSlugs } from "@/features/products/queries";
 import { localePath, locales } from "@/i18n/config";
 import { siteConfig } from "@/lib/site-config";
 
@@ -13,7 +12,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     "/",
     "/shop",
     "/contact",
-    ...collectionSeeds.map((collection) => `/shop/collection/${collection.slug}`),
+    // Only the collections that have something to show: the page of a hidden collection does not open.
+    ...(await getCollectionSlugs()).map((slug) => `/shop/collection/${slug}`),
     ...(await getPages()).map((page) => (page.kind === "policy" ? `/policies/${page.slug}` : `/${page.slug}`)),
   ];
   const faqs = (await getFaqs()).map((faq) => `/faq/${faq.slug}`);

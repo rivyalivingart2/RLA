@@ -29,6 +29,7 @@ export default async function StudioOrderPage({ params }: PageProps<"/studio/ord
   const status = orderStatusDisplay[order.status];
   const facts: [string, string][] = [
     ["Piece", order.productId ? `${order.productName} (${order.productId})` : order.productName],
+    ...(order.variantName ? [["Size or option", order.variantName] as [string, string]] : []),
     ...(order.quantity > 1 ? [["Quantity", String(order.quantity)] as [string, string]] : []),
     ["Price", order.priceInr ? `₹${order.priceInr.toLocaleString("en-IN")}` : "To be confirmed"],
     ...order.answers.map(({ question, answer }) => [question, answer] as [string, string]),

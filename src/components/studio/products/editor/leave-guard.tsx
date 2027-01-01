@@ -1,0 +1,123 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useEffect, useRef } from "react";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { useWindow } from "./editor-parts";
+
+/**
+ * Stands between unsaved changes and the ways out of the page.
+ *
+ * - Closing the tab, reloading or typing another address: the browser's own
+ *   warning.
+ * - A link to another page of this site, such as a Studio menu item: the
+ *   question "Leave without saving?".
+ * - A form outside the editor, which here is the Log out button: the same
+ *   question.
+ *
+ * The browser's Back and Forward buttons cannot be stopped. Links that open a
+ * new tab are let through: they leave nothing behind.
+ */
+export function LeaveGuard({ active }: { active: boolean }) {
+  const router = useRouter();
+  // The question is gone when the person comes back to the page they chose to leave.
+  const [asking, setAsking, life] = useWindow();
+  /** What the person was about to do, to carry on with if they choose to leave. */
+  const leave = useRef<(() => void) | null>(null);
+  /** What they pressed, which gets keyboard focus back if they stay. */
+  const pressed = useRef<HTMLElement | null>(null);
+  /** Lets the form through that the person has just chosen to send. */
+  const letThrough = useRef(false);
+  const stay = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!active) return;
+
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      // Older browsers show their warning only when this is set.
+      event.returnValue = "";
+    };
+
+    const onClick = (event: MouseEvent) => {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
+      if (!(link instanceof HTMLAnchorElement) || link.hasAttribute("download")) return;
+      if (link.target && link.target !== "_self") return;
+      const to = new URL(link.href, window.location.href);
+      // Another site is the browser's warning to give. The same page is no leaving at all.
+      if (to.origin !== window.location.origin) return;
+      if (to.pathname === window.location.pathname && to.search === window.location.search) return;
+      event.preventDefault();
+      pressed.current = link;
+      leave.current = () => router.push(`${to.pathname}${to.search}${to.hash}`);
+      setAsking(true);
+    };
+
+    const onSubmit = (event: SubmitEvent) => {
+      if (letThrough.current) {
+        letThrough.current = false;
+        return;
+      }
+      const form = event.target;
+      if (event.defaultPrevented || !(form instanceof HTMLFormElement)) return;
+      const submitter = event.submitter instanceof HTMLElement ? event.submitter : null;
+      event.preventDefault();
+      pressed.current = submitter;
+      leave.current = () => {
+        letThrough.current = true;
+        form.requestSubmit(submitter);
+      };
+      setAsking(true);
+    };
+
+    window.addEventListener("beforeunload", warn);
+    // In the capture phase, so the link's own handling sees that the press was stopped.
+    window.addEventListener("click", onClick, true);
+    window.addEventListener("submit", onSubmit, true);
+    return () => {
+      window.removeEventListener("beforeunload", warn);
+      window.removeEventListener("click", onClick, true);
+      window.removeEventListener("submit", onSubmit, true);
+    };
+  }, [active, router, setAsking]);
+
+  return (
+    <Dialog key={life} open={asking} onOpenChange={setAsking}>
+      <DialogContent
+        role="alertdialog"
+        title="Leave without saving?"
+        description="This page has changes that are not saved. Save the draft first if you want to keep them."
+        closeLabel="Close"
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          stay.current?.focus();
+        }}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          pressed.current?.focus();
+        }}
+      >
+        <div className="flex flex-wrap gap-3">
+          <Button ref={stay} variant="outline" size="sm" className="min-h-11" onClick={() => setAsking(false)}>
+            Stay on this page
+          </Button>
+          <Button
+            variant="danger"
+            size="sm"
+            className="min-h-11"
+            onClick={() => {
+              const go = leave.current;
+              leave.current = null;
+              setAsking(false);
+              go?.();
+            }}
+          >
+            Leave without saving
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}

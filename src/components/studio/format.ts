@@ -5,3 +5,6 @@ const dateFormat = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeZ
 export const dateTime = (value: Date) => dateTimeFormat.format(value);
 /** A calendar date stored as YYYY-MM-DD. */
 export const calendarDate = (value: string) => dateFormat.format(new Date(`${value}T00:00:00Z`));
+
+/** A number with its noun: counted(1, "product", "products") is "1 product", counted(40, "product", "products") is "40 products". */
+export const counted = (count: number, one: string, many: string) => `${count.toLocaleString("en-IN")} ${count === 1 ? one : many}`;

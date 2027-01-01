@@ -1,0 +1,173 @@
+"use client";
+
+import { memo, useId, useRef, useState, type ReactNode } from "react";
+import { counted } from "@/components/studio/format";
+import { Sortable } from "@/components/studio/sortable";
+import { Field } from "@/components/ui/field";
+import { Select } from "@/components/ui/input";
+import type { StudioMedia } from "@/features/media/studio";
+import { docLimits } from "@/features/products/doc";
+import { newUid, problemsOfRow, type EditorPicture, type PictureRow } from "./editor-doc";
+import { Hint, putIn, RemoveButton, RemovedNote, Section, useRemoved } from "./editor-parts";
+import { TextField, Translations } from "./localized-field";
+import { MediaPicker } from "./media-picker";
+import { Thumb } from "./thumb";
+
+type PicturesEditorProps = {
+  /** The id of the part's heading. */
+  id: string;
+  images: PictureRow[];
+  onChange: (images: PictureRow[]) => void;
+  /** The problems to point out at their fields, in the words of the checklist. */
+  shown: string[];
+  /** The library pictures the saved product uses, by their id. */
+  pictures: Record<string, EditorPicture>;
+};
+
+/** What a picture is called on its buttons and in what a screen reader hears: its description, cut short, or its place. */
+function nameOf(image: PictureRow, index: number): string {
+  const alt = image.alt.en.trim();
+  if (!alt) return `picture ${index + 1}`;
+  return `the picture "${alt.length > 60 ? `${alt.slice(0, 57)}…` : alt}"`;
+}
+
+/** Problems that are about the list as a whole. */
+const listProblems = ["Add at least one picture.", "Only one picture can be the room scene.", "The same picture is in the list twice. Remove one."];
+
+/**
+ * The fifth part: the product's pictures in the order visitors see them. Each
+ * has a description, which is required, and is either a gallery picture or
+ * the one room scene. "Add pictures" opens the library. Drawn again only
+ * when the pictures or what is said about them change.
+ */
+export const PicturesEditor = memo(function PicturesEditor({ id, images, onChange, shown, pictures }: PicturesEditorProps) {
+  const { removed, back, remember, takeBack, undoButton } = useRemoved<PictureRow>();
+  /** Pictures picked from the library since the page was loaded. The page learns of them when the draft is saved. */
+  const [picked, setPicked] = useState<Record<string, EditorPicture>>({});
+  const [note, setNote] = useState("");
+  const addButton = useRef<HTMLButtonElement>(null);
+  const room = docLimits.images - images.length;
+
+  const change = (index: number, patch: Partial<PictureRow>) => onChange(images.map((image, place) => (place === index ? { ...image, ...patch } : image)));
+
+  /** A product has one room scene at most, so choosing it for a picture takes it from the picture that had it. */
+  const setRole = (index: number, role: PictureRow["role"]) => {
+    const had = role === "scene" ? images.findIndex((image, place) => place !== index && image.role === "scene") : -1;
+    onChange(images.map((image, place) => (place === index ? { ...image, role } : role === "scene" && image.role === "scene" ? { ...image, role: "gallery" } : image)));
+    setNote(had >= 0 ? `Picture ${index + 1} is the room scene now, so picture ${had + 1} is a gallery picture again.` : "");
+  };
+
+  const add = (chosen: StudioMedia[]) => {
+    setPicked({ ...picked, ...Object.fromEntries(chosen.map((picture) => [picture.id, { src: picture.src, visualization: picture.visualization }])) });
+    onChange([...images, ...chosen.map((picture): PictureRow => ({ uid: newUid(), mediaId: picture.id, role: "gallery", alt: picture.alt }))]);
+    setNote(`${counted(chosen.length, "picture", "pictures")} added at the end of the list. Check ${chosen.length === 1 ? "its description" : "their descriptions"}.`);
+  };
+  const remove = (index: number) => {
+    const image = images[index];
+    onChange(images.filter((_, place) => place !== index));
+    remember(image, index, nameOf(image, index));
+    setNote("");
+  };
+  const undo = () => {
+    const last = takeBack();
+    if (!last) return;
+    onChange(putIn(images, last.index, last.item));
+    requestAnimationFrame(() => addButton.current?.focus());
+  };
+
+  return (
+    <Section
+      id={id}
+      title="Pictures"
+      note="The first picture is the main one. Product pictures are design visualizations and keep that caption on the website. A description is kept with its picture in the library, so it changes wherever the picture is used."
+    >
+      {listProblems
+        .filter((problem) => shown.includes(problem))
+        .map((problem) => (
+          <Hint key={problem} tone="warning">
+            {problem}
+          </Hint>
+        ))}
+      {images.length > 0 ? (
+        <Sortable items={images} idOf={(image) => image.uid} nameOf={nameOf} onReorder={onChange} label="Pictures, in the order visitors see them" className="flex flex-col gap-3">
+          {(image, index, controls) => (
+            <PictureCard
+              image={image}
+              index={index}
+              picture={picked[image.mediaId] ?? pictures[image.mediaId]}
+              controls={controls}
+              problems={problemsOfRow(shown, "Picture", index)}
+              onChange={(patch) => change(index, patch)}
+              onRole={(role) => setRole(index, role)}
+              onRemove={() => remove(index)}
+            />
+          )}
+        </Sortable>
+      ) : (
+        <Hint>This product has no pictures yet.</Hint>
+      )}
+      <p role="status" className={note ? "text-(length:--text-small) text-muted" : "sr-only"}>
+        {note}
+      </p>
+      <RemovedNote removed={removed} back={back} onUndo={undo} buttonRef={undoButton} />
+      {room > 0 ? <MediaPicker used={images.map((image) => image.mediaId)} room={room} onAdd={add} buttonRef={addButton} /> : <Hint>A product may have up to {docLimits.images} pictures.</Hint>}
+    </Section>
+  );
+});
+
+type PictureCardProps = {
+  image: PictureRow;
+  index: number;
+  picture: EditorPicture | undefined;
+  /** The drag handle and the move buttons, from the sortable list. */
+  controls: ReactNode;
+  problems: string[];
+  onChange: (patch: Partial<PictureRow>) => void;
+  onRole: (role: PictureRow["role"]) => void;
+  onRemove: () => void;
+};
+
+/** One picture: what it looks like, its description in three languages and where it is used. */
+function PictureCard({ image, index, picture, controls, problems, onChange, onRole, onRemove }: PictureCardProps) {
+  const title = useId();
+  const gone = problems.find((problem) => problem.includes("no longer in the library"));
+  return (
+    <div role="group" aria-labelledby={title} className="card p-4">
+      <div className="flex items-start gap-3">
+        <Thumb picture={picture} sizes="96px" className="size-20 sm:size-24" />
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-x-2">
+            <p id={title} className="mr-auto font-semibold">
+              Picture {index + 1}
+              {index === 0 ? <span className="font-normal text-muted">, the main picture</span> : null}
+            </p>
+            {controls}
+            <RemoveButton name={nameOf(image, index)} onClick={onRemove} />
+          </div>
+          {picture?.visualization ? <p className="type-caption">Design visualization</p> : null}
+          {picture && !picture.src ? <Hint tone="warning">This picture cannot be shown yet, so visitors will not see it.</Hint> : null}
+          {gone || !picture ? <Hint tone="warning">{gone ?? "This picture is no longer in the library. Remove it from the product."}</Hint> : null}
+        </div>
+      </div>
+      <div className="mt-3 flex flex-col gap-4">
+        <TextField
+          label="Description (alt text)"
+          hint="Says what the picture shows, for people who cannot see it and for search engines."
+          error={problems.find((problem) => problem.includes("needs a description"))}
+          value={image.alt.en}
+          onChange={(en) => onChange({ alt: { ...image.alt, en } })}
+          max={docLimits.alt}
+          rows={2}
+          required
+        />
+        <Field label="Role" hint="A room scene shows the piece in a room. A product has one at most." className="sm:max-w-64">
+          <Select value={image.role} onChange={(event) => onRole(event.target.value === "scene" ? "scene" : "gallery")}>
+            <option value="gallery">Gallery</option>
+            <option value="scene">Room scene</option>
+          </Select>
+        </Field>
+        <Translations items={[{ label: "Description", text: image.alt, onChange: (alt) => onChange({ alt }), max: docLimits.alt, rows: 2 }]} />
+      </div>
+    </div>
+  );
+}

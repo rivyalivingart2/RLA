@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect, redirect } from "next/navigation";
 import { OrderForm } from "@/components/site/order-form";
 import { getPage } from "@/features/content/queries";
-import { orderQuestions } from "@/features/orders/schema";
-import { getProductBySlug, getProductSlugs } from "@/features/products/queries";
+import { orderQuestions, variantField } from "@/features/orders/schema";
+import { priceText } from "@/features/products/price";
+import { getMovedProduct, getProductBySlug, getProductSlugs } from "@/features/products/queries";
 import { format } from "@/i18n/dictionaries";
 import { getText } from "@/i18n/server";
 
@@ -30,10 +31,24 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 /** The order form for one product: its own questions, then delivery and the customer's details. */
 export default async function ProductOrderPage({ params }: Props) {
   const { locale, t, href } = await getText();
-  const product = await getProductBySlug((await params).product, locale);
-  if (!product) notFound();
+  const slug = (await params).product;
+  const product = await getProductBySlug(slug, locale);
+  if (!product) {
+    // The product has a new address: its order form is at the new address too.
+    const moved = await getMovedProduct(slug);
+    if (moved) (moved.permanent ? permanentRedirect : redirect)(href(`${moved.to}/order`));
+    notFound();
+  }
   const image = product.images[0];
   const privacy = await getPage("privacy");
+  // The sizes and options to choose from. One with no price of its own is made at the product's price.
+  // Prices are named only when at least one is set; otherwise every choice would say "Price on request".
+  const prices = product.variants.map((variant) => variant.priceInr ?? product.priceInr);
+  const priced = prices.some(Boolean);
+  const options = product.variants.map((variant, index) => ({
+    id: variant.id,
+    label: priced ? `${variant.name} (${priceText(prices[index], locale, t.common.priceOnRequest)})` : variant.name,
+  }));
 
   return (
     <div className="section">
@@ -48,7 +63,14 @@ export default async function ProductOrderPage({ params }: Props) {
             <p className="mt-4 text-warning">{t.order.noScript}</p>
           </noscript>
           <div className="mt-8">
-            <OrderForm locale={locale} product={product.slug} fields={orderQuestions(product.fields)} labels={t.order} privacyHref={privacy ? href("/policies/privacy") : undefined} />
+            <OrderForm
+              locale={locale}
+              product={product.slug}
+              fields={orderQuestions(product.fields)}
+              variants={{ name: variantField, options }}
+              labels={t.order}
+              privacyHref={privacy ? href("/policies/privacy") : undefined}
+            />
           </div>
         </div>
 

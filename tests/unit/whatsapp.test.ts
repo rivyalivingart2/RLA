@@ -27,6 +27,12 @@ test("message carries every order detail", () => {
   assert.match(message, /studio\/orders\/RLA-1042/);
 });
 
+test("the size or option ordered has its own line, under the product", () => {
+  assert.doesNotMatch(buildOrderMessage(order), /Size or option/, "a product without variants has no such line");
+  const lines = buildOrderMessage({ ...order, variantName: "Large, 60 cm" }).split("\n");
+  assert.deepEqual(lines.slice(2, 5), ["Product: Ocean wave wall clock", "Size or option: Large, 60 cm", "Price: ₹1,25,000"]);
+});
+
 test("missing optional details get a clear fallback", () => {
   const message = buildOrderMessage({
     ...order,

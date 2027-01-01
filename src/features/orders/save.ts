@@ -13,6 +13,9 @@ export type NewOrder = OrderDetails & {
   productId: string | null;
   /** The product's English name, copied in so the order still reads right if the product changes. */
   productName: string;
+  /** The English name of the size or option chosen (`variantId`), copied in for the same reason. */
+  variantName?: string;
+  /** The price of the size or option chosen, or else the product's. Empty while it is still to be quoted. */
   priceInr: number | null;
   locale: Locale;
   photos: PreparedImage[];
@@ -33,6 +36,8 @@ export async function saveOrder(db: Db, order: NewOrder, now = new Date()): Prom
       orderCode,
       productId: order.productId,
       productName: order.productName,
+      variantId: order.variantId ?? null,
+      variantName: order.variantName ?? null,
       priceInr: order.priceInr,
       quantity: order.quantity,
       answers: order.answers,
@@ -61,6 +66,8 @@ export type OrderReceipt = {
   status: OrderStatus;
   productId: string | null;
   productName: string;
+  /** The size or option ordered, for a product that has them. */
+  variantName: string | null;
   priceInr: number | null;
   quantity: number;
   answers: OrderAnswer[];
@@ -89,6 +96,7 @@ export async function getOrderReceipt(db: Db, orderCode: string, now = new Date(
     status: order.status,
     productId: order.productId,
     productName: order.productName,
+    variantName: order.variantName,
     priceInr: order.priceInr,
     quantity: order.quantity,
     answers: order.answers,

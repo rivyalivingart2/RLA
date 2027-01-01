@@ -30,6 +30,14 @@ export type CatalogueField = {
   visibleWhen?: FieldCondition;
 };
 
+/** A size or option of a product that a customer can choose when ordering. */
+export type CatalogueVariant = {
+  id: string;
+  name: LocalizedText;
+  /** Whole rupees. Missing means the product's own price applies. */
+  priceInr?: number;
+};
+
 export type CatalogueProduct = {
   /** The product's reference, such as DP001. */
   id: string;
@@ -44,6 +52,8 @@ export type CatalogueProduct = {
   /** In display order. The first is the main picture. */
   images: CatalogueImage[];
   fields: CatalogueField[];
+  /** The sizes and options on offer, in order. Empty for a product that has none. */
+  variants: CatalogueVariant[];
   /** Whole rupees. Missing means "Price on request". */
   priceInr?: number;
   deliveryDays?: number;
@@ -62,9 +72,11 @@ export type ProductField = Omit<CatalogueField, "label" | "hint" | "options"> & 
   options: { value: string; label: string }[];
 };
 
+export type ProductVariant = Omit<CatalogueVariant, "name"> & { name: string };
+
 export type Product = Omit<
   CatalogueProduct,
-  "name" | "subtitle" | "story" | "material" | "dimensions" | "category" | "collection" | "images" | "fields"
+  "name" | "subtitle" | "story" | "material" | "dimensions" | "category" | "collection" | "images" | "fields" | "variants"
 > & {
   name: string;
   subtitle: string;
@@ -75,6 +87,7 @@ export type Product = Omit<
   collection: { slug: string; name: string };
   images: ProductImage[];
   fields: ProductField[];
+  variants: ProductVariant[];
 };
 
 /** Picks one language of a product. Text that is not translated yet falls back to English. */
@@ -95,6 +108,7 @@ export function localizeProduct(product: CatalogueProduct, locale: Locale): Prod
       hint: field.hint ? pick(field.hint, locale) : undefined,
       options: field.options.map((option) => ({ value: option.value, label: pick(option.label, locale) })),
     })),
+    variants: product.variants.map((variant) => ({ ...variant, name: pick(variant.name, locale) })),
   };
 }
 
@@ -228,6 +242,7 @@ export function catalogueFromSeed(documents: unknown[]): CatalogueProduct[] {
         max: field.max,
         visibleWhen: field.visibleWhen,
       })),
+      variants: [],
       priceInr: seed.priceInr ?? undefined,
       deliveryDays: undefined,
       featured: false,
