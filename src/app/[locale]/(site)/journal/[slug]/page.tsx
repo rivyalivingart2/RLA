@@ -6,6 +6,7 @@ import { getMovedPost, getPost, getPostList } from "@/features/content/queries";
 import { isLocale } from "@/i18n/config";
 import { pick } from "@/i18n/localized";
 import { getText } from "@/i18n/server";
+import { slugParams } from "@/lib/static-params";
 
 type Props = PageProps<"/[locale]/journal/[slug]">;
 
@@ -16,7 +17,7 @@ type Props = PageProps<"/[locale]/journal/[slug]">;
 export const ensureStatic = "navigation";
 
 export async function generateStaticParams() {
-  return (await getPostList()).map((post) => ({ slug: post.slug }));
+  return slugParams((await getPostList()).map((post) => post.slug));
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {

@@ -3,7 +3,7 @@ import { useId } from "react";
 import { counted, dateTime, fileSize } from "@/components/studio/format";
 import type { MediaKind } from "@/features/media/rules";
 import type { MediaItem, MediaPlace, MediaUse } from "@/features/media/studio";
-import { shows, videosWait } from "../words";
+import { filmsPlace, shows } from "../words";
 
 const typeNames: Record<string, string> = { "image/webp": "WebP", "image/jpeg": "JPG", "image/png": "PNG", "image/avif": "AVIF", "video/mp4": "MP4", "video/webm": "WebM" };
 
@@ -47,7 +47,7 @@ export function ItemUses({ uses, kind }: { uses: MediaUse[]; kind: MediaKind }) 
         {uses.length > 0 ? `Used in ${counted(uses.length, "place", "places")}` : "Where it is used"}
       </h2>
       {uses.length === 0 ? (
-        <p className="mt-2 text-muted">Not used anywhere yet.{kind === "video" ? ` ${videosWait}` : null}</p>
+        <p className="mt-2 text-muted">Not used anywhere yet.{kind === "video" ? ` ${filmsPlace}` : null}</p>
       ) : (
         <ul role="list" className="mt-1">
           {uses.map((use) => {

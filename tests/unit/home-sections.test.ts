@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { eq, inArray } from "drizzle-orm";
 import { neonExecutor } from "../../src/db/neon-executor";
-import { blogPosts, homeSections, media, products, staff as staffTable } from "../../src/db/schema";
+import { blogPosts, creationImages, creations, homeSections, instagramPosts, media, products, staff as staffTable, testimonials } from "../../src/db/schema";
 import { seedProductsIfEmpty } from "../../src/db/seed";
 import { discardRecordDraft, getStudioRecord, listRecordRevisions, publishRecord, restoreRecord, saveRecordDraft } from "../../src/features/content/records";
 import { loadHomeSections, loadNewArrivals } from "../../src/features/home/load";
@@ -65,7 +65,7 @@ test("the site's own words fit the limits of their own fields", () => {
     assert.deepEqual(changedSectionParts(key, nothing, doc), [], "a section that reads like the site's own has not changed");
     assert.deepEqual(onlyChangedWords(key, doc).texts, {}, "and nothing of it is kept");
   }
-  assert.deepEqual(ready, ["hero", "collections", "arrivals", "each", "steps", "custom", "journal"]);
+  assert.deepEqual(ready, [...homeSectionKeys], "every section is built");
   assert.deepEqual(homeSectionKeys.filter((key) => !homeSectionDefs[key].canMove || !homeSectionDefs[key].canHide), ["hero"]);
 });
 
@@ -121,6 +121,9 @@ test("with nothing saved the home page reads exactly as the site's own texts, in
     assert.deepEqual(texts.collections, { heading: t.home.collectionsTitle, button: t.home.seeCollection });
     assert.deepEqual(texts.each, { heading: t.home.eachLead, accent: t.home.eachAccent, body: t.home.eachBody, button: t.home.eachAll });
     assert.deepEqual(Object.values(texts.steps), [t.home.stepsLead, t.home.stepsAccent, t.home.stepsBody, t.home.step1Title, t.home.step1Text, t.home.step2Title, t.home.step2Text, t.home.step3Title, t.home.step3Text]);
+    assert.deepEqual(texts.creations, { heading: t.home.creationsLead, accent: t.home.creationsAccent, body: t.home.creationsBody, button: t.home.creationsAction });
+    assert.deepEqual(texts.testimonials, { heading: t.home.testimonialsLead, accent: t.home.testimonialsAccent, body: t.home.testimonialsBody, button: t.home.testimonialsAction });
+    assert.deepEqual(texts.instagram, { heading: t.home.instagramLead, accent: t.home.instagramAccent, body: t.home.instagramBody, button: t.home.instagramAction });
     assert.deepEqual(texts.custom, { heading: t.home.customLead, accent: t.home.customAccent, body: t.home.customBody, button: t.home.customAction });
     assert.ok(sections.every(({ pictures }) => Object.values(pictures).every((picture) => picture === null)), "and the site picks the pictures itself");
   }
@@ -195,10 +198,10 @@ test("words and pictures wait as a draft; the owner publishes them", async () =>
 test("the owner moves and hides sections, and visitors see it at once", async () => {
   const { db, owner, helper } = await studio();
   const onSite = async () => (await loadHomeSections(db, "en")).map(({ key }) => key);
-  const order: HomeSectionKey[] = ["journal", "collections", "custom", "arrivals", "each", "steps"];
+  const order: HomeSectionKey[] = ["journal", "collections", "testimonials", "custom", "arrivals", "instagram", "each", "steps", "creations"];
   assert.equal(await arrangeHome(db, helper, order), "forbidden");
   assert.equal(await arrangeHome(db, owner, order.slice(1)), "unknown", "a section is missing");
-  assert.equal(await arrangeHome(db, owner, [...order, "creations"]), "unknown", "one that is not built yet");
+  assert.equal(await arrangeHome(db, owner, [...order, "an-old-section"]), "unknown");
   assert.equal(await arrangeHome(db, owner, ["journal", "journal", ...order.slice(2)]), "unknown");
   assert.deepEqual(await onSite(), ready);
 
@@ -206,7 +209,7 @@ test("the owner moves and hides sections, and visitors see it at once", async ()
   assert.ok(draft.ok);
   assert.equal(await arrangeHome(db, owner, ["hero", ...order]), "done");
   assert.deepEqual(await onSite(), ["hero", ...order]);
-  assert.deepEqual(arrangedSections(await db.select().from(homeSections)).map(({ key }) => key), ["hero", "creations", "journal", "collections", "custom", "arrivals", "each", "testimonials", "instagram", "steps"], "sections that are not built yet keep their places between the others");
+  assert.deepEqual(arrangedSections(await db.select().from(homeSections)).map(({ key }) => key), ["hero", ...order]);
   assert.equal((await open(db, helper, "steps")).version, draft.version, "moving is no save: the helper's open editor meets no conflict");
 
   assert.equal(await showHomeSection(db, helper, "each", false), "forbidden");
@@ -231,8 +234,22 @@ test("the owner moves and hides sections, and visitors see it at once", async ()
   assert.deepEqual([line("steps").hasDraft, line("steps").draftBy, line("each").hasDraft, line("custom").updatedAt], [true, "Helper", false, null]);
   assert.equal(line("arrivals").waitsFor, "Visitors see it once 2 products were published in the last 120 days. Now there are none.");
   assert.equal(line("journal").waitsFor, "Visitors see it once an article is published.");
+  assert.equal(line("creations").waitsFor, "Visitors see it once a creation is published.");
+  assert.equal(line("testimonials").waitsFor, "Visitors see it once a testimonial is published.");
+  assert.equal(line("instagram").waitsFor, "Visitors see it once a post is shown under Instagram.");
   await db.insert(blogPosts).values({ slug: "a", title: { en: "A" }, status: "published", publishedAt: minute(1) });
-  assert.equal((await listHomeSections(db, helper)).find(({ key }) => key === "journal")?.waitsFor, undefined);
+  const waits = async (key: HomeSectionKey) => (await listHomeSections(db, helper)).find((section) => section.key === key)?.waitsFor;
+  assert.equal(await waits("journal"), undefined);
+
+  // Each waits until there is one that visitors may see: a draft, or a post that is hidden, is none.
+  const [photo] = await db.insert(media).values({ url: "/media/test.webp", alt: { en: "A test picture" }, contentType: "image/webp", visualization: false }).returning({ id: media.id });
+  const [creation] = await db.insert(creations).values({ slug: "test-entry-one", title: { en: "Test entry one" } }).returning({ id: creations.id });
+  await db.insert(creationImages).values({ creationId: creation.id, mediaId: photo.id });
+  await db.insert(testimonials).values({ quote: { en: "Words of test entry one." }, authorName: "Test person one", source: "", permission: "", status: "hidden" });
+  await db.insert(instagramPosts).values({ url: "https://www.instagram.com/p/TESTcode1/", visible: false });
+  for (const key of ["creations", "testimonials", "instagram"] as const) assert.ok(await waits(key), key);
+  await db.batch([db.update(creations).set({ status: "published" }), db.update(testimonials).set({ status: "published" }), db.update(instagramPosts).set({ visible: true })]);
+  for (const key of ["creations", "testimonials", "instagram"] as const) assert.equal(await waits(key), undefined, key);
 });
 
 test("new arrivals are what was published in Studio lately, never the products that came with the site", async () => {

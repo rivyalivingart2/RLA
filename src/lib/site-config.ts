@@ -14,20 +14,24 @@ export const siteConfig = {
  * Links shown in the public site's header and footer. `key` names the label in
  * the dictionaries. A link with a `page` is shown only while that page (its
  * address in the `pages` table) may be seen by visitors, and one with a `list`
- * only while there is something in it: `openNav` says which those are.
+ * only while there is something in it: `openNav` says which those are. `bar`
+ * is false for one that stands in the phone menu and the footer only, because
+ * the bar at the top has no room for it on a small computer.
  */
 export const siteNav = [
-  { path: "/shop", key: "shop", page: null, list: null },
-  { path: "/about", key: "about", page: "about", list: null },
-  { path: "/journal", key: "journal", page: null, list: "journal" },
-  { path: "/faq", key: "faq", page: null, list: "faq" },
-  { path: "/saved", key: "saved", page: null, list: null },
-  { path: "/contact", key: "contact", page: null, list: null },
+  { path: "/shop", key: "shop", page: null, list: null, bar: true },
+  { path: "/creations", key: "creations", page: null, list: "creations", bar: true },
+  { path: "/about", key: "about", page: "about", list: null, bar: true },
+  { path: "/journal", key: "journal", page: null, list: "journal", bar: true },
+  { path: "/testimonials", key: "testimonials", page: null, list: "testimonials", bar: false },
+  { path: "/faq", key: "faq", page: null, list: "faq", bar: true },
+  { path: "/saved", key: "saved", page: null, list: null, bar: true },
+  { path: "/contact", key: "contact", page: null, list: null, bar: true },
 ] as const;
 
-/** The links of `siteNav` that lead to something: `pages` are the pages visitors may read, the others how many articles and questions there are. */
-export const openNav = ({ pages, journal, faq }: { pages: ReadonlySet<string>; journal: number; faq: number }) =>
-  siteNav.filter(({ page, list }) => (!page || pages.has(page)) && (!list || { journal, faq }[list] > 0));
+/** The links of `siteNav` that lead to something: `pages` are the pages visitors may read, the others how many articles and questions there are, and whether there is a creation and a testimonial. */
+export const openNav = ({ pages, ...lists }: { pages: ReadonlySet<string>; journal: number; faq: number; creations: boolean; testimonials: boolean }) =>
+  siteNav.filter(({ page, list }) => (!page || pages.has(page)) && (!list || Boolean(lists[list])));
 
 /** Smaller links in the footer, before the policies. */
 export const footerNav = [
@@ -42,6 +46,9 @@ export const studioNav = [
   { href: "/studio/reviews", label: "Reviews", ownerOnly: true },
   { href: "/studio/pages", label: "Content", ownerOnly: false },
   { href: "/studio/products", label: "Products", ownerOnly: false },
+  { href: "/studio/creations", label: "Creations", ownerOnly: false },
+  { href: "/studio/testimonials", label: "Testimonials", ownerOnly: false },
+  { href: "/studio/instagram", label: "Instagram", ownerOnly: false },
   { href: "/studio/media", label: "Photos and videos", ownerOnly: false },
   { href: "/studio/staff", label: "Staff", ownerOnly: true },
   { href: "/studio/settings", label: "Settings", ownerOnly: true },

@@ -5,29 +5,38 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getDb } from "@/db/client";
 import { contentStatuses } from "@/db/schema";
+import { creationLimits } from "@/features/creations/doc";
 import type { Conflict, EditorAnswer } from "@/features/editing/types";
 import { homeSectionDefs, isHomeSectionKey } from "@/features/home/sections";
 import { slugPattern, textSchema } from "@/features/products/doc";
 import type { ActionState } from "@/features/staff/actions";
 import { logActivity, type Staff } from "@/features/staff/store";
+import { testimonialLimits } from "@/features/testimonials/doc";
 import { loginEnded } from "@/lib/auth/constants";
 import { requireOwner, requireStaff } from "@/lib/auth/session";
 import { contentLimits } from "./docs";
 import {
+  arrangeRecords,
+  createCreation,
   createFaq,
   createPost,
+  createTestimonial,
   countRecords,
   deleteFaq,
+  deleteForGood,
   discardRecordDraft,
+  logConsentRecord,
+  logName,
   publishRecord,
   recordById,
   recordSchema,
   restoreRecord,
   saveRecordDraft,
   setRecordStatus,
-  type ListedKind,
+  type ConsentKind,
   type RecordDocs,
   type RecordKind,
+  type StatusKind,
   type StatusResult,
 } from "./records";
 
@@ -35,11 +44,19 @@ import {
 type RecordRef<K extends RecordKind> = { kind: K; id: string; version: number };
 type Answer<K extends RecordKind> = Promise<EditorAnswer<RecordDocs[K]>>;
 
-const recordKinds = ["page", "post", "faq", "home"] as const;
-const listedKinds = ["page", "post", "faq"] as const;
+const consentKinds = ["creation", "testimonial"] as const;
+const statusKinds = ["page", "post", "faq", ...consentKinds] as const;
+const recordKinds = [...statusKinds, "home"] as const;
 /** The cached part of the public site that shows each kind. */
-const tags = { page: "pages", post: "journal", faq: "faqs", home: "pages" } as const;
-const words = { page: ["page", "pages"], post: ["article", "articles"], faq: ["question", "questions"], home: ["section", "sections"] } as const;
+const tags = { page: "pages", post: "journal", faq: "faqs", home: "pages", creation: "creations", testimonial: "testimonials" } as const;
+const words = {
+  page: ["page", "pages"],
+  post: ["article", "articles"],
+  faq: ["question", "questions"],
+  home: ["section", "sections"],
+  creation: ["creation", "creations"],
+  testimonial: ["testimonial", "testimonials"],
+} as const;
 
 /** The save count the editor loaded. No larger than the database can count. */
 const version = z.number().int().min(1).max(2_147_483_647);
@@ -72,8 +89,15 @@ async function shownNow<K extends RecordKind>(staff: Staff, kind: K, id: string)
 function nameOf(kind: RecordKind, id: string, doc: RecordDocs[RecordKind] | undefined): string {
   if (isHomeSectionKey(id)) return `the home page, ${homeSectionDefs[id].name}`;
   const title = doc && "question" in doc ? doc.question.en : doc && "title" in doc ? doc.title.en : "";
+  if (isConsentKind(kind)) return logName(kind, title);
   return `the ${words[kind][0]} "${title || "without a title"}"`;
 }
+
+const isConsentKind = (kind: RecordKind): kind is ConsentKind => (consentKinds as readonly string[]).includes(kind);
+
+/** Writes the activity line of a change to one record. */
+const logChange = (staff: Staff, kind: RecordKind, id: string, action: string, summary: string) =>
+  isConsentKind(kind) ? logConsentRecord(getDb(), staff, kind, id, `${kind}.${action}`, summary) : logActivity(getDb(), staff, `${kind}.${action}`, summary, { type: kind, id });
 
 /** Saves the editor's work as a draft: `{ kind, id, version, doc }`. Visitors see nothing of it. "Save mine anyway" sends the version the conflict named. */
 export async function saveRecordDraftAction<K extends RecordKind>(input: RecordRef<K> & { doc: RecordDocs[K] }): Answer<K> {
@@ -88,7 +112,7 @@ export async function saveRecordDraftAction<K extends RecordKind>(input: RecordR
   const doc = parsed.data.doc;
   const result = await saveRecordDraft(getDb(), staff, kind, id, ref.data.version, doc);
   if (!result.ok) return refused(kind, result);
-  await logActivity(getDb(), staff, `${kind}.draft`, `Saved a draft of ${nameOf(kind, id, doc)}`, { type: kind, id });
+  await logChange(staff, kind, id, "draft", `Saved a draft of ${nameOf(kind, id, doc)}`);
   refresh();
   return { ok: true, version: result.version, message: "Draft saved. Visitors do not see it until the owner publishes it." };
 }
@@ -104,7 +128,7 @@ export async function discardRecordDraftAction<K extends RecordKind>(input: Reco
   const result = await discardRecordDraft(getDb(), staff, kind, id, ref.data.version);
   if (!result.ok) return refused(kind, result);
   const { doc, name } = await shownNow(staff, kind, id);
-  await logActivity(getDb(), staff, `${kind}.discard`, `Discarded the draft of ${name}`, { type: kind, id });
+  await logChange(staff, kind, id, "discard", `Discarded the draft of ${name}`);
   refresh();
   return { ok: true, version: result.version, message: "Draft discarded.", doc };
 }
@@ -134,7 +158,7 @@ export async function publishRecordAction<K extends RecordKind>(input: RecordRef
   updateTag(tags[kind]);
   if (result.version === ref.data.version) return { ok: true, version: result.version, message: `This ${one} is already published as it is. There was nothing new to publish.` };
   const { doc, name } = await shownNow(owner, kind, id);
-  await logActivity(getDb(), owner, `${kind}.publish`, `Published ${name}${result.changed.length > 0 ? ` (${result.changed.join(", ")})` : ""}`, { type: kind, id });
+  await logChange(owner, kind, id, "publish", `Published ${name}${result.changed.length > 0 ? ` (${result.changed.join(", ")})` : ""}`);
   return { ok: true, version: result.version, message: result.hidden ? "Published, but this section is hidden. Visitors see it once it is shown again." : "Published. Visitors see this version now.", doc };
 }
 
@@ -150,7 +174,7 @@ export async function restoreRecordAction<K extends RecordKind>(input: RecordRef
   const result = await restoreRecord(getDb(), staff, kind, id, revision.data.revisionId, ref.data.version);
   if (!result.ok) return result.reason === "unknown" ? { ok: false, error: "That earlier version could not be found." } : refused(kind, result);
   const { doc, name } = await shownNow(staff, kind, id);
-  await logActivity(getDb(), staff, `${kind}.restore`, `Brought back an earlier version of ${name} as a draft`, { type: kind, id });
+  await logChange(staff, kind, id, "restore", `Brought back an earlier version of ${name} as a draft`);
   refresh();
   const gone = result.leftOut === 0 ? "" : result.leftOut === 1 ? " One of its pictures is no longer in the library, so it was left out." : ` ${result.leftOut} of its pictures are no longer in the library, so they were left out.`;
   return { ok: true, version: result.version, message: `That version is now the draft.${gone} Check it, then publish it.`, doc };
@@ -159,11 +183,11 @@ export async function restoreRecordAction<K extends RecordKind>(input: RecordRef
 /** What a change of status answers. `refused` names every record that could not be published, with the reasons. */
 export type RecordStatusState = ActionState & { refused?: StatusResult["refused"] };
 
-const counted = (kind: ListedKind, total: number) => `${total} ${words[kind][total === 1 ? 0 : 1]} ${total === 1 ? "is" : "are"}`;
+const counted = (kind: StatusKind, total: number) => `${total} ${words[kind][total === 1 ? 0 : 1]} ${total === 1 ? "is" : "are"}`;
 const statusWords = { published: "published now", hidden: "hidden from the website now", draft: "a draft again", shown: "on the website again" } as const;
 
 /** The changed records for the activity log, each by its address, so that it says later which ones they were. */
-async function namesOf(owner: Staff, kind: ListedKind, changed: StatusResult["changed"]): Promise<string> {
+async function namesOf(owner: Staff, kind: StatusKind, changed: StatusResult["changed"]): Promise<string> {
   const [one, many] = words[kind];
   if (changed.length === 1) return `the ${one} "${changed[0].title}"`;
   const all = changed.length === (await countRecords(getDb(), owner, kind));
@@ -174,15 +198,16 @@ async function namesOf(owner: Staff, kind: ListedKind, changed: StatusResult["ch
  * Publishes the ticked records of one kind, hides them, or returns them to
  * draft. Only the owner may. The form sends `kind`, `status` (published,
  * hidden, draft, or `shown` to show hidden ones again as they were published
- * before, without their drafts) and, for each ticked record, a `slug` and the
- * `version` its list showed. Without the versions nothing is published,
- * because the owner may not have seen what is there by now.
+ * before, without their drafts) and, for each ticked record, a `slug` (the id
+ * of a testimonial) and the `version` its list showed. Without the versions
+ * nothing is published, because the owner may not have seen what is there by
+ * now.
  */
 export async function setRecordStatusAction(formData: FormData): Promise<RecordStatusState> {
   const owner = await requireOwner({ stay: true });
   if (!owner) return { error: loginEnded };
   const parsed = z
-    .object({ kind: z.enum(listedKinds), status: z.enum([...contentStatuses, "shown"]), slugs, versions: z.array(z.coerce.number().pipe(version)) })
+    .object({ kind: z.enum(statusKinds), status: z.enum([...contentStatuses, "shown"]), slugs, versions: z.array(z.coerce.number().pipe(version)) })
     .refine((form) => (form.status !== "published" && form.versions.length === 0) || form.versions.length === form.slugs.length)
     .safeParse({ kind: formData.get("kind"), status: formData.get("status"), slugs: formData.getAll("slug"), versions: formData.getAll("version") });
   if (!parsed.success) return { error: cannotBeSent };
@@ -194,13 +219,15 @@ export async function setRecordStatusAction(formData: FormData): Promise<RecordS
   updateTag(tags[kind]);
   if (changed.length > 0) {
     const verb = { published: "Published", hidden: "Hidden from the website", draft: "Returned to draft", shown: "Shown again on the website" }[status];
-    await logActivity(getDb(), owner, `${kind}.status`, `${verb}: ${await namesOf(owner, kind, changed)}`, changed.length === 1 ? { type: kind, id: changed[0].id } : undefined);
+    // A creation or a testimonial may be deleted for good one day, so each has a line of its own, which then loses its title.
+    if (isConsentKind(kind)) await Promise.all(changed.map(({ id, title }) => logChange(owner, kind, id, "status", `${verb}: ${logName(kind, title)}`)));
+    else await logActivity(getDb(), owner, `${kind}.status`, `${verb}: ${await namesOf(owner, kind, changed)}`, changed.length === 1 ? { type: kind, id: changed[0].id } : undefined);
   }
   const done = changed.length > 0 ? `${counted(kind, changed.length)} ${status === "draft" && changed.length > 1 ? "drafts again" : statusWords[status]}.` : undefined;
   if (left.length === 0) return done ? { done } : { error: status === "shown" ? "None of these could be shown again. What was never published is published from its own page." : "Nothing was changed: they were like that already." };
   const few = left.slice(0, 3).map(({ title, problems }) => `"${title || "Without a title"}": ${problems[0]}`);
   const more = left.length > few.length ? ` And ${left.length - few.length} more.` : "";
-  return { ...(done ? { done } : {}), error: `${left.length} could not be published. ${few.join(" ")}${more}`, refused: left };
+  return { ...(done ? { done } : {}), error: `${left.length} could not be ${status === "shown" ? "shown again" : "published"}. ${few.join(" ")}${more}`, refused: left };
 }
 
 /** Starts a new article as a draft and opens its editor. The form sends `title` (English). */
@@ -242,6 +269,76 @@ export async function createFaqAction(formData: FormData): Promise<ActionState> 
   updateTag(tags.faq);
   await logActivity(getDb(), staff, "faq.create", `Started the question "${parsed.data.question}"`, { type: "faq", id: result.id });
   redirect(`/studio/pages/questions/${result.id}`);
+}
+
+/** Starts a new creation as a draft and opens its editor. The form sends `title` (English). */
+export async function createCreationAction(formData: FormData): Promise<ActionState> {
+  const staff = await requireStaff({ stay: true });
+  if (!staff) return { error: loginEnded };
+  const parsed = z
+    .object({ title: textSchema().min(2, "Write the title in English, at least 2 characters.").max(creationLimits.title, `A title may be up to ${creationLimits.title} characters.`) })
+    .safeParse(Object.fromEntries(formData), otherwise(checkEntries));
+  if (!parsed.success) return { error: firstProblem(parsed.error) };
+  const { title } = parsed.data;
+  const { id } = await createCreation(getDb(), staff, { title });
+  await logChange(staff, "creation", id, "create", `Started ${logName("creation", title)}`);
+  redirect(`/studio/creations/${id}`);
+}
+
+/** Starts a new testimonial as a draft and opens its editor. The form sends `quote` (English) and `authorName`. */
+export async function createTestimonialAction(formData: FormData): Promise<ActionState> {
+  const staff = await requireStaff({ stay: true });
+  if (!staff) return { error: loginEnded };
+  const { quote, quoteMin, authorName } = testimonialLimits;
+  const parsed = z
+    .object({
+      quote: textSchema().min(quoteMin, `Write the quote in English, at least ${quoteMin} characters.`).max(quote, `The quote may be up to ${quote} characters.`),
+      authorName: textSchema().min(1, "Write the name, as the customer agreed to be named.").max(authorName, `The name may be up to ${authorName} characters.`),
+    })
+    .safeParse(Object.fromEntries(formData), otherwise(checkEntries));
+  if (!parsed.success) return { error: firstProblem(parsed.error) };
+  const { id } = await createTestimonial(getDb(), staff, parsed.data);
+  await logChange(staff, "testimonial", id, "create", `Started ${logName("testimonial", "")}`);
+  redirect(`/studio/testimonials/${id}`);
+}
+
+/** Puts the published creations or testimonials in a new order: `{ kind, order }`, the id of every published one, first to last. Visitors see it at once. Only the owner may. */
+export async function arrangeRecordsAction(input: { kind: ConsentKind; order: string[] }): Promise<ActionState> {
+  const owner = await requireOwner({ stay: true });
+  if (!owner) return { error: loginEnded };
+  const parsed = z.object({ kind: z.enum(consentKinds), order: z.array(z.uuid()).max(500) }).safeParse(input);
+  if (!parsed.success) return { error: cannotBeSent };
+  const { kind, order } = parsed.data;
+  const many = words[kind][1];
+  const result = await arrangeRecords(getDb(), owner, kind, order);
+  if (result !== "done") return { error: result === "forbidden" ? `Only the owner can move the ${many}.` : `The ${many} were not moved, because the list on this page is out of date. Reload the page and try again.` };
+  updateTag(tags[kind]);
+  await logActivity(getDb(), owner, `${kind}.arrange`, `Changed the order of the ${many}`, { type: kind, id: "order" });
+  return { done: "Order saved. The website shows it now." };
+}
+
+/**
+ * Deletes a creation or a testimonial for good, with its history and the names
+ * in the activity log: `{ kind, id }`. Only the owner may. Opens the list
+ * afterwards, because the record's own page is gone.
+ */
+export async function deleteForGoodAction<K extends ConsentKind>(input: { kind: K; id: string }): Answer<K> {
+  const owner = await requireOwner({ stay: true });
+  if (!owner) return loggedOut;
+  const parsed = z.object({ kind: z.enum(consentKinds), id: z.uuid() }).safeParse(input);
+  if (!parsed.success) return badRequest;
+  const { kind, id } = parsed.data;
+  const [one, many] = words[kind];
+  let result;
+  try {
+    result = await deleteForGood(getDb(), owner, kind, id);
+  } catch (error) {
+    console.error(`A ${one} could not be deleted`, error);
+    return { ok: false, error: `The ${one} could not be deleted just now. Nothing of it was taken away: it is as it was. Please try again.` };
+  }
+  if (!result.ok) return { ok: false, error: result.reason === "forbidden" ? `Only the owner can delete a ${one}.` : `That ${one} is not there any more.` };
+  updateTag(tags[kind]);
+  redirect(`/studio/${many}`);
 }
 
 /** Deletes a question for good: `{ id }`. Only the owner may. Opens the list afterwards, because the question's own page is gone. */

@@ -1,9 +1,9 @@
 import type { EditorActions } from "@/components/studio/editor/use-draft-editor";
-import type { ListedKind, RecordDocs } from "@/features/content/records";
+import type { RecordDocs, StatusKind } from "@/features/content/records";
 import { discardRecordDraftAction, publishRecordAction, restoreRecordAction, saveRecordDraftAction, setRecordStatusAction } from "@/features/content/studio-actions";
 
-/** What the editor of a page, an article or a question asks the server to do. `slug` is its address as it stands on the website. */
-export function recordActions<K extends ListedKind>(kind: K, { id, slug }: { id: string; slug: string }): EditorActions<RecordDocs[K]> {
+/** What the editor of a record with a status of its own asks the server to do. `slug` is its address as it stands on the website; a testimonial has none, so its id. */
+export function recordActions<K extends StatusKind>(kind: K, { id, slug }: { id: string; slug: string }): EditorActions<RecordDocs[K]> {
   return {
     save: (input) => saveRecordDraftAction({ kind, id, ...input }),
     publish: (input) => publishRecordAction({ kind, id, ...input }),

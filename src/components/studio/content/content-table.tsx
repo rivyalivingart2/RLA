@@ -6,6 +6,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { startTransition, useEffect, useMemo, useOptimistic, useRef, useState, useTransition } from "react";
 import { focusIsLost, useQuestion } from "@/components/studio/confirm-dialog";
 import { DataTable, type DataColumn } from "@/components/studio/data-table";
+import { Thumb } from "@/components/studio/editor/thumb";
 import { sentElsewhere } from "@/components/studio/sent-elsewhere";
 import { statusDisplay, unpublishedChanges } from "@/components/studio/status";
 import { Button } from "@/components/ui/button";
@@ -15,41 +16,67 @@ import { Field } from "@/components/ui/field";
 import { Input, Select } from "@/components/ui/input";
 import { Notice, StatusLabel } from "@/components/ui/notice";
 import type { ContentStatus } from "@/db/schema";
-import type { ListedKind } from "@/features/content/records";
+import type { StatusKind } from "@/features/content/records";
 import { setRecordStatusAction, type RecordStatusState } from "@/features/content/studio-actions";
 import { listStatuses, searchLimit } from "@/features/products/list-view";
+import { cn } from "@/lib/utils";
 import { bulkQuestion, editorHref, nouns } from "./content-doc";
 import { readContentView, rowsInContentView, topicsOf, writeContentView, type ContentRow, type ContentView } from "./content-view";
 
-/** What is different about each list. */
+/** What is different about each list. `search` names the search box: the few pages need none. Creations and testimonials have no topics, and words of their own where there is none yet (consent-screen.tsx). */
 const lists = {
-  page: { label: "Pages", title: "Page", topic: "Kind", everyTopic: "Every kind", usualOrder: "Usual order", empty: "There are no pages yet. They come with the website.", search: false },
-  post: { label: "Articles", title: "Title", topic: "Topics", everyTopic: "Every topic", usualOrder: "Website order", empty: "There are no articles yet. Start the first one with New article.", search: true },
-  faq: { label: "Questions", title: "Question", topic: "Topic", everyTopic: "Every topic", usualOrder: "Website order", empty: "There are no questions yet. Start the first one with New question.", search: true },
-} as const satisfies Record<ListedKind, unknown>;
+  page: { label: "Pages", usualOrder: "Usual order", empty: "There are no pages yet. They come with the website.", search: null, everyTopic: "Every kind" },
+  post: { label: "Articles", usualOrder: "Website order", empty: "There are no articles yet. Start the first one with New article.", search: "Search by title, topic or address", everyTopic: "Every topic" },
+  faq: { label: "Questions", usualOrder: "Website order", empty: "There are no questions yet. Start the first one with New question.", search: "Search by title, topic or address", everyTopic: "Every topic" },
+  creation: { label: "Creations", usualOrder: "Website order", empty: "There are no creations yet.", search: "Search by title or address", everyTopic: null },
+  testimonial: { label: "Testimonials", usualOrder: "Website order", empty: "There are no testimonials yet.", search: "Search by name or by words of the quote", everyTopic: null },
+} as const satisfies Record<StatusKind, unknown>;
 
 const rowId = (row: ContentRow) => row.slug;
-const rowName = (row: ContentRow) => row.title || "Without a title";
+/** What a row is called. Only a testimonial has a quote, and its title is a name. */
+const rowName = (row: ContentRow) => row.title || (row.quote === undefined ? "Without a title" : "Without a name");
 const nothingChosen = { q: "", status: "", topic: "", draft: false } as const;
 
-/** The columns of a list. The address and the first day of publishing can be switched on under Columns where they are not shown. */
-function columnsOf(kind: ListedKind): DataColumn<ContentRow>[] {
-  const { title, topic } = lists[kind];
-  return [
-    { id: "title", label: title, place: "title", pinned: true, wrap: true, canHide: false, sortValue: (row) => row.title, cell: (row) => <TitleLink kind={kind} row={row} /> },
-    { id: "status", label: "Status", place: "aside", sortValue: (row) => listStatuses.indexOf(row.status), sortWords: ["Published first", "Hidden first"], cell: (row) => <Status row={row} /> },
-    { id: "topic", label: topic, wrap: kind === "post", sortValue: (row) => row.topics[0], cell: (row) => row.topics.join(", ") || <span className="text-muted">None yet</span> },
-    { id: "address", label: "Address", hiddenAtFirst: kind !== "page", sortValue: (row) => row.path, cell: (row) => <Address row={row} /> },
-    { id: "published", label: "First published", largestFirst: true, hiddenAtFirst: true, sortValue: (row) => row.publishedAt, sortWords: ["Oldest first", "Newest first"], cell: (row) => row.published || <span className="text-muted">Not yet</span> },
-    { id: "changed", label: "Last changed", largestFirst: true, sortValue: (row) => row.changedAt, sortWords: ["Oldest first", "Newest first"], cell: (row) => row.changed },
-  ];
-}
-const columns = { page: columnsOf("page"), post: columnsOf("post"), faq: columnsOf("faq") };
-/** The columns a list can be sorted by. */
-const sortable = columns.page.flatMap((column) => (column.sortValue ? [column.id] : []));
+type Column = DataColumn<ContentRow>;
+const byDate = ["Oldest first", "Newest first"] as const;
+const quiet = (text: string) => <span className="text-muted">{text}</span>;
+
+const titleColumn = (kind: StatusKind, label: string): Column => ({ id: "title", label, place: "title", pinned: true, wrap: true, canHide: false, sortValue: (row) => row.title, cell: (row) => <TitleLink kind={kind} row={row} /> });
+const topicColumn = (label: string, wrap = false): Column => ({ id: "topic", label, wrap, sortValue: (row) => row.topics[0], cell: (row) => row.topics.join(", ") || quiet("None yet") });
+const statusColumn: Column = { id: "status", label: "Status", place: "aside", sortValue: (row) => listStatuses.indexOf(row.status), sortWords: ["Published first", "Hidden first"], cell: (row) => <Status row={row} /> };
+const addressColumn: Column = { id: "address", label: "Address", hiddenAtFirst: true, sortValue: (row) => row.path, cell: (row) => <Address row={row} /> };
+const publishedColumn: Column = { id: "published", label: "First published", largestFirst: true, hiddenAtFirst: true, sortValue: (row) => row.publishedAt, sortWords: byDate, cell: (row) => row.published || quiet("Not yet") };
+const changedColumn: Column = { id: "changed", label: "Last changed", largestFirst: true, sortValue: (row) => row.changedAt, sortWords: byDate, cell: (row) => row.changed };
+
+/** The columns of each list. The address and the first day of publishing can be switched on under Columns where they are not shown. */
+const columns: Record<StatusKind, Column[]> = {
+  page: [titleColumn("page", "Page"), statusColumn, topicColumn("Kind"), { ...addressColumn, hiddenAtFirst: false }, publishedColumn, changedColumn],
+  post: [titleColumn("post", "Title"), statusColumn, topicColumn("Topics", true), addressColumn, publishedColumn, changedColumn],
+  faq: [titleColumn("faq", "Question"), statusColumn, topicColumn("Topic"), addressColumn, publishedColumn, changedColumn],
+  creation: [
+    { id: "picture", label: "Picture", place: "media", cell: (row) => <Cover row={row} /> },
+    titleColumn("creation", "Title"),
+    statusColumn,
+    { id: "finished", label: "Finished", largestFirst: true, sortValue: (row) => row.finishedOn, sortWords: byDate, cell: (row) => row.finished || quiet("No date") },
+    { id: "featured", label: "Featured", sortValue: (row) => (row.featured ? 0 : 1), sortWords: ["Featured first", "Featured last"], cell: (row) => (row.featured ? "Yes" : quiet("No")) },
+    addressColumn,
+    publishedColumn,
+    changedColumn,
+  ],
+  testimonial: [
+    titleColumn("testimonial", "Name"),
+    { id: "quote", label: "Quote", wrap: true, cell: (row) => <span className="line-clamp-2 max-w-(--container-form)">{row.quote || quiet("Not written yet")}</span> },
+    statusColumn,
+    { id: "stars", label: "Stars", hiddenAtFirst: true, sortValue: (row) => row.stars, sortWords: ["Fewest first", "Most first"], cell: (row) => row.stars ?? quiet("None given") },
+    publishedColumn,
+    changedColumn,
+  ],
+};
+/** The columns each list can be sorted by. */
+const sortable = Object.fromEntries(Object.entries(columns).map(([kind, list]) => [kind, list.flatMap((column) => (column.sortValue ? [column.id] : []))])) as Record<StatusKind, string[]>;
 
 type ContentTableProps = {
-  kind: ListedKind;
+  kind: StatusKind;
   /** Keep this list the same while nothing changed: give the one the server sent. */
   rows: ContentRow[];
   /** The owner: gets tick boxes, and the buttons that publish, hide and return to draft. */
@@ -57,8 +84,8 @@ type ContentTableProps = {
 };
 
 /**
- * The list of pages, of articles or of questions: a search box, filters, and
- * the table. Every row is already here, so each choice shows at once. The
+ * The list of one kind, such as the articles or the creations: a search box,
+ * filters, and the table. Every row is already here, so each choice shows at once. The
  * choices are kept in the address, so a reload or the Back button brings the
  * same list back.
  */
@@ -71,7 +98,7 @@ export function ContentTable({ kind, rows, canPublish }: ContentTableProps) {
   const [query, setQuery] = useOptimistic(address);
   const topics = useMemo(() => topicsOf(rows), [rows]);
   const view = useMemo(() => {
-    const asked = readContentView(new URLSearchParams(query), topics, sortable);
+    const asked = readContentView(new URLSearchParams(query), topics, sortable[kind]);
     // Where the list has no filters, none may be in use unseen.
     return lists[kind].search ? asked : { ...asked, ...nothingChosen };
   }, [query, topics, kind]);
@@ -162,7 +189,7 @@ export function ContentTable({ kind, rows, canPublish }: ContentTableProps) {
       </Select>
     </Field>
   );
-  const topicField = (
+  const topicField = words.everyTopic ? (
     <Field label="Topic">
       <Select value={topic} onChange={(event) => change({ topic: event.target.value })}>
         <option value="">{words.everyTopic}</option>
@@ -173,7 +200,7 @@ export function ContentTable({ kind, rows, canPublish }: ContentTableProps) {
         ))}
       </Select>
     </Field>
-  );
+  ) : null;
   const draftField = (
     <Checkbox checked={draft} onChange={(event) => change({ draft: event.target.checked })}>
       Has unpublished changes
@@ -183,12 +210,12 @@ export function ContentTable({ kind, rows, canPublish }: ContentTableProps) {
   // The few pages are all in view at once, so they need no search and no filters.
   const toolbar = words.search ? (
     <div ref={filters} role="group" aria-label="Search and filters" tabIndex={-1} className="flex flex-col gap-3">
-      <div className="grid gap-3 md:grid-cols-[minmax(0,12rem)_minmax(0,16rem)_auto] md:items-end xl:grid-cols-[minmax(0,1fr)_11rem_16rem_auto]">
-        <Field label="Search by title, topic or address" className="md:col-span-3 xl:col-span-1">
+      <div className={cn("grid gap-3 md:items-end", topicField ? "md:grid-cols-[minmax(0,12rem)_minmax(0,16rem)_auto] xl:grid-cols-[minmax(0,1fr)_11rem_16rem_auto]" : "md:grid-cols-[minmax(0,12rem)_auto_1fr] xl:grid-cols-[minmax(0,1fr)_11rem_auto]")}>
+        <Field label={words.search} className="md:col-span-3 xl:col-span-1">
           <Input type="search" value={q} onChange={(event) => change({ q: event.target.value })} maxLength={searchLimit} autoComplete="off" spellCheck={false} enterKeyHint="search" />
         </Field>
         <div className="hidden md:block">{statusField}</div>
-        <div className="hidden md:block">{topicField}</div>
+        {topicField ? <div className="hidden md:block">{topicField}</div> : null}
         <div className="hidden md:block">{draftField}</div>
         {/* On a phone the filters are behind one button, in a sheet that rises from the bottom. */}
         <Dialog>
@@ -323,7 +350,7 @@ function BulkButtons({ many, found, ids, busy, doing, onPress }: BulkButtonsProp
 }
 
 /** What came of a change of status: what was done, and every record that could not be published with the reasons. */
-function Answer({ kind, answer: { done, error, refused }, rows }: { kind: ListedKind; answer: RecordStatusState; rows: ContentRow[] }) {
+function Answer({ kind, answer: { done, error, refused }, rows }: { kind: StatusKind; answer: RecordStatusState; rows: ContentRow[] }) {
   const [one, many] = nouns[kind];
   return (
     <>
@@ -333,7 +360,7 @@ function Answer({ kind, answer: { done, error, refused }, rows }: { kind: Listed
           <ul className="max-h-48 overflow-y-auto">
             {refused.map(({ slug, title, problems }) => {
               const row = rows.find((candidate) => candidate.slug === slug);
-              const name = title || row?.title || "Without a title";
+              const name = title || (row ? rowName(row) : "Without a title");
               return (
                 <li key={slug} className="py-1 wrap-anywhere">
                   {row ? (
@@ -357,16 +384,22 @@ function Answer({ kind, answer: { done, error, refused }, rows }: { kind: Listed
 }
 
 /** The title, which opens the editor, and the name of a page in the menu where that is another one. */
-function TitleLink({ kind, row }: { kind: ListedKind; row: ContentRow }) {
+function TitleLink({ kind, row }: { kind: StatusKind; row: ContentRow }) {
   const { menuName } = row;
   return (
     <>
       <Link href={editorHref(kind, row)} className="inline-flex min-h-11 min-w-11 items-center font-medium text-foreground wrap-anywhere max-md:py-1.5 transition-colors duration-(--duration-micro) hover:text-accent-strong">
-        <span className="link-underline">{row.title || "Without a title"}</span>
+        <span className="link-underline">{rowName(row)}</span>
       </Link>
       {menuName && menuName !== row.title ? <span className="-mt-1 block pb-1 text-(length:--text-small) font-normal text-muted">{menuName} in the menu</span> : null}
     </>
   );
+}
+
+/** The first picture of a creation, or an empty frame. Its description is not needed here: the title stands beside it. */
+function Cover({ row: { cover } }: { row: ContentRow }) {
+  if (!cover) return <span className="block size-14 rounded-(--radius-image) border border-line bg-surface" />;
+  return <Thumb picture={cover.picture} film={cover.film} sizes="56px" className="size-14" />;
 }
 
 /** Published, Draft or Hidden, with a quiet note when edits are saved that visitors do not see yet. */

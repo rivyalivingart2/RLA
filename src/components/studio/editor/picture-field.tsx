@@ -6,6 +6,7 @@ import { usePicturePicker } from "@/components/studio/media/media-picker";
 import { shows } from "@/components/studio/media/words";
 import { Button } from "@/components/ui/button";
 import { Hint } from "./editor-parts";
+import type { StudioMedia } from "@/features/media/studio";
 import { Thumb, type EditorPicture } from "./thumb";
 
 type PictureFieldProps = {
@@ -15,7 +16,8 @@ type PictureFieldProps = {
   error?: string;
   /** The library id of the picture, or null for none. */
   value: string | null;
-  onChange: (mediaId: string | null) => void;
+  /** `picture` is what the library says of one that was just chosen. */
+  onChange: (mediaId: string | null, picture?: StudioMedia) => void;
   /** What visitors see while there is none: "The article is listed without a picture." */
   empty: string;
   /** The library pictures the saved record uses, by their id. */
@@ -24,21 +26,23 @@ type PictureFieldProps = {
   what: string;
   /** The person who is logged in. */
   staffId: string;
+  /** For a place where a design visualization cannot stand: why, as a sentence. */
+  onlyReal?: string;
 };
 
 /** One picture of the library: what it looks like, and the buttons to choose another or to take it away. */
-export function PictureField({ label, hint, error, value, onChange, empty, pictures, what, staffId }: PictureFieldProps) {
+export function PictureField({ label, hint, error, value, onChange, empty, pictures, what, staffId, onlyReal }: PictureFieldProps) {
   const id = useId();
   const chooseButton = useRef<HTMLButtonElement>(null);
   /** What is known of a picture chosen since the page was loaded, which the page learns of when the draft is saved. */
   const [picked, setPicked] = useState<Record<string, EditorPicture>>({});
-  const [pick, pickerWindow] = usePicturePicker({ staffId, what });
+  const [pick, pickerWindow] = usePicturePicker({ staffId, what, onlyReal });
   const picture = value === null ? undefined : (picked[value] ?? pictures[value]);
 
   const choose = () =>
     pick(value === null ? [] : [value], (chosen) => {
       setPicked((before) => ({ ...before, [chosen.id]: chosen }));
-      onChange(chosen.id);
+      onChange(chosen.id, chosen);
     });
   const remove = () => {
     // The button goes with the picture.
@@ -64,7 +68,8 @@ export function PictureField({ label, hint, error, value, onChange, empty, pictu
           ) : picture ? (
             <div>
               <p className="line-clamp-3 text-(length:--text-small) leading-snug wrap-anywhere">{picture.alt.en.trim() || "No description yet"}</p>
-              <p className="type-caption">{shows("image", picture.visualization)}</p>
+              {/* Where only a real photograph may stand, it need not be a photograph of a piece. */}
+              {onlyReal && !picture.visualization ? null : <p className="type-caption">{shows("image", picture.visualization)}</p>}
               {picture.src ? null : <Hint tone="warning">This picture cannot be shown yet, so visitors will not see it.</Hint>}
             </div>
           ) : (

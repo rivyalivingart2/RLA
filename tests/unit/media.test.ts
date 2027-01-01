@@ -678,17 +678,17 @@ test("the library is listed, searched and filtered, and says where each item is 
   assert.ok((await saveProductDraft(db, helper, "DP001", product.version, { ...product.published, name: { en: "New name" }, images: [...product.published.images, { mediaId: tray.id, role: "gallery", alt: tray.alt }] })).ok);
   assert.deepEqual((await getMedia(db, helper, mainPicture!.id))?.usedIn, mainPicture!.usedIn, "a picture in the product and in its draft is one use, and visitors see it");
   const [collection] = await db.update(collections).set({ imageId: tray.id }).where(eq(collections.slug, "memory-art")).returning();
-  const [creation] = await db.insert(creations).values({ slug: "a", title: { en: "A finished tray" } }).returning();
+  const [creation] = await db.insert(creations).values({ slug: "a", title: { en: "Test entry one" }, status: "published" }).returning();
   await db.insert(creationImages).values({ creationId: creation.id, mediaId: tray.id });
   const [post] = await db.insert(blogPosts).values({ slug: "a", title: { en: "How a tray is made" }, coverId: tray.id }).returning();
-  const [testimonial] = await db.insert(testimonials).values({ quote: { en: "x" }, authorName: "A name", source: "x", permission: "x", photoId: tray.id }).returning();
+  const [testimonial] = await db.insert(testimonials).values({ quote: { en: "x" }, authorName: "Test person one", source: "x", permission: "x", photoId: tray.id }).returning();
   const used = await getMedia(db, helper, tray.id);
   assert.deepEqual(used?.usedIn, [
     { type: "collection", id: collection.id, label: collection.name.en, href: "/studio/products/categories", draftOnly: false },
-    { type: "creation", id: creation.id, label: "A finished tray", href: null, draftOnly: false },
+    { type: "creation", id: creation.id, label: "Test entry one", href: `/studio/creations/${creation.id}`, draftOnly: false },
     { type: "post", id: post.id, label: "How a tray is made", href: `/studio/pages/journal/${post.id}`, draftOnly: true },
     { type: "product", id: "DP001", label: product.published.name.en, href: "/studio/products/DP001", draftOnly: true },
-    { type: "testimonial", id: testimonial.id, label: "A name", href: null, draftOnly: false },
+    { type: "testimonial", id: testimonial.id, label: "Test person one", href: `/studio/testimonials/${testimonial.id}`, draftOnly: true },
   ]);
   assert.equal(used?.useCount, 5);
   assert.equal((await listMedia(db, helper, { source: "upload", use: "used" })).items[0].useCount, 5);

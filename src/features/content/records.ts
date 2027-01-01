@@ -3,14 +3,18 @@ import type { BatchItem } from "drizzle-orm/batch";
 import type { PgColumn } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import type { Db } from "@/db/client";
-import { activityLog, blogPosts, faqs, homeSections, media, pages, redirects, revisions, staff as staffTable, type ContentStatus, type LocalizedText } from "@/db/schema";
-import { anyRevision, asDraft, brokenRule, conflictOf, holdVersion, keepRevision, leadOn, listRevisionsOf, readRevision, type Entity } from "@/features/editing/store";
+import { activityLog, blogPosts, creationImages, creations, faqs, homeSections, media, pages, products, redirects, revisions, staff as staffTable, testimonials, type ContentStatus, type LocalizedText } from "@/db/schema";
+import { changedCreationParts, creationDocSchema, creationPictureProblems, creationProblems, pictureName, type CreationDoc } from "@/features/creations/doc";
+import { loadCreationPictures } from "@/features/creations/load";
+import type { CreationPictures } from "@/features/creations/types";
+import { anyRevision, asDraft, brokenRule, conflictOf, holdVersion, keepRevision, leadOn, listRevisionsOf, placeInOrder, readRevision, sameMembers, type Entity } from "@/features/editing/store";
 import type { Conflict, DraftEnvelope, RevisionRow, SaveResult } from "@/features/editing/types";
 import { changedSectionParts, firstPlaceOf, fullSectionDoc, homeSectionKeys, homeSectionDefs, homeSectionSchema, isHomeSectionKey, onlyChangedWords, savedSectionDoc, sectionProblems, type HomeSectionDoc, type HomeSectionKey } from "@/features/home/sections";
 import { todayInIndia } from "@/features/orders/schema";
 import { isUuid } from "@/features/products/doc";
 import { slugify } from "@/features/products/types";
 import type { Staff } from "@/features/staff/store";
+import { changedTestimonialParts, testimonialDocSchema, testimonialPhotoProblems, testimonialProblems, type TestimonialDoc } from "@/features/testimonials/doc";
 import { languageName, locales } from "@/i18n/config";
 import { wasStopped } from "@/lib/storage";
 import {
@@ -37,24 +41,30 @@ import type { DocPictures, RichDoc } from "./types";
 
 /*
  * Everything that is written in Studio goes through this file: pages, journal
- * articles, questions and the sections of the home page. They are edited in
- * the same way (a draft, a preview, publishing by the owner, a history, a
- * warning for the second of two editors), so there is one set of functions,
- * and `rules` below says what is different about each kind.
+ * articles, questions, creations, testimonials and the sections of the home
+ * page. They are edited in the same way (a draft, a preview, publishing by the
+ * owner, a history, a warning for the second of two editors), so there is one
+ * set of functions, and `rules` below says what is different about each kind.
  */
 
 /** The document of each kind. */
-export type RecordDocs = { page: PageDoc; post: PostDoc; faq: FaqDoc; home: HomeSectionDoc };
+export type RecordDocs = { page: PageDoc; post: PostDoc; faq: FaqDoc; home: HomeSectionDoc; creation: CreationDoc; testimonial: TestimonialDoc };
 export type RecordKind = keyof RecordDocs;
-/** The kinds that are kept in a list, each with an address and a status of its own. */
-export type ListedKind = Exclude<RecordKind, "home">;
+/** The kinds that are kept in a list, each record with a status of its own. */
+export type StatusKind = Exclude<RecordKind, "home">;
+/** Those among them that show what a customer allowed: the owner can delete one for good, and arranges them by hand. */
+export type ConsentKind = "creation" | "testimonial";
+/** Those of the Content area of Studio. */
+export type ListedKind = Exclude<StatusKind, ConsentKind>;
+/** What an editor is given of the library, by the ids of the items. Only a creation has films. */
+type RecordPictures = { [K in RecordKind]: K extends "creation" ? CreationPictures : DocPictures };
 
 /** One record, for its editor and its preview. */
 export type StudioRecord<K extends RecordKind = RecordKind> = {
   kind: K;
   /** What the actions ask for: the database id, or the key of a section of the home page. */
   id: string;
-  /** The address part of a page, an article or a question as the record holds it. The key of a section. */
+  /** The address part as the record holds it. The key of a section. A testimonial has neither, so its id stands here as well. */
   slug: string;
   /** A section of the home page is `published` while it is shown and `hidden` otherwise. */
   status: ContentStatus;
@@ -71,7 +81,7 @@ export type StudioRecord<K extends RecordKind = RecordKind> = {
   /** True when a draft is saved that cannot be read any more. It can be discarded, or saved over, and until then nothing is published. */
   unreadableDraft?: true;
   /** The library's pictures that either document uses, by their id. One that is missing is no longer in the library. */
-  pictures: DocPictures;
+  pictures: RecordPictures[K];
   /** Whether a page is an information page or a policy. */
   pageKind?: "info" | "policy";
 };
@@ -119,7 +129,14 @@ type Rules<K extends RecordKind> = {
   /** A draft as it was kept, made ready for the editor. */
   fromDraft?: (record: Stored<K>, doc: RecordDocs[K]) => RecordDocs[K];
   pictures: (id: string, doc: RecordDocs[K]) => PictureUse[];
-  problems: (record: Stored<K>, doc: RecordDocs[K]) => string[];
+  /** What the library says of those pictures, when that is more than `loadPictures` knows. */
+  library?: (db: Db, ids: string[]) => Promise<RecordPictures[K]>;
+  /** What is wrong with pictures that are in the library, where not every picture will do. */
+  pictureProblems?: (doc: RecordDocs[K], library: RecordPictures[K]) => string[];
+  /** True where a design visualization never stands, so publishing holds on to that as well. */
+  onlyReal?: true;
+  /** `today` is the date in India. */
+  problems: (record: Stored<K>, doc: RecordDocs[K], today: string) => string[];
   /** What else only the database can tell, for many records at once: the problems of each, in the same order. */
   problemsInDatabase?: (db: Db, wanted: { record: Stored<K>; doc: RecordDocs[K] }[]) => Promise<string[][]>;
   changed: (id: string, before: RecordDocs[K], after: RecordDocs[K]) => string[];
@@ -143,7 +160,7 @@ function bodyWithout(body: LocalizedBody, known: ReadonlySet<string>): Localized
 }
 
 /** What publishing sets on every kind that has an address. The first day of publishing is kept: see `publishRecord`. */
-const publishedNow = (table: typeof pages | typeof blogPosts | typeof faqs, now: Date) => ({
+const publishedNow = (table: typeof pages | typeof blogPosts | typeof faqs | typeof creations | typeof testimonials, now: Date) => ({
   status: "published" as const,
   draft: null,
   version: sql`${table.version} + 1`,
@@ -151,8 +168,40 @@ const publishedNow = (table: typeof pages | typeof blogPosts | typeof faqs, now:
   updatedAt: now,
 });
 
-const articlePath = (slug: string) => `/journal/${slug}`;
+/** The kinds whose address may change after publishing, with what stands in front of it. The old one then leads on. */
+const folders = { post: "/journal/", creation: "/creations/" } as const;
 const addressTaken = (what: string, slug: string) => `Another ${what} already uses the address "${slug}". Choose a different address.`;
+
+/** What only the database can tell of a new address: whether another record has it, or had it before and is still found by it. */
+async function movedAddressProblems(db: Db, kind: keyof typeof folders, wanted: { record: { id: string; slug: string }; doc: { slug: string } }[]): Promise<string[][]> {
+  const moved = wanted.filter(({ record, doc }) => doc.slug !== record.slug);
+  if (moved.length === 0) return wanted.map(() => []);
+  const table = kind === "post" ? blogPosts : creations;
+  const what = kind === "post" ? "article" : "creation";
+  const pathOf = (slug: string) => `${folders[kind]}${slug}`;
+  const slugs = moved.map(({ doc }) => doc.slug);
+  const [taken, left] = await db.batch([
+    db.select({ id: table.id, slug: table.slug }).from(table).where(inArray(table.slug, slugs)),
+    db.select({ from: redirects.fromPath, to: redirects.toPath }).from(redirects).where(inArray(redirects.fromPath, slugs.map(pathOf))),
+  ]);
+  return wanted.map(({ record, doc }) => {
+    if (taken.some((other) => other.slug === doc.slug && other.id !== record.id)) return [addressTaken(what, doc.slug)];
+    // An address this record had before may be taken back. One that leads to another record must go on doing so.
+    const elsewhere = left.some((redirect) => redirect.from === pathOf(doc.slug) && redirect.to !== pathOf(record.slug));
+    return elsewhere ? [`Another ${what} had the address "${doc.slug}" before, and links to it still lead there. Choose a different address.`] : [];
+  });
+}
+
+/** The statements that keep old addresses working when a record is published at a new one. */
+function movedAddress(db: Db, kind: keyof typeof folders, record: { slug: string; publishedAt: Date | null }, slug: string): BatchItem<"pg">[] {
+  const [oldPath, newPath] = [`${folders[kind]}${record.slug}`, `${folders[kind]}${slug}`];
+  return [
+    // Nothing may lead away from the address this record is published at.
+    db.delete(redirects).where(eq(redirects.fromPath, newPath)),
+    // An address visitors may know keeps working: it, and every older address that led to it, lead to the new one.
+    ...(record.publishedAt !== null && oldPath !== newPath ? leadOn(db, oldPath, newPath) : []),
+  ];
+}
 
 const rules: { [K in RecordKind]: Rules<K> } = {
   page: {
@@ -186,36 +235,16 @@ const rules: { [K in RecordKind]: Rules<K> } = {
     schema: () => postDocSchema,
     pictures: (_, doc) => [...(doc.coverId ? [{ mediaId: doc.coverId, place: "The cover picture" }] : []), ...picturesInBody(doc.body)],
     problems: (_, doc) => postProblems(doc),
-    problemsInDatabase: async (db, wanted) => {
-      const moved = wanted.filter(({ record, doc }) => doc.slug !== record.slug);
-      if (moved.length === 0) return wanted.map(() => []);
-      const slugs = moved.map(({ doc }) => doc.slug);
-      const [taken, left] = await db.batch([
-        db.select({ id: blogPosts.id, slug: blogPosts.slug }).from(blogPosts).where(inArray(blogPosts.slug, slugs)),
-        db.select({ from: redirects.fromPath, to: redirects.toPath }).from(redirects).where(inArray(redirects.fromPath, slugs.map(articlePath))),
-      ]);
-      return wanted.map(({ record, doc }) => {
-        if (taken.some((post) => post.slug === doc.slug && post.id !== record.id)) return [addressTaken("article", doc.slug)];
-        // An address this article had before may be taken back. One that leads to another article must go on doing so.
-        const elsewhere = left.some((redirect) => redirect.from === articlePath(doc.slug) && redirect.to !== articlePath(record.slug));
-        return elsewhere ? [`Another article had the address "${doc.slug}" before, and links to it still lead there. Choose a different address.`] : [];
-      });
-    },
+    problemsInDatabase: (db, wanted) => movedAddressProblems(db, "post", wanted),
     changed: (_, before, after) => changedPostParts(before, after),
-    write: (db, record, doc, now) => {
-      const [oldPath, newPath] = [articlePath(record.slug), articlePath(doc.slug)];
-      return [
-        db
-          .update(blogPosts)
-          .set({ slug: doc.slug, title: doc.title, excerpt: doc.excerpt, body: doc.body, topics: doc.topics, coverId: doc.coverId, ...publishedNow(blogPosts, now) })
-          .where(eq(blogPosts.id, record.id))
-          .returning({ version: blogPosts.version }),
-        // Nothing may lead away from the address this article is published at.
-        db.delete(redirects).where(eq(redirects.fromPath, newPath)),
-        // An address visitors may know keeps working: it, and every older address that led to it, lead to the new one.
-        ...(record.publishedAt !== null && oldPath !== newPath ? leadOn(db, oldPath, newPath) : []),
-      ];
-    },
+    write: (db, record, doc, now) => [
+      db
+        .update(blogPosts)
+        .set({ slug: doc.slug, title: doc.title, excerpt: doc.excerpt, body: doc.body, topics: doc.topics, coverId: doc.coverId, ...publishedNow(blogPosts, now) })
+        .where(eq(blogPosts.id, record.id))
+        .returning({ version: blogPosts.version }),
+      ...movedAddress(db, "post", record, doc.slug),
+    ],
   },
 
   faq: {
@@ -244,6 +273,97 @@ const rules: { [K in RecordKind]: Rules<K> } = {
         .set({ slug: doc.slug, question: doc.question, answer: doc.answer, topic: doc.topic || null, source: doc.source || null, policySlug: doc.policySlug, sortOrder: doc.sortOrder, ...publishedNow(faqs, now) })
         .where(eq(faqs.id, record.id))
         .returning({ version: faqs.version }),
+    ],
+  },
+
+  creation: {
+    read: async (db, where) => {
+      const rows = await db.select().from(creations).where(where).orderBy(asc(creations.createdAt), asc(creations.slug));
+      const items = rows.length > 0 ? await db.select().from(creationImages).where(inArray(creationImages.creationId, rows.map((row) => row.id))).orderBy(asc(creationImages.sortOrder), asc(creationImages.id)) : [];
+      return rows.map((row) => ({
+        ...baseOf(row),
+        published: {
+          slug: row.slug,
+          title: row.title,
+          story: row.story ?? { en: "" },
+          pictures: items.filter((item) => item.creationId === row.id).map((item) => item.mediaId),
+          productId: row.productId,
+          completedOn: row.completedOn,
+          featured: row.featured,
+          ...consentOf(row),
+        },
+      }));
+    },
+    schema: () => creationDocSchema,
+    pictures: (_, doc) => doc.pictures.map((mediaId, index) => ({ mediaId, place: pictureName(index) })),
+    library: loadCreationPictures,
+    pictureProblems: (doc, library) => creationPictureProblems(doc.pictures, library),
+    onlyReal: true,
+    problems: (_, doc, today) => creationProblems(doc, today),
+    problemsInDatabase: async (db, wanted) => {
+      const linked = wanted.flatMap(({ doc }) => doc.productId ?? []);
+      const [addresses, known] = await Promise.all([
+        movedAddressProblems(db, "creation", wanted),
+        linked.length > 0 ? db.select({ id: products.id }).from(products).where(inArray(products.id, linked)) : [],
+      ]);
+      return wanted.map(({ doc }, index) => [
+        ...addresses[index],
+        ...(doc.productId && !known.some((product) => product.id === doc.productId) ? ["Choose the design again: the one that is linked does not exist."] : []),
+      ]);
+    },
+    changed: (_, before, after) => changedCreationParts(before, after),
+    write: (db, record, doc, now) => [
+      db
+        .update(creations)
+        .set({
+          slug: doc.slug,
+          title: doc.title,
+          story: doc.story,
+          productId: doc.productId,
+          completedOn: doc.completedOn,
+          featured: doc.featured,
+          source: doc.source,
+          permission: doc.permission,
+          approvedOn: doc.approvedOn,
+          ...publishedNow(creations, now),
+        })
+        .where(eq(creations.id, record.id))
+        .returning({ version: creations.version }),
+      db.delete(creationImages).where(eq(creationImages.creationId, record.id)),
+      ...(doc.pictures.length > 0 ? [db.insert(creationImages).values(doc.pictures.map((mediaId, sortOrder) => ({ creationId: record.id, mediaId, sortOrder })))] : []),
+      ...movedAddress(db, "creation", record, doc.slug),
+    ],
+  },
+
+  testimonial: {
+    // It has no address of its own, so it is found, and ticked in its list, by its id.
+    read: async (db, where) =>
+      (await db.select().from(testimonials).where(where).orderBy(asc(testimonials.createdAt), asc(testimonials.id))).map((row) => ({
+        ...baseOf({ ...row, slug: row.id }),
+        published: { quote: row.quote, authorName: row.authorName, authorDetail: row.authorDetail ?? { en: "" }, rating: row.rating, photoId: row.photoId, ...consentOf(row) },
+      })),
+    schema: () => testimonialDocSchema,
+    pictures: (_, doc) => (doc.photoId ? [{ mediaId: doc.photoId, place: "The customer's photo" }] : []),
+    pictureProblems: (doc, library) => testimonialPhotoProblems(library[doc.photoId ?? ""]),
+    onlyReal: true,
+    problems: (_, doc, today) => testimonialProblems(doc, today),
+    changed: (_, before, after) => changedTestimonialParts(before, after),
+    write: (db, record, doc, now) => [
+      db
+        .update(testimonials)
+        .set({
+          quote: doc.quote,
+          authorName: doc.authorName,
+          authorDetail: doc.authorDetail,
+          rating: doc.rating,
+          photoId: doc.photoId,
+          source: doc.source,
+          permission: doc.permission,
+          approvedOn: doc.approvedOn,
+          ...publishedNow(testimonials, now),
+        })
+        .where(eq(testimonials.id, record.id))
+        .returning({ version: testimonials.version }),
     ],
   },
 
@@ -285,21 +405,33 @@ const baseOf = (row: { id: string; slug: string; status: ContentStatus; version:
   updatedAt: row.updatedAt,
 });
 
+/** Where a creation or a testimonial comes from, and the customer's permission. Empty while it is not written. */
+const consentOf = (row: { source: string | null; permission: string | null; approvedOn: string | null }) => ({ source: row.source ?? "", permission: row.permission ?? "", approvedOn: row.approvedOn });
+
 /** The key of a section. Only keys that were checked before get here. */
 function keyOf(id: string) {
   if (!isHomeSectionKey(id)) throw new Error(`The home page has no section "${id}".`);
   return id;
 }
 
-/** The table of a kind and the column its `id` is looked up in. All four have `draft`, `version` and `updated_at`, which is all that the shared functions touch. */
-function tableOf(kind: RecordKind): { table: typeof pages; key: PgColumn } {
-  if (kind === "home") return { table: homeSections as unknown as typeof pages, key: homeSections.key };
-  const table = { page: pages, post: blogPosts, faq: faqs }[kind] as typeof pages;
-  return { table, key: table.id };
+/**
+ * The table of a kind, the column its `id` is looked up in, and the one that
+ * its `slug` is looked up in: the address, or the id of a testimonial, which
+ * has none. All of them have `draft`, `version` and `updated_at`, and all but
+ * the sections of the home page `status` and `published_at`. That is all that
+ * the shared functions touch.
+ */
+function tableOf(kind: RecordKind): { table: typeof pages; key: PgColumn; address: PgColumn } {
+  if (kind === "home") return { table: homeSections as unknown as typeof pages, key: homeSections.key, address: homeSections.key };
+  if (kind === "testimonial") return { table: testimonials as unknown as typeof pages, key: testimonials.id, address: testimonials.id };
+  const table = { page: pages, post: blogPosts, faq: faqs, creation: creations }[kind] as typeof pages;
+  return { table, key: table.id, address: table.slug };
 }
 
 const entityOf = (kind: RecordKind, id: string): Entity => ({ type: kind, id });
 const isKnownId = (kind: RecordKind, id: string) => (kind === "home" ? isHomeSectionKey(id) : isUuid(id));
+/** True for what can stand in the `address` column of a kind at all. The database refuses to compare an id with anything else. */
+const mayBeIn = (kind: RecordKind, slug: string) => kind !== "testimonial" || isUuid(slug);
 
 /** What may be saved as the draft of a record: the right shape, within the limits. */
 export const recordSchema = <K extends RecordKind>(kind: K, id: string): z.ZodType<RecordDocs[K]> => rules[kind].schema(id);
@@ -336,17 +468,20 @@ function draftOf<K extends RecordKind>(kind: K, record: Stored<K>): DraftEnvelop
 
 /**
  * One record for its editor or its preview, by its address part (a section of
- * the home page by its key), or nothing when there is none. An article is
- * also found by an address it had before, so an old link into Studio still
- * opens it. Every signed-in staff member may open it.
+ * the home page by its key, a testimonial by its id), or nothing when there is
+ * none. An article and a creation are also found by an address they had
+ * before, so an old link into Studio still opens them. Every signed-in staff
+ * member may open it.
  */
 export async function getStudioRecord<K extends RecordKind>(db: Db, staff: Staff, kind: K, slug: string): Promise<StudioRecord<K> | undefined> {
   void staff;
-  const by = kind === "home" ? homeSections.key : tableOf(kind).table.slug;
-  let record = await readOne(db, kind, by, slug);
-  if (!record && kind === "post") {
-    const [moved] = await db.select({ to: redirects.toPath }).from(redirects).where(eq(redirects.fromPath, articlePath(slug))).limit(1);
-    if (moved) record = await readOne(db, kind, by, moved.to.slice(articlePath("").length));
+  if (!mayBeIn(kind, slug)) return undefined;
+  const { address } = tableOf(kind);
+  let record = await readOne(db, kind, address, slug);
+  const folder = folders[kind as keyof typeof folders] as string | undefined;
+  if (!record && folder) {
+    const [moved] = await db.select({ to: redirects.toPath }).from(redirects).where(eq(redirects.fromPath, `${folder}${slug}`)).limit(1);
+    if (moved) record = await readOne(db, kind, address, moved.to.slice(folder.length));
   }
   return record && withPictures(db, kind, record);
 }
@@ -358,29 +493,47 @@ export async function recordById<K extends RecordKind>(db: Db, staff: Staff, kin
   return record && withPictures(db, kind, record);
 }
 
+/** What the library says of these pictures, by their ids. */
+const libraryOf = <K extends RecordKind>(db: Db, kind: K, uses: PictureUse[]) => (rules[kind].library ?? loadPictures)(db, uses.map((use) => use.mediaId)) as Promise<RecordPictures[K]>;
+
 async function withPictures<K extends RecordKind>(db: Db, kind: K, record: Stored<K>): Promise<StudioRecord<K>> {
   const draft = draftOf(kind, record);
   const used = [record.published, ...(draft ? [draft.doc] : [])].flatMap((doc) => rules[kind].pictures(record.id, doc));
-  const pictures = await loadPictures(db, used.map((use) => use.mediaId));
+  const pictures = await libraryOf(db, kind, used);
   return { ...record, kind, draft, ...(record.draft !== null && !draft ? { unreadableDraft: true } : {}), pictures };
 }
 
-/** Every record of one kind for its list in Studio: pages by kind, questions in their own order, articles as they were made. Every signed-in staff member may see it. */
+/**
+ * The columns that the list of any kind reads, and a way to one English text
+ * of a waiting draft. The long texts stay in the database: a list of 120
+ * articles needs none of them.
+ */
+export function listColumns(kind: StatusKind) {
+  const { table, address } = tableOf(kind);
+  return {
+    draftText: (name: string) => sql<string | null>`nullif(${table.draft}->'doc'->${name}->>'en', '')`,
+    columns: {
+      id: table.id,
+      slug: sql<string>`${address}::text`,
+      status: table.status,
+      version: table.version,
+      hasDraft: sql<boolean>`${table.draft} is not null`,
+      draftBy: sql<string | null>`${table.draft}->'savedBy'->>'name'`,
+      publishedAt: table.publishedAt,
+      updatedAt: table.updatedAt,
+    },
+  };
+}
+
+/**
+ * Every record of one kind for its list in the Content area: pages by kind,
+ * questions in their own order, articles as they were made. Creations and
+ * testimonials have lists of their own, which say more of each: `listCreations`
+ * and `listTestimonials`. Every signed-in staff member may see it.
+ */
 export async function listRecords(db: Db, staff: Staff, kind: ListedKind): Promise<StudioRecordRow[]> {
   void staff;
-  // The long texts stay in the database: a list of 120 articles needs none of them.
-  const { table } = tableOf(kind);
-  const draftText = (name: string) => sql<string | null>`nullif(${table.draft}->'doc'->${name}->>'en', '')`;
-  const shared = {
-    id: table.id,
-    slug: table.slug,
-    status: table.status,
-    version: table.version,
-    hasDraft: sql<boolean>`${table.draft} is not null`,
-    draftBy: sql<string | null>`${table.draft}->'savedBy'->>'name'`,
-    publishedAt: table.publishedAt,
-    updatedAt: table.updatedAt,
-  };
+  const { columns: shared, draftText } = listColumns(kind);
   type Shared = Pick<StudioRecordRow, "id" | "slug" | "status" | "version" | "hasDraft" | "publishedAt" | "updatedAt"> & { draftBy: string | null };
   const line = ({ id, slug, status, version, hasDraft, draftBy, publishedAt, updatedAt }: Shared, title: LocalizedText, draftTitle: string | null, topics: string[]): StudioRecordRow => ({
     kind,
@@ -442,17 +595,23 @@ export async function listRecordRevisions(db: Db, staff: Staff, kind: RecordKind
 }
 
 /* -------------------------------------------------------------------------- */
-/* New articles and questions                                                  */
+/* New records                                                                 */
 /* -------------------------------------------------------------------------- */
+
+/** What a new record with an address needs to get one. `name` is its address when its title has no Latin letters. */
+const started = {
+  post: { table: blogPosts, folder: folders.post, name: "article" },
+  faq: { table: faqs, folder: "/faq/", name: "question" },
+  creation: { table: creations, folder: folders.creation, name: "creation" },
+} as const;
 
 /**
  * An address part made from a title, that no record has and no old address
  * uses. A number is added when the plain one is taken.
  */
-async function freeAddress(db: Db, kind: "post" | "faq", title: string): Promise<string> {
-  const table = kind === "post" ? blogPosts : faqs;
-  const folder = kind === "post" ? "/journal/" : "/faq/";
-  const base = slugify(title).slice(0, contentLimits.slug - 10).replace(/-$/, "") || (kind === "post" ? "article" : "question");
+async function freeAddress(db: Db, kind: keyof typeof started, title: string): Promise<string> {
+  const { table, folder, name } = started[kind];
+  const base = slugify(title).slice(0, contentLimits.slug - 10).replace(/-$/, "") || name;
   const [rows, left] = await db.batch([
     db.select({ slug: table.slug }).from(table).where(like(table.slug, `${base}%`)),
     db.select({ path: redirects.fromPath }).from(redirects).where(like(redirects.fromPath, `${folder}${base}%`)),
@@ -464,7 +623,7 @@ async function freeAddress(db: Db, kind: "post" | "faq", title: string): Promise
 }
 
 /** Tries again when someone else took the address in the moment between choosing it and saving. */
-async function withFreeAddress(db: Db, kind: "post" | "faq", title: string, insert: (slug: string) => Promise<{ id: string; slug: string }[]>): Promise<{ id: string; slug: string }> {
+async function withFreeAddress(db: Db, kind: keyof typeof started, title: string, insert: (slug: string) => Promise<{ id: string; slug: string }[]>): Promise<{ id: string; slug: string }> {
   for (;;) {
     const [created] = await insert(await freeAddress(db, kind, title));
     if (created) return created;
@@ -480,6 +639,21 @@ export async function createPost(db: Db, staff: Staff, { title }: { title: strin
   return withFreeAddress(db, "post", title, (slug) =>
     db.insert(blogPosts).values({ slug, title: { en: title }, excerpt: { en: "" }, authorId: staff.id }).onConflictDoNothing().returning({ id: blogPosts.id, slug: blogPosts.slug }),
   );
+}
+
+/** Starts a new creation with its English title, as `createPost` does. Visitors never see a draft of one, also not while the site is private. Every signed-in staff member may start one. */
+export async function createCreation(db: Db, staff: Staff, { title }: { title: string }): Promise<{ id: string; slug: string }> {
+  void staff;
+  return withFreeAddress(db, "creation", title, (slug) =>
+    db.insert(creations).values({ slug, title: { en: title } }).onConflictDoNothing().returning({ id: creations.id, slug: creations.slug }),
+  );
+}
+
+/** Starts a new testimonial with what the customer said and their name, as a draft. Where it comes from and the permission are asked for before it is published. Every signed-in staff member may start one. */
+export async function createTestimonial(db: Db, staff: Staff, { quote, authorName }: { quote: string; authorName: string }): Promise<{ id: string }> {
+  void staff;
+  const [created] = await db.insert(testimonials).values({ quote: { en: quote }, authorName, source: "", permission: "" }).returning({ id: testimonials.id });
+  return created;
 }
 
 export type NewFaq = { question: string; answer?: string; topic?: string; source?: string; policySlug?: string | null };
@@ -560,7 +734,7 @@ export async function restoreRecord<K extends RecordKind>(db: Db, staff: Staff, 
   const doc = (await readRevision(db, entityOf(kind, id), revisionId, rules[kind].schema(id))) as RecordDocs[K] | undefined;
   if (!doc) return { ok: false, reason: "unknown" };
   const used = new Set(rules[kind].pictures(id, doc).map((use) => use.mediaId));
-  const known = new Set(Object.keys(await loadPictures(db, [...used])));
+  const known = new Set(Object.keys(await libraryOf(db, kind, rules[kind].pictures(id, doc))));
   const gone = [...used].filter((mediaId) => !known.has(mediaId)).length;
   const saved = await saveRecordDraft(db, staff, kind, id, version, gone > 0 ? withoutPictures(doc, known) : doc, now);
   return saved.ok ? { ...saved, leftOut: gone } : saved;
@@ -572,7 +746,9 @@ function withoutPictures<Doc extends RecordDocs[RecordKind]>(doc: Doc, known: Re
     ...doc,
     ...("body" in doc ? { body: bodyWithout(doc.body, known) } : {}),
     ...("coverId" in doc && doc.coverId && !known.has(doc.coverId) ? { coverId: null } : {}),
-    ...("pictures" in doc ? { pictures: Object.fromEntries(Object.entries(doc.pictures).map(([key, id]) => [key, id && known.has(id) ? id : null])) } : {}),
+    ...("photoId" in doc && doc.photoId && !known.has(doc.photoId) ? { photoId: null } : {}),
+    // A creation has a list of them, a section of the home page one in each of its places.
+    ...("pictures" in doc ? { pictures: Array.isArray(doc.pictures) ? doc.pictures.filter((id) => known.has(id)) : Object.fromEntries(Object.entries(doc.pictures).map(([key, id]) => [key, id && known.has(id) ? id : null])) } : {}),
   };
 }
 
@@ -581,15 +757,16 @@ function withoutPictures<Doc extends RecordDocs[RecordKind]>(doc: Doc, known: Re
 /* -------------------------------------------------------------------------- */
 
 /** What stops each of these documents from being published, in the same order. Asks the database once for all of them. */
-async function allProblems<K extends RecordKind>(db: Db, kind: K, wanted: { record: Stored<K>; doc: RecordDocs[K] }[]): Promise<string[][]> {
-  const { pictures, problems, problemsInDatabase } = rules[kind];
+async function allProblems<K extends RecordKind>(db: Db, kind: K, wanted: { record: Stored<K>; doc: RecordDocs[K] }[], now: Date): Promise<string[][]> {
+  const { pictures, pictureProblems, problems, problemsInDatabase } = rules[kind];
   const uses = wanted.map(({ record, doc }) => pictures(record.id, doc));
-  const known = new Set(Object.keys(await loadPictures(db, uses.flat().map((use) => use.mediaId))));
+  const library = await libraryOf(db, kind, uses.flat());
   const more = problemsInDatabase && wanted.length > 0 ? await problemsInDatabase(db, wanted) : [];
   return wanted.map(({ record, doc }, index) => [
-    ...problems(record, doc),
+    ...problems(record, doc, todayInIndia(now)),
     ...(more[index] ?? []),
-    ...uses[index].filter((use) => !known.has(use.mediaId)).map((use) => `${use.place} is no longer in the library. Choose another one, or take it out.`),
+    ...(pictureProblems?.(doc, library) ?? []),
+    ...uses[index].filter((use) => !library[use.mediaId]).map((use) => `${use.place} is no longer in the library. Choose another one, or take it out.`),
   ]);
 }
 
@@ -621,7 +798,7 @@ export async function publishRecord<K extends RecordKind>(db: Db, staff: Staff, 
   const entity = entityOf(kind, id);
   const waiting = draft?.doc ?? record.published;
   const doc = record.pageKind === "policy" && "effectiveOn" in waiting && !waiting.effectiveOn ? { ...waiting, effectiveOn: todayInIndia(now) } : waiting;
-  const [[problems], revisionRows] = await Promise.all([allProblems(db, kind, [{ record, doc }]), anyRevision(db, entity)]);
+  const [[problems], revisionRows] = await Promise.all([allProblems(db, kind, [{ record, doc }], now), anyRevision(db, entity)]);
   if (problems.length > 0) return { ok: false, reason: "invalid", problems };
 
   // The sections of the home page were on the website before anyone could change them.
@@ -632,7 +809,10 @@ export async function publishRecord<K extends RecordKind>(db: Db, staff: Staff, 
   const originalAt = new Date(Math.min(record.publishedAt?.getTime() ?? now.getTime(), now.getTime() - 1));
   const pictures = [...new Set(rules[kind].pictures(id, doc).map((use) => use.mediaId))];
   // Stops the batch in the same way as `holdVersion` when a picture has left the library by now, and keeps them all in it until the end.
-  const holdPictures = pictures.length > 0 ? [db.execute(sql`select 1 / (case when count(*) = ${pictures.length}::integer then 1 else 0 end) as present from (select 1 from ${media} where ${inArray(media.id, pictures)} for key share) as held`)] : [];
+  // Where only real pictures may stand, the same goes for one that is called a design visualization by now: `updateMedia` waits for the stronger lock.
+  const { onlyReal } = rules[kind];
+  const present = and(inArray(media.id, pictures), onlyReal && eq(media.visualization, false));
+  const holdPictures = pictures.length > 0 ? [db.execute(sql`select 1 / (case when count(*) = ${pictures.length}::integer then 1 else 0 end) as present from (select 1 from ${media} where ${present} ${onlyReal ? sql`for share` : sql`for key share`}) as held`)] : [];
   const { table, key } = tableOf(kind);
 
   try {
@@ -648,24 +828,25 @@ export async function publishRecord<K extends RecordKind>(db: Db, staff: Staff, 
   } catch (error) {
     if (wasStopped(error)) {
       const refused = await refusal(db, kind, id);
-      // The record itself is as it was, so it was a picture that somebody deleted meanwhile.
+      // The record itself is as it was, so it was a picture that somebody deleted meanwhile, or said something else of.
       const picture = refused.reason === "conflict" && refused.version === version;
-      return picture ? { ok: false, reason: "invalid", problems: ["A picture in it was deleted from the library just now. Publish again to see which one."] } : refused;
+      const became = onlyReal ? "deleted from the library, or marked there as a design visualization," : "deleted from the library";
+      return picture ? { ok: false, reason: "invalid", problems: [`A picture in it was ${became} just now. Publish again to see which one.`] } : refused;
     }
     // Another record took the address between the check above and the save.
-    const rule = brokenRule(error);
-    if (rule === "blog_posts_slug_unique" || rule === "faqs_slug_unique") return { ok: false, reason: "invalid", problems: [addressTaken(kind === "post" ? "article" : "question", "slug" in doc ? doc.slug : "")] };
+    const taken = { blog_posts_slug_unique: "article", faqs_slug_unique: "question", creations_slug_unique: "creation" }[brokenRule(error) ?? ""];
+    if (taken) return { ok: false, reason: "invalid", problems: [addressTaken(taken, "slug" in doc ? doc.slug : "")] };
     throw error;
   }
 }
 
-/** What became of the ticked records: the ones that changed, and those that could not be published, each with the reasons. Titles are in English. */
+/** What became of the ticked records: the ones that changed, and those that could not be published, each with the reasons. Titles are in English; a testimonial goes by the customer's name, for the screen and never for the activity log. */
 export type StatusResult = { changed: { id: string; slug: string; title: string }[]; refused: { slug: string; title: string; problems: string[] }[] };
 
-const titleOf = (doc: RecordDocs[ListedKind]) => ("question" in doc ? doc.question.en : doc.title.en);
+const titleOf = (doc: RecordDocs[StatusKind]) => ("question" in doc ? doc.question.en : "authorName" in doc ? doc.authorName : doc.title.en);
 
 /** How many records of a kind there are. Every signed-in staff member may know. */
-export async function countRecords(db: Db, staff: Staff, kind: ListedKind): Promise<number> {
+export async function countRecords(db: Db, staff: Staff, kind: StatusKind): Promise<number> {
   void staff;
   return db.$count(tableOf(kind).table);
 }
@@ -673,7 +854,7 @@ export async function countRecords(db: Db, staff: Staff, kind: ListedKind): Prom
 type StatusOptions = {
   now?: Date;
   /**
-   * The version of each ticked record, by its address, as the list showed it.
+   * The version of each ticked record, by its `slug`, as the list showed it.
    * With it, a record that somebody has saved since is not published: the
    * owner has neither seen those words nor been asked about them. Without it
    * the records are published as they are now.
@@ -683,8 +864,8 @@ type StatusOptions = {
 
 /**
  * Publishes, hides or returns to draft the ticked records of one kind, by
- * their addresses. Only the owner may. Those that are in that state already
- * are left alone.
+ * their addresses (a testimonial by its id, as in `slug`). Only the owner may.
+ * Those that are in that state already are left alone.
  *
  * However many are ticked, those without a saved draft change in one
  * statement. Publishing a record with a saved draft publishes that draft, as
@@ -692,35 +873,44 @@ type StatusOptions = {
  * refused, and the others go on. Hiding and returning to draft leave a saved
  * draft waiting. So does `"shown"`, which puts hidden records back on the
  * website as they were published before: it is what "Show again" in an editor
- * means, while the draft is published by its own button.
+ * means, while the draft is published by its own button. A creation or a
+ * testimonial whose picture was called a design visualization meanwhile stays
+ * hidden and is named among the refused.
  */
-export async function setRecordStatus(db: Db, staff: Staff, kind: ListedKind, slugs: string[], status: ContentStatus | "shown", { now = new Date(), seen }: StatusOptions = {}): Promise<StatusResult | "forbidden"> {
+export async function setRecordStatus(db: Db, staff: Staff, kind: StatusKind, slugs: string[], status: ContentStatus | "shown", { now = new Date(), seen }: StatusOptions = {}): Promise<StatusResult | "forbidden"> {
   if (staff.role !== "owner") return "forbidden";
-  if (slugs.length === 0) return { changed: [], refused: [] };
-  const { table } = tableOf(kind);
-  const title = (kind === "faq" ? faqs.question : table.title) as typeof pages.title;
-  const ticked = inArray(table.slug, slugs);
-  const shape = { id: table.id, slug: table.slug, title };
-  const named = (rows: { id: string; slug: string; title: LocalizedText }[]) => rows.map((row) => ({ ...row, title: row.title.en }));
+  const asked = slugs.filter((slug) => mayBeIn(kind, slug));
+  if (asked.length === 0) return { changed: [], refused: [] };
+  const { table, address } = tableOf(kind);
+  const ticked = inArray(address, asked);
+  const title = { page: sql<string>`${pages.title}->>'en'`, post: sql<string>`${blogPosts.title}->>'en'`, faq: sql<string>`${faqs.question}->>'en'`, creation: sql<string>`${creations.title}->>'en'`, testimonial: testimonials.authorName }[kind];
+  const shape = { id: table.id, slug: sql<string>`${address}::text`, title };
 
   if (status !== "published") {
-    const rows = await db
+    const hidden = and(eq(table.status, "hidden"), isNotNull(table.publishedAt));
+    const isReal = status === "shown" ? realPicturesOnly[kind] : undefined;
+    const change = db
       .update(table)
       .set({ status: status === "shown" ? "published" : status, version: sql`${table.version} + 1`, updatedAt: now })
-      .where(and(ticked, status === "shown" ? and(eq(table.status, "hidden"), isNotNull(table.publishedAt)) : ne(table.status, status)))
+      .where(and(ticked, status === "shown" ? and(hidden, isReal?.shown) : ne(table.status, status)))
       .returning(shape);
-    return { changed: named(rows), refused: [] };
+    if (!isReal) return { changed: await change, refused: [] };
+    // Holds the pictures first, so that none of them is called a design visualization in the same moment.
+    const [, changed, left] = await db.batch([db.execute(isReal.hold(ticked)), change, db.select(shape).from(table).where(and(ticked, hidden))]);
+    return { changed, refused: left.map(({ slug, title: name }) => ({ slug, title: name, problems: [isReal.problem] })) };
   }
 
   const waiting = await readMany(db, kind, and(ticked, or(ne(table.status, "published"), sql`${table.draft} is not null`)));
-  const nameOf = (record: Stored<ListedKind>) => titleOf(draftOf(kind, record)?.doc ?? record.published);
-  const refuse = (record: Stored<ListedKind>, problems: string[]) => ({ slug: record.slug, title: nameOf(record), problems });
-  const isUnseen = (record: Stored<ListedKind>) => seen !== undefined && seen.get(record.slug) !== record.version;
+  const nameOf = (record: Stored<StatusKind>) => titleOf(draftOf(kind, record)?.doc ?? record.published);
+  const refuse = (record: Stored<StatusKind>, problems: string[]) => ({ slug: record.slug, title: nameOf(record), problems });
+  const isUnseen = (record: Stored<StatusKind>) => seen !== undefined && seen.get(record.slug) !== record.version;
   const refused = waiting.filter(isUnseen).map((record) => refuse(record, [savedSince]));
   const known = waiting.filter((record) => !isUnseen(record));
 
-  const plain = known.filter((record) => record.draft === null);
-  const problems = await allProblems(db, kind, plain.map((record) => ({ record, doc: record.published })));
+  // What only real pictures may stand in is always published one by one, because `publishRecord` holds on to them.
+  const isPlain = (record: Stored<StatusKind>) => record.draft === null && !rules[kind].onlyReal;
+  const plain = known.filter(isPlain);
+  const problems = await allProblems(db, kind, plain.map((record) => ({ record, doc: record.published })), now);
   refused.push(...plain.flatMap((record, index) => (problems[index].length > 0 ? [refuse(record, problems[index])] : [])));
   const ready = plain.filter((_, index) => problems[index].length === 0);
 
@@ -737,10 +927,10 @@ export async function setRecordStatus(db: Db, staff: Staff, kind: ListedKind, sl
           // Not one that somebody saved a draft of since it was read: that draft has not been looked at.
           .where(and(inArray(table.id, ready.map((record) => record.id)), isNull(table.draft), ne(table.status, "published")))
           .returning(shape);
-  const changed = named(rows);
+  const changed = [...rows];
 
   refused.push(...ready.filter((record) => !changed.some((row) => row.id === record.id)).map((record) => refuse(record, [savedJustNow])));
-  for (const record of known.filter((item) => item.draft !== null)) {
+  for (const record of known.filter((item) => !isPlain(item))) {
     const result = await publishRecord(db, staff, kind, record.id, record.version, now).catch((error: unknown) => {
       // What was published before this one is on the website by now, so the rest must still be told about it.
       console.error(`The ${kind} ${record.slug} could not be published`, error);
@@ -752,10 +942,29 @@ export async function setRecordStatus(db: Db, staff: Staff, kind: ListedKind, sl
   return { changed, refused };
 }
 
+/**
+ * What showing a hidden creation or testimonial again has to look at: while
+ * it was hidden, the owner could call one of its pictures a design
+ * visualization. `hold` keeps the pictures as they are until the end, and
+ * `shown` is true in the database for a record whose pictures are all real.
+ */
+const realPicturesOnly: Partial<Record<StatusKind, { hold: (ticked: SQL) => SQL; shown: SQL; problem: string }>> = {
+  creation: {
+    hold: (ticked) => sql`select 1 from ${media} where ${media.id} in (select ${creationImages.mediaId} from ${creationImages} inner join ${creations} on ${creations.id} = ${creationImages.creationId} where ${ticked}) for share`,
+    shown: sql`not exists (select 1 from ${creationImages} inner join ${media} on ${media.id} = ${creationImages.mediaId} where ${creationImages.creationId} = ${creations.id} and ${media.visualization})`,
+    problem: "One of its pictures is called a design visualization in the library now. Take that picture out of it, then publish it.",
+  },
+  testimonial: {
+    hold: (ticked) => sql`select 1 from ${media} where ${media.id} in (select ${testimonials.photoId} from ${testimonials} where ${ticked}) for share`,
+    shown: sql`not exists (select 1 from ${media} where ${media.id} = ${testimonials.photoId} and ${media.visualization})`,
+    problem: "The customer's photo is called a design visualization in the library now. Take the photo out of it, then publish it.",
+  },
+};
+
 const savedSince = "It was changed after you opened this list. Open it and look at it before you publish it.";
 const notJustNow = "It could not be published just now. Please try again.";
 const savedJustNow = "Somebody saved it just now. Open it and look at it again.";
-const readMany = <K extends ListedKind>(db: Db, kind: K, where: SQL | undefined): Promise<Stored<K>[]> => rules[kind].read(db, where);
+const readMany = <K extends StatusKind>(db: Db, kind: K, where: SQL | undefined): Promise<Stored<K>[]> => rules[kind].read(db, where);
 
 /* -------------------------------------------------------------------------- */
 /* Deleting a question                                                         */
@@ -830,4 +1039,84 @@ export async function listDeletedFaqs(db: Db, staff: Staff): Promise<DeletedFaq[
     const draft = read.find((row) => row.isDraft && row.id === id)?.doc;
     return { id, deletedAt, deletedBy, doc, ...(draft ? { draft } : {}) };
   });
+}
+
+/* -------------------------------------------------------------------------- */
+/* Creations and testimonials: their order, and a permission taken back        */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Puts the published creations or testimonials in a new order, which visitors
+ * see at once. Only the owner may. `order` holds the id of every published
+ * one, first to last; `unknown` means that the list is out of date. One that
+ * is published later stands above them until it is moved as well. The order
+ * is no part of the document, so `version` stays as it is.
+ */
+export async function arrangeRecords(db: Db, staff: Staff, kind: ConsentKind, order: string[]): Promise<"done" | "forbidden" | "unknown"> {
+  if (staff.role !== "owner") return "forbidden";
+  const { table } = tableOf(kind);
+  const now = await db.select({ id: table.id }).from(table).where(eq(table.status, "published"));
+  if (order.length === 0 || !sameMembers(order, now.map((row) => row.id))) return "unknown";
+  await placeInOrder(db, table, table.id, order);
+  return "done";
+}
+
+/** How the activity log names such a record. What follows `the creation "` is its title, which may hold a customer's name; a testimonial's line never holds one. */
+const loggedAs = { creation: { mark: `the creation "`, plain: "a creation" }, testimonial: { mark: "a testimonial", plain: "a testimonial" } } as const;
+
+/** What the activity log calls a creation or a testimonial. Use it for every line about one, so that `deleteForGood` finds the title and takes it out. */
+export const logName = (kind: ConsentKind, title: string) => (kind === "creation" ? `${loggedAs.creation.mark}${title || "without a title"}"` : loggedAs.testimonial.plain);
+
+/**
+ * Writes the activity line of a change to a creation or a testimonial. Like
+ * `logActivity` it never fails. But it writes nothing once the record is
+ * deleted: a line that came a moment late would bring a customer's name back.
+ */
+export async function logConsentRecord(db: Db, by: Staff, kind: ConsentKind, id: string, action: string, summary: string): Promise<void> {
+  const { table } = tableOf(kind);
+  try {
+    await db.execute(sql`
+      insert into ${activityLog} (staff_id, staff_name, action, summary, entity_type, entity_id)
+      select ${by.id}::uuid, ${by.name}, ${action}, ${summary}, ${kind}, held.id::text from (select ${table.id} from ${table} where ${table.id} = ${id} for key share) as held`);
+  } catch (error) {
+    console.error(`The activity line for ${action} could not be written`, error);
+  }
+}
+
+/**
+ * Deletes a creation or a testimonial for good, whatever its status, because
+ * the customer took the permission back. Only the owner may. Unlike a deleted
+ * question nothing of it is kept: the record, its waiting draft, its list of
+ * pictures, its whole history and its old addresses go together, and the
+ * earlier lines of the activity log about it keep who, when and what was done
+ * but lose the title. The log says that one was deleted, without a name. If
+ * any part fails, nothing is deleted. The pictures stay in the library.
+ */
+export async function deleteForGood(db: Db, staff: Staff, kind: ConsentKind, id: string, now = new Date()): Promise<{ ok: true } | { ok: false; reason: "forbidden" | "unknown" }> {
+  if (staff.role !== "owner") return { ok: false, reason: "forbidden" };
+  if (!isUuid(id)) return { ok: false, reason: "unknown" };
+  const { table } = tableOf(kind);
+  const { mark, plain } = loggedAs[kind];
+  const about = (log: typeof activityLog | typeof revisions) => and(eq(log.entityType, kind), eq(log.entityId, id));
+  const path = sql`(select ${folders.creation} || ${creations.slug} from ${creations} where ${creations.id} = ${id})`;
+  try {
+    await db.batch([
+      // Holds the record until the end, so that nobody saves it meanwhile, and stops everything (a division by zero) when it is gone.
+      db.execute(sql`select 1 / count(*) as present from (select 1 from ${table} where ${table.id} = ${id} for update) as held`),
+      db
+        .update(activityLog)
+        // The words before the title are the site's own. A line written in any other way keeps nothing but what it is about.
+        .set({ summary: sql`case when position(${mark} in ${activityLog.summary}) > 0 then split_part(${activityLog.summary}, ${mark}, 1) else 'Changed ' end || ${`${plain} (deleted since)`}` })
+        .where(about(activityLog)),
+      db.delete(revisions).where(about(revisions)),
+      // Read from the record itself, so that an address it was given a moment ago counts as well.
+      ...(kind === "creation" ? [db.delete(redirects).where(or(eq(redirects.toPath, path), eq(redirects.fromPath, path)))] : []),
+      db.insert(activityLog).values({ staffId: staff.id, staffName: staff.name, action: `${kind}.delete`, summary: `Deleted ${plain}`, entityType: kind, entityId: id, createdAt: now }),
+      db.delete(table).where(eq(table.id, id)),
+    ]);
+    return { ok: true };
+  } catch (error) {
+    if (wasStopped(error)) return { ok: false, reason: "unknown" };
+    throw error;
+  }
 }

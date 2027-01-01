@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
-import { categories, collections, homeSections, products } from "@/db/schema";
+import { categories, collections, creationImages, creations, homeSections, instagramPosts, media, products, testimonials } from "@/db/schema";
 import { loadPictures } from "@/features/content/load";
 import type { Locale } from "@/i18n/config";
 import { arrangedSections, homeSectionDefs, savedSectionDoc, sectionFromDoc, type HomeSection } from "./sections";
@@ -17,6 +17,20 @@ export async function loadHomeSections(db: Database, locale: Locale): Promise<Ho
     .map(({ key }) => ({ key, doc: savedSectionDoc(key, contentOf.get(key)) }));
   const pictures = await loadPictures(db, shown.flatMap(({ doc }) => Object.values(doc.pictures).flatMap((id) => id ?? [])));
   return shown.map(({ key, doc }) => sectionFromDoc(key, doc, pictures, locale));
+}
+
+/** Which of the three parts of the website that start empty have something to show. */
+export type LiveSections = { creations: boolean; testimonials: boolean; instagram: boolean };
+
+/** Asks in one small query, which reads no texts and no drafts, because the menu of every page needs the answer. */
+export async function loadLiveSections(db: Database): Promise<LiveSections> {
+  const withPicture = sql`select 1 from ${creations} inner join ${creationImages} on ${creationImages.creationId} = ${creations.id} inner join ${media} on ${media.id} = ${creationImages.mediaId} where ${creations.status} = 'published' and not ${media.visualization}`;
+  const [row] = await db.select({
+    creations: sql<boolean>`exists (${withPicture})`,
+    testimonials: sql<boolean>`exists (select 1 from ${testimonials} where ${testimonials.status} = 'published')`,
+    instagram: sql<boolean>`exists (select 1 from ${instagramPosts} where ${instagramPosts.visible})`,
+  }).from(sql`(select 1) as one`);
+  return row;
 }
 
 /** When a product counts as a new arrival, how many are shown, and how few are too few for a section of their own. */

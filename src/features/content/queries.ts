@@ -4,6 +4,7 @@ import { getDb } from "@/db/client";
 import type { MovedAddress } from "@/features/products/catalogue";
 import { slugPattern } from "@/features/products/doc";
 import { openNav, siteConfig } from "@/lib/site-config";
+import { getLiveSections } from "../home/queries";
 import faqSeed from "../../../db/seed/content/faqs.json";
 import journalSeed from "../../../db/seed/content/journal.json";
 import pageSeed from "../../../db/seed/content/pages.json";
@@ -92,8 +93,8 @@ export async function getPage(slug: string): Promise<Page | undefined> {
   return (await getPages()).find((page) => page.slug === slug);
 }
 
-/** The links of the site's menu that lead to something a visitor can read. An empty journal has no link, as it has no section on the home page. */
+/** The links of the site's menu that lead to something a visitor can read. An empty journal has no link, as it has no section on the home page. Nor have the creations and the testimonials until the first one is published. */
 export async function getSiteNav() {
-  const [pages, posts, faqs] = await Promise.all([getPages(), getPostList(), getFaqs()]);
-  return openNav({ pages: new Set(pages.map((page) => page.slug)), journal: posts.length, faq: faqs.length });
+  const [pages, posts, faqs, live] = await Promise.all([getPages(), getPostList(), getFaqs(), getLiveSections()]);
+  return openNav({ pages: new Set(pages.map((page) => page.slug)), journal: posts.length, faq: faqs.length, creations: live.creations, testimonials: live.testimonials });
 }

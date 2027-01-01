@@ -105,6 +105,11 @@
   --text-label: 0.6875rem; /* small capitals above a heading: 11 */
   --text-field: 1rem; /* form fields: 16, so iPhones do not zoom in */
 
+  /* A customer's words: the shorter, the larger. They follow the width of the place they stand in (cqi), so a narrow place beside other things gets the size of a phone. */
+  --text-quote-short: clamp(1.875rem, 1.3rem + 2.8cqi, 3.5rem); /* up to 180 characters: 30 to 56 */
+  --text-quote-medium: clamp(1.5rem, 1.2rem + 1.5cqi, 2.375rem); /* up to 360: 24 to 38 */
+  --text-quote-long: clamp(1.1875rem, 1.08rem + 0.6cqi, 1.5rem); /* longer: 19 to 24 */
+
   /* Studio, set in Geist */
   --text-studio-body: 0.875rem; /* 14 */
   --text-studio-heading: 1rem; /* 16: the name of a block on a Studio page */

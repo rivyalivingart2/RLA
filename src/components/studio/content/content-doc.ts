@@ -1,30 +1,44 @@
 /*
- * What the content screens of Studio (pages, articles, questions) know without
- * being drawn: the parts of each editor and which part a problem belongs to,
- * the questions asked before a change of status, and what a preview says.
- * Plain code, so it runs in the browser and on the server, and is tested.
+ * What the content screens of Studio (pages, articles, questions, creations,
+ * testimonials) know without being drawn: the parts of each editor and which
+ * part a problem belongs to, the questions asked before a change of status,
+ * and what a preview says. Plain code, so it runs in the browser and on the
+ * server, and is tested. The parts of a creation and a testimonial are in
+ * src/components/studio/creations and testimonials.
  */
 import type { LanguageState } from "@/components/studio/editor/language-tabs";
 import { counted, dateTime } from "@/components/studio/format";
 import type { Question } from "@/components/studio/confirm-dialog";
 import type { ContentStatus } from "@/db/schema";
 import type { LocalizedBody, PageDoc, PostDoc } from "@/features/content/docs";
-import type { ListedKind, StudioRecord } from "@/features/content/records";
+import type { StatusKind, StudioRecord } from "@/features/content/records";
 import { bodyFor, docProblem, emptyDoc, isEmptyDoc, mediaIdsOf } from "@/features/content/rich-doc";
 import type { DocPictures } from "@/features/content/types";
 import { languageName, type Locale } from "@/i18n/config";
 import { storableText } from "@/lib/text";
 
 /** What one record and several of each kind are called. */
-export const nouns = { page: ["page", "pages"], post: ["article", "articles"], faq: ["question", "questions"] } as const satisfies Record<ListedKind, readonly [string, string]>;
+export const nouns = {
+  page: ["page", "pages"],
+  post: ["article", "articles"],
+  faq: ["question", "questions"],
+  creation: ["creation", "creations"],
+  testimonial: ["testimonial", "testimonials"],
+} as const satisfies Record<StatusKind, readonly [string, string]>;
 
 /**
- * The address of a record's editor. An article and a question are opened by
- * their id, as a product is: their address on the website may change while the
- * editor is open. The address of a page is fixed.
+ * The address of a record's editor. All but a page are opened by their id, as
+ * a product is: their address on the website may change while the editor is
+ * open, and a testimonial has none. The address of a page is fixed.
  */
-export const editorHref = (kind: ListedKind, { id, slug }: { id: string; slug: string }) =>
-  ({ page: `/studio/pages/page/${slug}`, post: `/studio/pages/journal/${id}`, faq: `/studio/pages/questions/${id}` })[kind];
+export const editorHref = (kind: StatusKind, { id, slug }: { id: string; slug: string }) =>
+  ({
+    page: `/studio/pages/page/${slug}`,
+    post: `/studio/pages/journal/${id}`,
+    faq: `/studio/pages/questions/${id}`,
+    creation: `/studio/creations/${id}`,
+    testimonial: `/studio/testimonials/${id}`,
+  })[kind];
 
 /* -------------------------------------------------------------------------- */
 /* The parts of each editor, and the part a problem is about.                  */
@@ -125,7 +139,7 @@ type Changing = { status: ContentStatus; hasDraft: boolean };
  * draft, with the number of them that visitors will notice. Nothing when
  * visitors will notice none of them: that needs no question.
  */
-export function bulkQuestion(kind: ListedKind, status: ContentStatus, ticked: Changing[]): Question | undefined {
+export function bulkQuestion(kind: StatusKind, status: ContentStatus, ticked: Changing[]): Question | undefined {
   const [one, many] = nouns[kind];
   const affected = ticked.filter((row) => (status === "published" ? row.status !== "published" || row.hasDraft : row.status === "published"));
   const single = affected.length === 1;
@@ -138,7 +152,7 @@ export function bulkQuestion(kind: ListedKind, status: ContentStatus, ticked: Ch
     const drafts = affected.filter((row) => row.hasDraft).length;
     const waiting = drafts === 0 ? "" : ` ${single ? "Its unpublished changes are" : `Unpublished changes, which ${counted(drafts, `${one} has`, `${many} have`)}, are`} published too.`;
     const dates = kind === "page" ? " A policy that has no date yet applies from today." : "";
-    return { title: `Publish ${number}?`, text: `Visitors can read ${it} on the website straight away.${waiting}${dates}`, confirm: `Publish the ${noun}`, cancel: "Not now" };
+    return { title: `Publish ${number}?`, text: `Visitors can ${kind === "creation" ? "see" : "read"} ${it} on the website straight away.${waiting}${dates}`, confirm: `Publish the ${noun}`, cancel: "Not now" };
   }
 
   const only = affected.length < ticked.length ? `Of the ${ticked.length} ticked ${many}, only ${affected.length} ${single ? "is" : "are"} published now. ` : "";
@@ -151,10 +165,12 @@ export function bulkQuestion(kind: ListedKind, status: ContentStatus, ticked: Ch
 }
 
 /** What hiding does to visitors, for the question an editor asks. */
-export function hideText(kind: ListedKind, slug: string, pageKind?: "info" | "policy"): string {
+export function hideText(kind: StatusKind, slug: string, pageKind?: "info" | "policy"): string {
   const kept = "Nothing is deleted: you can show it again at any time.";
   if (kind === "post") return `The article leaves the journal and the home page, and its page will not open for visitors any more. ${kept}`;
   if (kind === "faq") return `The question leaves the website's list of questions, and its page will not open for visitors any more. ${kept}`;
+  if (kind === "creation") return `The creation leaves the gallery and the home page, and its page will not open for visitors any more. ${kept}`;
+  if (kind === "testimonial") return `The testimonial leaves the website at once. ${kept}`;
   if (pageKind === "policy") {
     return `Visitors can no longer read this policy. The link to it at the foot of the website goes${slug === "privacy" ? ", and so does the one on the order form" : ""}. ${kept}`;
   }
@@ -166,16 +182,16 @@ export function hideText(kind: ListedKind, slug: string, pageKind?: "info" | "po
 /* -------------------------------------------------------------------------- */
 
 /** Where the preview of a record is, and the way back to its editor. */
-export function previewPlace(kind: ListedKind, record: { id: string; slug: string }): { address: string; back: { label: string; href: string } } {
+export function previewPlace(kind: StatusKind, record: { id: string; slug: string }): { address: string; back: { label: string; href: string } } {
   const href = editorHref(kind, record);
   return { address: `${href}/preview`, back: { label: "Back to the editor", href } };
 }
 
-/** What every preview of a page, an article or a question leaves out of the public page. */
+/** What every preview of a page, an article, a question or a creation leaves out of the public page. */
 export const menuLeftOut = "The site's menu and footer are left out. Links open the website in a new tab.";
 
 /** Which version a preview shows, and what visitors see meanwhile. */
-export function versionLine({ kind, draft, status, publishedAt }: Pick<StudioRecord<ListedKind>, "kind" | "draft" | "status" | "publishedAt">): string {
+export function versionLine({ kind, draft, status, publishedAt }: Pick<StudioRecord<StatusKind>, "kind" | "draft" | "status" | "publishedAt">): string {
   const what = nouns[kind][0];
   const unseen = status === "hidden" ? `The ${what} is hidden, so visitors do not see it.` : publishedAt ? `The ${what} is a draft again, so visitors do not see it.` : `The ${what} is not published yet, so visitors do not see it.`;
   if (draft) return `This is the draft saved by ${draft.savedBy.name || "someone"} on ${dateTime(new Date(draft.savedAt))}. ${status === "published" ? "Visitors still see the published version." : unseen}`;
@@ -184,7 +200,7 @@ export function versionLine({ kind, draft, status, publishedAt }: Pick<StudioRec
 }
 
 /** What the person should know before publishing what a preview shows: pictures that left the library, and a policy without a date. */
-export function previewNotes(record: Pick<StudioRecord<ListedKind>, "pageKind">, doc: PageDoc | PostDoc, pictures: DocPictures, locale: Locale): string[] {
+export function previewNotes(record: Pick<StudioRecord<StatusKind>, "pageKind">, doc: PageDoc | PostDoc, pictures: DocPictures, locale: Locale): string[] {
   const notes: string[] = [];
   if ("coverId" in doc && doc.coverId && !pictures[doc.coverId]) notes.push("The cover picture is no longer in the library, so it is left out here. Choose another one in the editor, or take it out.");
   const gone = mediaIdsOf(bodyFor(doc.body, locale).doc).filter((id) => !pictures[id]).length;

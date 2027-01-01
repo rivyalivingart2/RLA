@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, ImagePlus } from "lucide-react";
-import { useEffect, useRef, useState, useTransition, type ReactElement, type ReactNode, type RefObject } from "react";
+import { useEffect, useId, useRef, useState, useTransition, type ReactElement, type ReactNode, type RefObject } from "react";
 import { focusIsLost, useQuestion } from "@/components/studio/confirm-dialog";
 import { Thumb } from "@/components/studio/editor/thumb";
 import { counted } from "@/components/studio/format";
@@ -23,7 +23,9 @@ import { shows } from "./words";
 /*
  * The window that opens the library from the middle of something: a place to
  * upload new pictures, and the library's own, newest first, with a search box.
- * It offers pictures only.
+ * It offers pictures only, unless it is asked for `films` as well. Where only a
+ * real photograph may stand, `onlyReal` says why, and the design visualizations
+ * are shown after the others and cannot be chosen.
  *
  * - <MediaPicker> is the "Add pictures" button for a list: tick some, then add
  *   them together. What the list has already is not offered again.
@@ -46,11 +48,15 @@ type PictureWindowOptions = {
   used: string[];
   /** The most pictures a list may have. Left out, one picture is chosen. */
   most?: number;
+  /** Films as well. Only a creation has a place for them. */
+  films?: boolean;
+  /** Why a design visualization cannot be chosen here, as a sentence. Left out, it can. */
+  onlyReal?: string;
   onAdd: (pictures: StudioMedia[]) => void;
 };
 
 /** The window, and what opens it: a `trigger` handed to `draw`, or a call of `show`. */
-function usePictureWindow({ staffId, what, used, most, onAdd }: PictureWindowOptions): { show: () => void; draw: (trigger?: ReactElement) => ReactNode } {
+function usePictureWindow({ staffId, what, used, most, films = false, onlyReal, onAdd }: PictureWindowOptions): { show: () => void; draw: (trigger?: ReactElement) => ReactNode } {
   // A window left open is gone when the person comes back to the page.
   const [open, setOpen, life] = useWindow();
   const [search, setSearch] = useState("");
@@ -71,6 +77,8 @@ function usePictureWindow({ staffId, what, used, most, onAdd }: PictureWindowOpt
   const one = most === undefined;
   /** How many pictures may be ticked. */
   const room = one ? 1 : most - used.length;
+  const refused = useId();
+  const mayStand = (picture: StudioMedia) => !onlyReal || !picture.visualization;
 
   useEffect(() => () => clearTimeout(wait.current), []);
 
@@ -81,10 +89,10 @@ function usePictureWindow({ staffId, what, used, most, onAdd }: PictureWindowOpt
   };
   const uploads = useUploads({
     staffId,
-    only: "image",
+    only: films ? undefined : "image",
     onAdded: (picture) => {
       setFresh((before) => [picture, ...before]);
-      setChosen((before) => tick(before, picture));
+      if (mayStand(picture)) setChosen((before) => tick(before, picture));
     },
   });
   const [ask, questionWindow] = useQuestion();
@@ -94,7 +102,7 @@ function usePictureWindow({ staffId, what, used, most, onAdd }: PictureWindowOpt
     const mine = asked.current;
     startLooking(async () => {
       try {
-        const pictures = await searchMediaAction({ search: text.trim().slice(0, 100), limit: searchLimit });
+        const pictures = await searchMediaAction({ search: text.trim().slice(0, 100), limit: searchLimit, films, realFirst: onlyReal !== undefined });
         if (asked.current !== mine) return;
         if (pictures) setFound(pictures);
         setFailed(pictures ? null : loginEnded);
@@ -162,26 +170,25 @@ function usePictureWindow({ staffId, what, used, most, onAdd }: PictureWindowOpt
     wait.current = setTimeout(() => look(text), 350);
   };
 
-  const offered = [...fresh, ...(found ?? []).filter((picture) => !fresh.some((other) => other.id === picture.id))].filter((picture) => one || !used.includes(picture.id));
+  const shown = [...fresh, ...(found ?? []).filter((picture) => !fresh.some((other) => other.id === picture.id))].filter((picture) => one || !used.includes(picture.id));
+  const offered = shown.filter(mayStand);
+  const others = shown.filter((picture) => !mayStand(picture));
   const full = !one && chosen.length >= room;
   const isChosen = (picture: StudioMedia) => chosen.some((candidate) => candidate.id === picture.id);
   /** Ticks a picture, or takes its tick away. Worked out from the ticks as they stand, so two quick presses both count. */
   const toggle = (picture: StudioMedia) =>
     setChosen((before) => (before.some((candidate) => candidate.id === picture.id) ? before.filter((candidate) => candidate.id !== picture.id) : tick(before, picture)));
 
-  const state =
-    failed ??
-    (found === null
-      ? "Looking in the library…"
-      : offered.length > 0
-        ? `${counted(offered.length, "picture", "pictures")}.${found.length >= searchLimit ? " The library has more: search to find them." : ""}`
-        : search.trim()
-          ? one
-            ? "No picture of the library matches the search."
-            : `No picture that this ${what} does not use already matches the search.`
-          : found.length > 0
-            ? `This ${what} already uses every picture of the library.`
-            : "The library has no pictures yet.");
+  const real = `real photograph${films ? " or film" : ""}`;
+  /** What stands under the search box while nothing can be chosen. */
+  const nothing = () => {
+    if (others.length > 0) return search.trim() ? `No ${real} matches the search.` : `The library has ${used.length > 0 ? `no other ${real}` : `no ${real} yet`}. Upload one above.`;
+    if (search.trim()) return one ? "No picture of the library matches the search." : `No picture that this ${what} does not use already matches the search.`;
+    return found && found.length > 0 ? `This ${what} already uses every picture of the library.` : "The library has no pictures yet.";
+  };
+  // The design visualizations come last, so with one of them among the answers nothing that can be chosen was left out.
+  const more = found && found.length >= searchLimit && found.every(mayStand) ? " The library has more: search to find them." : "";
+  const state = failed ?? (found === null ? "Looking in the library…" : offered.length > 0 ? `${countedItems(offered)}.${more}` : nothing());
 
   const show = () => {
     pressed.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -194,8 +201,8 @@ function usePictureWindow({ staffId, what, used, most, onAdd }: PictureWindowOpt
       <Dialog key={`pictures ${life}`} open={open} onOpenChange={(next) => (next ? onOpenChange(true) : close())}>
         {trigger ? <DialogTrigger asChild>{trigger}</DialogTrigger> : null}
         <DialogContent
-          title={one ? "Choose a picture" : "Add pictures"}
-          description={one ? "Press a picture of the library, or upload a new one." : `Pictures of the library that this ${what} does not use yet. Tick the ones to add, or upload new ones.`}
+          title={one ? "Choose a picture" : addLabel(films)}
+          description={one ? "Press a picture of the library, or upload a new one." : `${films ? "Pictures and films" : "Pictures"} of the library that this ${what} does not use yet. Tick the ones to add, or upload new ones.`}
           closeLabel="Close"
           className="sm:w-[min(var(--container-text),calc(100vw-3rem))]"
           onOpenAutoFocus={(event) => {
@@ -213,10 +220,17 @@ function usePictureWindow({ staffId, what, used, most, onAdd }: PictureWindowOpt
           <div className="flex flex-col gap-4 **:scroll-mb-24">
             <UploadArea
               uploads={uploads}
-              only="image"
+              only={films ? undefined : "image"}
+              quiet
               label="Upload new"
               dropWords="or drop them anywhere in this window"
-              noteOn={(picture) => (chosen.some((candidate) => candidate.id === picture.id) ? "It is ticked below." : used.includes(picture.id) ? undefined : "It is in the library, not ticked.")}
+              noteOn={(picture) =>
+                chosen.some((candidate) => candidate.id === picture.id)
+                  ? "It is ticked below."
+                  : used.includes(picture.id)
+                    ? undefined
+                    : `It is in the library, not ticked.${mayStand(picture) ? "" : ` ${onlyReal}`}`
+              }
             />
             <Field label="Search the library" hint="Words from a picture's description or caption.">
               <Input ref={searchBox} type="search" value={search} onChange={(event) => onSearch(event.target.value)} maxLength={100} autoComplete="off" />
@@ -227,7 +241,7 @@ function usePictureWindow({ staffId, what, used, most, onAdd }: PictureWindowOpt
             {failed === loginEnded ? <LoginLink className="-mt-4 text-(length:--text-small)" /> : null}
 
             {offered.length > 0 ? (
-              <ul role="list" className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              <ul role="list" className={gridOf}>
                 {offered.map((picture) => {
                   const on = isChosen(picture);
                   const blocked = full && !on;
@@ -244,9 +258,7 @@ function usePictureWindow({ staffId, what, used, most, onAdd }: PictureWindowOpt
                           blocked && "cursor-default opacity-50 hover:border-line",
                         )}
                       >
-                        <Thumb picture={picture} sizes="(min-width: 640px) 200px, 45vw" className="aspect-square w-full" />
-                        <span className="line-clamp-3 text-(length:--text-small) leading-snug wrap-anywhere">{picture.alt.en.trim() || "No description yet"}</span>
-                        <span className="type-caption text-balance">{shows("image", picture.visualization)}</span>
+                        <Words picture={picture} />
                         {one && used.includes(picture.id) ? <span className="text-(length:--text-small) leading-snug text-accent-strong">Used here already</span> : null}
                         {on ? (
                           <span aria-hidden="true" className="absolute right-3 top-3 grid size-6 place-items-center rounded-full bg-gold text-button-text">
@@ -260,6 +272,21 @@ function usePictureWindow({ staffId, what, used, most, onAdd }: PictureWindowOpt
               </ul>
             ) : null}
 
+            {others.length > 0 ? (
+              <section aria-labelledby={refused} className="flex flex-col gap-3 border-t border-line pt-4">
+                <p id={refused} className="text-(length:--text-small) text-muted">
+                  {onlyReal} These are design visualizations, so they cannot be chosen. Should one be a real photograph after all, the owner can say so on its page under Photos and videos.
+                </p>
+                <ul role="list" className={gridOf}>
+                  {others.map((picture) => (
+                    <li key={picture.id} className="flex flex-col gap-2 rounded-(--radius-card) border border-line p-2 *:first:opacity-50">
+                      <Words picture={picture} />
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : null}
+
             {/* Set a little below the edge, so no sliver of a picture shows under it while the list is scrolled. */}
             <div className="sticky -bottom-3 -mx-2 -mb-2 flex flex-wrap items-center gap-3 bg-surface-raised px-2 pb-5 pt-3">
               <Button
@@ -270,12 +297,12 @@ function usePictureWindow({ staffId, what, used, most, onAdd }: PictureWindowOpt
                   if (chosen.length > 0) close(chosen);
                 }}
               >
-                {one ? "Use this picture" : chosen.length === 0 ? "Add pictures" : `Add ${counted(chosen.length, "picture", "pictures")}`}
+                {one ? "Use this picture" : chosen.length === 0 ? addLabel(films) : `Add ${countedItems(chosen)}`}
               </Button>
               <Button variant="ghost" size="sm" className="min-h-11" onClick={() => close()}>
                 Cancel
               </Button>
-              {full ? <p className="text-(length:--text-small) text-muted">{`A ${what} may have up to ${most} pictures, so no more can be ticked.`}</p> : null}
+              {full ? <p className="text-(length:--text-small) text-muted">{`A ${what} may have up to ${most} ${films ? "pictures and films" : "pictures"}, so no more can be ticked.`}</p> : null}
             </div>
           </div>
         </DialogContent>
@@ -295,13 +322,34 @@ type MediaPickerProps = Omit<PictureWindowOptions, "most"> & {
   buttonRef?: RefObject<HTMLButtonElement | null>;
 };
 
+const gridOf = "grid grid-cols-2 gap-3 sm:grid-cols-3";
+const addLabel = (films: boolean) => (films ? "Add pictures or films" : "Add pictures");
+
+/** "3 pictures", "1 film", or "4 pictures and films". */
+function countedItems(items: Pick<StudioMedia, "kind">[]): string {
+  const films = items.filter((item) => item.kind === "video").length;
+  if (films === 0) return counted(items.length, "picture", "pictures");
+  return films === items.length ? counted(films, "film", "films") : `${items.length} pictures and films`;
+}
+
+/** What is said of an item on its tile: what it looks like, its description and what it shows. */
+function Words({ picture }: { picture: StudioMedia }) {
+  return (
+    <>
+      <Thumb picture={picture} film={picture.kind === "video"} sizes="(min-width: 640px) 200px, 45vw" className="aspect-square w-full" />
+      <span className="line-clamp-3 text-(length:--text-small) leading-snug wrap-anywhere">{picture.alt.en.trim() || "No description yet"}</span>
+      <span className="type-caption text-balance">{shows(picture.kind, picture.visualization)}</span>
+    </>
+  );
+}
+
 /** The "Add pictures" button under a list of pictures. Do not draw it once the list is full. */
 export function MediaPicker({ buttonRef, ...options }: MediaPickerProps) {
   const { draw } = usePictureWindow(options);
   return draw(
     <Button ref={buttonRef} variant="outline" size="sm" className="min-h-11 self-start">
       <ImagePlus aria-hidden="true" />
-      Add pictures
+      {addLabel(options.films ?? false)}
     </Button>,
   );
 }
@@ -312,9 +360,9 @@ export function MediaPicker({ buttonRef, ...options }: MediaPickerProps) {
  * ids of the pictures that stand there already. Draw the returned window
  * anywhere in the component; closed, it takes no room.
  */
-export function usePicturePicker({ staffId, what }: { staffId: string; what: string }): [pick: (used: string[], onPicked: (picture: StudioMedia) => void) => void, pickerWindow: ReactNode] {
+export function usePicturePicker({ staffId, what, onlyReal }: Pick<PictureWindowOptions, "staffId" | "what" | "onlyReal">): [pick: (used: string[], onPicked: (picture: StudioMedia) => void) => void, pickerWindow: ReactNode] {
   const [asked, setAsked] = useState<{ used: string[]; onPicked: (picture: StudioMedia) => void }>({ used: [], onPicked: () => {} });
-  const { show, draw } = usePictureWindow({ staffId, what, used: asked.used, onAdd: ([picture]) => picture && asked.onPicked(picture) });
+  const { show, draw } = usePictureWindow({ staffId, what, onlyReal, used: asked.used, onAdd: ([picture]) => picture && asked.onPicked(picture) });
   const pick = (used: string[], onPicked: (picture: StudioMedia) => void) => {
     setAsked({ used, onPicked });
     show();

@@ -2,6 +2,8 @@
  * Pages, journal articles and questions as Studio edits them: one document
  * each, holding everything its editor shows. A draft is this document waiting
  * in the `draft` column; publishing writes it to the record's own columns.
+ * Creations and testimonials have theirs in src/features/creations/doc.ts and
+ * src/features/testimonials/doc.ts, with what they share with these from here.
  *
  * Nothing here needs the server, so the editor in the browser uses the same
  * types, limits and checks as the server does.
@@ -55,10 +57,12 @@ export type FaqDoc = {
   sortOrder: number;
 };
 
-/** Where a record is on the website, without the language: /journal/a-name. */
-export function websitePath(kind: "page" | "post" | "faq", slug: string, pageKind?: "info" | "policy"): string {
+/** Where a record is on the website, without the language: /journal/a-name. Testimonials stand together on one page. */
+export function websitePath(kind: "page" | "post" | "faq" | "creation" | "testimonial", slug: string, pageKind?: "info" | "policy"): string {
   if (kind === "post") return `/journal/${slug}`;
   if (kind === "faq") return `/faq/${slug}`;
+  if (kind === "creation") return `/creations/${slug}`;
+  if (kind === "testimonial") return "/testimonials";
   return pageKind === "policy" ? `/policies/${slug}` : `/${slug}`;
 }
 
@@ -82,8 +86,9 @@ export const contentLimits = {
 /* Unfinished work passes; the `...Problems` functions say what is missing.    */
 /* -------------------------------------------------------------------------- */
 
-const line = (max: number, what: string) => textSchema().max(max, `${what} may be up to ${max.toLocaleString("en-IN")} characters.`);
-const address = line(contentLimits.slug, "The address");
+/** A text of one language, trimmed, up to `max` characters. `what` names it in the message shown when it is too long. */
+export const line = (max: number, what: string) => textSchema().max(max, `${what} may be up to ${max.toLocaleString("en-IN")} characters.`);
+export const address = line(contentLimits.slug, "The address");
 
 /** A long text in each language. A Hindi or Gujarati one with nothing in it is left out, so the page falls back to English. */
 const bodySchema = z
@@ -130,10 +135,11 @@ export const faqDocSchema = z.object({
 /* library and a policy exists is checked against the database as well.        */
 /* -------------------------------------------------------------------------- */
 
-/** Address parts that no article or question may have: in Studio, /studio/pages/journal/new is the page that starts one. */
+/** Address parts that no article, question or creation may have: in Studio, /studio/pages/journal/new is the page that starts one. */
 export const reservedAddresses: readonly string[] = ["new"];
 
-function addressProblems(slug: string): string[] {
+/** What is wrong with an address part, apart from being taken. */
+export function addressProblems(slug: string): string[] {
   if (slug.length > contentLimits.slug || !slugPattern.test(slug)) return ["The address may use only small letters, numbers and hyphens, such as caring-for-resin."];
   return reservedAddresses.includes(slug) ? [`The address may not be "${slug}": Studio uses that address itself. Choose a different address.`] : [];
 }
@@ -194,10 +200,11 @@ export function faqProblems(doc: FaqDoc, before: FaqBefore): string[] {
 /* -------------------------------------------------------------------------- */
 
 const sameBody = (a: RichDoc | undefined, b: RichDoc | undefined) => a === b || (a !== undefined && b !== undefined && sameDoc(a, b));
-const changedLabels = (parts: [string, boolean][]) => parts.filter(([, changed]) => changed).map(([label]) => label);
+/** The labels of the parts that changed. */
+export const changedLabels = (parts: [string, boolean][]) => parts.filter(([, changed]) => changed).map(([label]) => label);
 
 /** True when texts differ in Hindi or Gujarati. */
-const translationsDiffer = (pairs: [LocalizedText, LocalizedText][]) => pairs.some(([before, after]) => !sameText({ ...before, en: "" }, { ...after, en: "" }));
+export const translationsDiffer = (pairs: [LocalizedText, LocalizedText][]) => pairs.some(([before, after]) => !sameText({ ...before, en: "" }, { ...after, en: "" }));
 
 /** The long texts that differ, each under its language. */
 const bodyParts = (before: LocalizedBody, after: LocalizedBody): [string, boolean][] =>

@@ -21,6 +21,9 @@ export const metadata: Metadata = { title: "Edit a section of the home page" };
 const waitsFor: Partial<Record<HomeSectionKey, string>> = {
   arrivals: `fewer than ${arrivalRules.fewest} products were published in the last ${arrivalRules.days} days`,
   journal: "no article is published yet",
+  creations: "no creation is published yet",
+  testimonials: "no testimonial is published yet",
+  instagram: "no Instagram post is shown yet",
 };
 
 /**

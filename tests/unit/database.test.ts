@@ -5,9 +5,11 @@ import { applyMigrations } from "../../src/db/migrate";
 import { neonExecutor } from "../../src/db/neon-executor";
 import { seedProductsIfEmpty } from "../../src/db/seed";
 import { loadFaqs, loadPages, loadPost, loadPostList } from "../../src/features/content/load";
+import { loadCreationList } from "../../src/features/creations/load";
 import { loadCatalogue } from "../../src/features/products/catalogue";
 import { catalogueFromSeed, parseSeedProducts } from "../../src/features/products/types";
 import type { Staff } from "../../src/features/staff/store";
+import { loadTestimonials } from "../../src/features/testimonials/load";
 import { readFile, readFileRange, storedBytes } from "../../src/lib/storage";
 import { createTestDatabase } from "../helpers/database";
 import { createNeonTestDatabase, url } from "../helpers/neon-database";
@@ -49,7 +51,7 @@ async function insertProductsInTheOldShape(executor: ReturnType<typeof createTes
 
 test("a new database: migrations apply, the catalogue loads once, and reads back unchanged", async () => {
   const { executor, db } = createTestDatabase();
-  assert.equal(await applyMigrations(executor, { migrationsFolder }), 9);
+  assert.equal(await applyMigrations(executor, { migrationsFolder }), 10);
   assert.equal(await applyMigrations(executor, { migrationsFolder }), 0, "a second run applies nothing");
 
   assert.equal(await seedProductsIfEmpty(executor, snapshot), snapshot.length);
@@ -67,7 +69,7 @@ test("the live database: migrations 0001 and 0002 keep every product, picture an
   const total = await insertProductsInTheOldShape(executor);
   assert.equal(total, 120);
 
-  assert.equal(await applyMigrations(executor, { migrationsFolder }), 8);
+  assert.equal(await applyMigrations(executor, { migrationsFolder }), 9);
   assert.equal(await seedProductsIfEmpty(executor, snapshot), 0, "existing products are never reloaded");
 
   const read = await loadCatalogue(db);
@@ -254,4 +256,39 @@ test("questions from before they had drafts keep every word, and a public one is
     { slug: "hidden", draft: null, version: 1, known: null },
   ]);
   assert.deepEqual((await loadFaqs(db)).map((faq) => [faq.slug, faq.status]), [["public", "published"], ["waiting", "draft"], ["hidden", "hidden"]]);
+});
+
+test("creations and testimonials from before they had drafts keep every word, and what was public stays so", async () => {
+  const { executor, db } = createTestDatabase();
+  await applyMigrations(executor, { migrationsFolder, limit: 9 });
+  await executor.query(`INSERT INTO "media" ("id", "url", "alt", "content_type", "visualization") VALUES ('00000000-0000-4000-8000-000000000001', '/media/test.webp', '{"en": "A test picture"}', 'image/webp', false)`);
+  await executor.query(`
+    INSERT INTO "creations" ("slug", "title", "story", "source", "permission", "approved_on", "status", "featured", "sort_order", "created_at", "updated_at") VALUES
+      ('test-entry-one', '{"en": "Test entry one", "hi": "परीक्षण"}', '{"en": "Words of the test."}', 'The test', 'The test agreed', '2026-12-30', 'published', true, 3, '2026-12-31T10:00:00Z', '2026-12-31T12:00:00Z'),
+      ('test-entry-two', '{"en": "Test entry two"}', NULL, NULL, NULL, NULL, 'draft', false, 4, '2026-12-31T10:00:00Z', '2026-12-31T11:00:00Z')`);
+  await executor.query(`INSERT INTO "creation_images" ("creation_id", "media_id") SELECT "id", '00000000-0000-4000-8000-000000000001' FROM "creations"`);
+  await executor.query(`
+    INSERT INTO "testimonials" ("quote", "author_name", "author_detail", "rating", "photo_id", "source", "permission", "approved_on", "status", "sort_order", "created_at", "updated_at") VALUES
+      ('{"en": "Words of test entry one."}', 'Test person one', '{"en": "A test town"}', 4, '00000000-0000-4000-8000-000000000001', 'The test', 'The test agreed', '2026-12-30', 'published', 1, '2026-12-31T10:00:00Z', '2026-12-31T12:00:00Z'),
+      ('{"en": "Words of test entry two."}', 'Test person two', NULL, NULL, NULL, 'The test', 'The test agreed', NULL, 'hidden', 2, '2026-12-31T10:00:00Z', '2026-12-31T11:00:00Z')`);
+  await executor.query(`INSERT INTO "instagram_posts" ("url") VALUES ('https://www.instagram.com/p/TESTcode1/')`);
+  const columns = {
+    creations: `"id", "slug", "title", "story", "product_id", "completed_on", "source", "permission", "approved_on", "status", "featured", "sort_order", "created_at", "updated_at"`,
+    testimonials: `"id", "quote", "author_name", "author_detail", "rating", "photo_id", "source", "permission", "approved_on", "status", "sort_order", "created_at", "updated_at"`,
+    creation_images: "*",
+    instagram_posts: "*",
+  };
+  const rows = async () => Promise.all(Object.entries(columns).map(([table, names]) => executor.query(`SELECT ${names} FROM "${table}" ORDER BY "sort_order", "id"`)));
+  const before = await rows();
+  assert.deepEqual(before.map((table) => table.length), [2, 2, 2, 1]);
+
+  assert.equal(await applyMigrations(executor, { migrationsFolder, limit: 10 }), 1);
+
+  assert.deepEqual(await rows(), before, "no row is lost and no word of it has changed");
+  for (const table of ["creations", "testimonials"]) {
+    const added = await executor.query(`SELECT "draft", "version", "published_at" = "updated_at" AS known FROM "${table}" ORDER BY "sort_order"`);
+    assert.deepEqual(added, [{ draft: null, version: 1, known: true }, { draft: null, version: 1, known: null }], table);
+  }
+  assert.deepEqual((await loadCreationList(db)).map((creation) => [creation.slug, creation.cover.picture.src]), [["test-entry-one", "/media/test.webp"]]);
+  assert.deepEqual((await loadTestimonials(db)).map((row) => [row.authorName, row.rating]), [["Test person one", 4]]);
 });

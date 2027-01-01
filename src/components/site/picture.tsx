@@ -2,6 +2,7 @@ import Image, { getImageProps } from "next/image";
 import type { ComponentProps, CSSProperties } from "react";
 import { isSiteFile, type DrawnPicture } from "@/features/media/address";
 import { cn } from "@/lib/utils";
+import { FirstPicture } from "./first-picture";
 
 /** What can be drawn: a picture of the library, or only an address, such as a file just chosen on this computer. */
 type Source = Pick<DrawnPicture, "src"> & Partial<DrawnPicture>;
@@ -35,8 +36,9 @@ export function SitePicture({ picture, alt, sizes, frame, priority = false, whol
   const fit = cn(whole ? "object-contain" : "object-cover", className);
   const style = whole || centred(picture) ? undefined : { objectPosition: focusOf(picture) };
   if (isSiteFile(picture.src)) return <Image src={picture.src} alt={alt} fill sizes={sizes} priority={priority} className={fit} style={style} />;
+  const upload = { ...uploadProps(picture, { sizes, frame, priority, whole }), className: cn("absolute inset-0 size-full", fit), style };
   // eslint-disable-next-line @next/next/no-img-element -- the ready copies are offered as they are
-  return <img {...uploadProps(picture, { sizes, frame, priority, whole })} alt={alt} className={cn("absolute inset-0 size-full", fit)} style={style} />;
+  return priority ? <FirstPicture {...upload} alt={alt} /> : <img {...upload} alt={alt} />;
 }
 
 /**

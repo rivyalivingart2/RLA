@@ -18,11 +18,11 @@ const loggedOut: MediaResult = { ok: false, error: loginEnded, loggedOut: true }
 const cannotBeSent = "That could not be sent. Reload the page and try again.";
 const notFound = "This item is not in the library any more.";
 
-/** Pictures of the library for the picture picker: `{ search?, limit? }`, newest first. Null when the login has ended. */
+/** Pictures of the library for the picture picker: `{ search?, limit?, films?, realFirst? }` (`MediaSearch`), newest first. Null when the login has ended. */
 export async function searchMediaAction(input: unknown): Promise<StudioMedia[] | null> {
   const staff = await requireStaff({ stay: true });
   if (!staff) return null;
-  const parsed = z.object({ search: textSchema().max(100).optional(), limit: z.number().int().min(1).max(mediaSearchLimit).optional() }).safeParse(input ?? {});
+  const parsed = z.object({ search: textSchema().max(100).optional(), limit: z.number().int().min(1).max(mediaSearchLimit).optional(), films: z.boolean().optional(), realFirst: z.boolean().optional() }).safeParse(input ?? {});
   return parsed.success ? searchMedia(getDb(), staff, parsed.data) : [];
 }
 
@@ -36,6 +36,10 @@ export async function saveMediaAction(input: unknown): Promise<MediaResult> {
   const result = await updateMedia(getDb(), staff, id, details, overwrite ? undefined : seen);
   if (!result.ok) {
     if (result.reason === "conflict") return { ok: false, error: "Someone else changed this after you opened it.", conflict: { by: result.by, at: result.at } };
+    if (result.reason === "shownAsReal") {
+      const places = result.places.map(({ type, label }) => (type === "creation" ? `the creation "${label}"` : `the testimonial of ${label}`));
+      return { ok: false, error: `Visitors see this as real in ${new Intl.ListFormat("en-GB").format(places)}, so it was not marked as a design visualization and nothing was saved. Take it out there first, or hide that.` };
+    }
     return { ok: false, error: { forbidden: "Only the owner can change whether this is a design visualization.", onWebsite: ownerChangesIt, unknown: notFound }[result.reason] };
   }
   for (const tag of pictureTags) updateTag(tag);

@@ -75,8 +75,8 @@ export async function ContentScreen({ kind, staff }: { kind: ListedKind; staff: 
   );
 }
 
-/** Holds the place of a list while it is read. */
-export function ContentSkeleton() {
+/** Holds the place of a list while it is read. `parts`: with the row of links between the parts of Content. */
+export function ContentSkeleton({ parts = true }: { parts?: boolean }) {
   return (
     <div>
       <p role="status" className="sr-only">
@@ -86,11 +86,13 @@ export function ContentSkeleton() {
         <Skeleton className="h-8 w-40" />
         <Skeleton className="h-12 w-40" />
       </div>
-      <div className="flex flex-wrap gap-2">
-        {Array.from({ length: 4 }, (_, index) => (
-          <Skeleton key={index} className="h-11 w-24" />
-        ))}
-      </div>
+      {parts ? (
+        <div className="flex flex-wrap gap-2">
+          {Array.from({ length: 4 }, (_, index) => (
+            <Skeleton key={index} className="h-11 w-24" />
+          ))}
+        </div>
+      ) : null}
       <Skeleton className="mt-6 h-12 w-full" />
       <div className="mt-6 flex flex-col gap-3">
         {Array.from({ length: 8 }, (_, index) => (

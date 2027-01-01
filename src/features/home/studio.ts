@@ -2,9 +2,10 @@ import { and, eq, ne, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { blogPosts, homeSections } from "@/db/schema";
 import { getHomeRecords, placeHomeSections } from "@/features/content/records";
+import { sameMembers } from "@/features/editing/store";
 import type { Staff } from "@/features/staff/store";
 import type { Locale } from "@/i18n/config";
-import { arrivalRules, loadNewArrivals } from "./load";
+import { arrivalRules, loadLiveSections, loadNewArrivals } from "./load";
 import { arrangedSections, homeSectionDefs, sectionFromDoc, type HomeSection, type HomeSectionKey } from "./sections";
 
 /*
@@ -36,7 +37,7 @@ export type StudioHomeSection = {
 /** Every section of the home page in its order. Every signed-in staff member may see the list. */
 export async function listHomeSections(db: Db, staff: Staff): Promise<StudioHomeSection[]> {
   void staff;
-  const [rows, arrivals, articles] = await Promise.all([
+  const [rows, arrivals, articles, live] = await Promise.all([
     db
       .select({
         key: homeSections.key,
@@ -50,10 +51,14 @@ export async function listHomeSections(db: Db, staff: Staff): Promise<StudioHome
       .from(homeSections),
     loadNewArrivals(db),
     db.$count(blogPosts, eq(blogPosts.status, "published")),
+    loadLiveSections(db),
   ]);
   const waitsFor: Partial<Record<HomeSectionKey, string>> = {
     ...(arrivals.length < arrivalRules.fewest ? { arrivals: `Visitors see it once ${arrivalRules.fewest} products were published in the last ${arrivalRules.days} days. Now there ${arrivals.length === 1 ? "is 1" : "are none"}.` } : {}),
     ...(articles === 0 ? { journal: "Visitors see it once an article is published." } : {}),
+    ...(live.creations ? {} : { creations: "Visitors see it once a creation is published." }),
+    ...(live.testimonials ? {} : { testimonials: "Visitors see it once a testimonial is published." }),
+    ...(live.instagram ? {} : { instagram: "Visitors see it once a post is shown under Instagram." }),
   };
   return arrangedSections(rows)
     .filter(({ key }) => homeSectionDefs[key].ready)
@@ -101,7 +106,7 @@ export async function arrangeHome(db: Db, staff: Staff, order: string[]): Promis
   const isMoved = (key: HomeSectionKey) => homeSectionDefs[key].ready && homeSectionDefs[key].canMove;
   const now = arrangedSections(await db.select({ key: homeSections.key, visible: homeSections.visible, sortOrder: homeSections.sortOrder }).from(homeSections)).map(({ key }) => key);
   const wanted = order.filter((key) => key !== "hero");
-  if ([...wanted].sort().join() !== now.filter(isMoved).sort().join()) return "unknown";
+  if (!sameMembers(wanted, now.filter(isMoved))) return "unknown";
   // A section that is not built yet keeps its place between the others.
   const next = now.map((key) => (isMoved(key) ? wanted.shift()! : key));
   // In one statement, so two people arranging at once never leave a mix of both. The order is not part of a section's document, so its `version` stays.

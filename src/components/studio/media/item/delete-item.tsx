@@ -26,7 +26,8 @@ type DeleteItemProps = {
 };
 
 /** What an earlier version is a version of, as in "An earlier version of the article "Caring for resin" shows it". */
-const nameOf = ({ type, label }: MediaDetail["earlierIn"][number]) => (type === "home" ? "the home page" : type === "product" ? label : `the ${type === "post" ? "article" : "page"} "${label}"`);
+const nameOf = ({ type, label }: MediaDetail["earlierIn"][number]) =>
+  ({ home: "the home page", product: label, post: `the article "${label}"`, page: `the page "${label}"`, creation: `the creation "${label}"`, testimonial: `the testimonial of ${label}` })[type];
 
 /** The last thing on the page: the button that deletes the item, or the one line that says why it cannot be deleted. */
 export function DeleteItem({ id, kind, name, owner, source, used, earlierIn }: DeleteItemProps) {
@@ -45,7 +46,7 @@ export function DeleteItem({ id, kind, name, owner, source, used, earlierIn }: D
           : undefined;
 
   const [first, ...others] = earlierIn;
-  const lostWith = first ? ` An earlier version of ${nameOf(first)}${others.length > 0 ? `, and of ${counted(others.length, "other product or page", "other products and pages")},` : ""} shows it. Should you bring that version back, this ${noun} will be missing from it.` : null;
+  const lostWith = first ? ` An earlier version of ${nameOf(first)}${others.length > 0 ? `, and of ${counted(others.length, "other place", "other places")},` : ""} shows it. Should you bring that version back, this ${noun} will be missing from it.` : null;
 
   const remove = () => {
     if (deleting) return;

@@ -1,19 +1,9 @@
-import { Star } from "lucide-react";
 import { getApprovedReviews } from "@/features/reviews/queries";
 import { averageRating } from "@/features/reviews/schema";
 import { format } from "@/i18n/dictionaries";
 import { getText } from "@/i18n/server";
 import { ReviewForm } from "./review-form";
-
-function Stars({ rating, label }: { rating: number; label: string }) {
-  return (
-    <span role="img" aria-label={label} className="flex gap-0.5">
-      {[1, 2, 3, 4, 5].map((value) => (
-        <Star key={value} aria-hidden="true" className={value <= Math.round(rating) ? "size-4 fill-gold text-gold" : "size-4 text-line-strong"} />
-      ))}
-    </span>
-  );
-}
+import { Stars } from "./stars";
 
 /**
  * A product's approved reviews and the button to write one. With no approved

@@ -1,6 +1,6 @@
 # Manual browser checks
 
-Python scripts that drive Chrome through the site on the **throwaway local database**. They are part of the checks recorded in `docs/VISUAL_QA.md`; the checks of uploading, films, the focus point and deleting in the library, and those of the writing area, the home page's sections, the announcement, changed addresses and the two-editors warning, were made with scripts that are not kept here. They are run by hand, not by `npm test`, and they are a stopgap until proper Playwright tests are written in `tests/e2e`.
+Python scripts that drive Chrome through the site on the **throwaway local database**. They are part of the checks recorded in `docs/VISUAL_QA.md`; the checks of uploading, films, the focus point and deleting in the library, and those of the writing area, the home page's sections, the announcement, changed addresses and the two-editors warning, and those of creations, testimonials and Instagram posts, were made with scripts that are not kept here. They are run by hand, not by `npm test`, and they are a stopgap until proper Playwright tests are written in `tests/e2e`.
 
 They never touch Neon. Do not point them at the live site or the live database: they create orders, accounts and reviews.
 

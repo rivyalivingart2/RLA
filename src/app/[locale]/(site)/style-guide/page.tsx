@@ -53,7 +53,7 @@ type ChapterId = (typeof chapters)[number]["id"];
 function Chapter({ id, intro, children }: { id: ChapterId; intro: string; children: ReactNode }) {
   const chapter = chapters.find((item) => item.id === id)!;
   return (
-    <section id={id} aria-labelledby={`${id}-title`} className="scroll-mt-28">
+    <section id={id} aria-labelledby={`${id}-title`} className="scroll-mt-4">
       <h2 id={`${id}-title`}>{chapter.title}</h2>
       <p className="type-lead mt-3 max-w-(--container-text) text-muted">{intro}</p>
       <div className="mt-8 flex flex-col gap-10">{children}</div>
@@ -82,6 +82,7 @@ const typeRoles = [
   { role: "Navigation and buttons", use: ".type-nav", size: "13 px, semibold", face: "Manrope" },
   { role: "Label", use: ".type-label", size: "11 px capitals", face: "Manrope" },
   { role: "Caption", use: ".type-caption", size: "13 px", face: "Manrope" },
+  { role: "What a customer said, by its length", use: ".type-quote-short, -medium, -long", size: "30 to 56, 24 to 38, 19 to 24 px", face: "Bodoni Moda" },
 ] as const;
 
 const durations = [
@@ -285,6 +286,13 @@ export default async function StyleGuidePage() {
                 <p className="type-caption">
                   {sample?.images[0]?.visualization ? `${sample.name}. ${t.common.visualization}.` : sample?.name}
                 </p>
+              </TypeRow>
+              <TypeRow spec={typeRoles[9]}>
+                <div className="@container flex flex-col gap-3">
+                  <p className="type-quote-short">{t.testimonials.intro}</p>
+                  <p className="type-quote-medium">{t.testimonials.intro}</p>
+                  <p className="type-quote-long">{t.testimonials.intro}</p>
+                </div>
               </TypeRow>
             </div>
             <Part

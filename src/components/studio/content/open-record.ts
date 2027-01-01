@@ -1,6 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { getDb } from "@/db/client";
-import { getStudioRecord, recordById, type StudioRecord } from "@/features/content/records";
+import { getStudioRecord, recordById, type StatusKind, type StudioRecord } from "@/features/content/records";
 import { isUuid } from "@/features/products/doc";
 import { getDictionary } from "@/i18n/dictionaries";
 import type { Staff } from "@/lib/auth/session";
@@ -11,15 +11,15 @@ import { editorHref } from "./content-doc";
 const mayBeAddress = (part: string) => /^[a-z0-9-]{1,200}$/.test(part);
 
 /**
- * The article or question behind the last part of its address in Studio. Studio
- * opens both by their id, as it does products. Their address on the website
+ * The record behind the last part of its address in Studio. Studio opens all
+ * but pages by their id, as it does products. Their address on the website
  * may change while the editor is open: it does when a new article is published
  * for the first time under another address, which leaves nothing behind that
  * the old one could be found by. An address of the website works as well, also an
- * older one of an article: it leads on to the id. `after` is what follows in the
+ * older one of an article or a creation: it leads on to the id. `after` is what follows in the
  * address, such as /preview. Answers "not found" when there is none.
  */
-export async function openRecord<K extends "post" | "faq">(staff: Staff, kind: K, part: string, after = ""): Promise<StudioRecord<K>> {
+export async function openRecord<K extends Exclude<StatusKind, "page">>(staff: Staff, kind: K, part: string, after = ""): Promise<StudioRecord<K>> {
   const db = getDb();
   if (isUuid(part)) return (await recordById(db, staff, kind, part)) ?? notFound();
   const record = mayBeAddress(part) ? await getStudioRecord(db, staff, kind, part) : undefined;

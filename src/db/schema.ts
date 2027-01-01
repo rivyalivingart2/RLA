@@ -544,12 +544,18 @@ export const testimonials = pgTable(
     authorDetail: localized("author_detail"),
     rating: integer("rating"),
     photoId: uuid("photo_id").references(() => media.id, { onDelete: "set null" }),
+    /** Where the words come from. Empty while it is not written yet, and so is `permission`. */
     source: text("source").notNull(),
     /** How and when the customer agreed to be quoted. */
     permission: text("permission").notNull(),
     approvedOn: date("approved_on"),
     status: text("status").$type<ContentStatus>().notNull().default("draft"),
+    /** Smaller comes first, and 0 until the owner moves it: what is new stands above what was moved. */
     sortOrder: integer("sort_order").notNull().default(0),
+    draft: jsonb("draft"),
+    version: integer("version").notNull().default(1),
+    /** When it was first published. Kept when it is hidden. */
+    publishedAt: timestamp("published_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -570,19 +576,25 @@ export const creations = pgTable(
     /** The design the piece was made from, if any. */
     productId: text("product_id").references(() => products.id, { onDelete: "set null" }),
     completedOn: date("completed_on"),
-    /** Needed before publishing when the story names a customer or shows their piece. */
+    /** Where the photographs and the story come from, and how and when the customer agreed to have them shown. All three are needed before publishing. */
     source: text("source"),
     permission: text("permission"),
     approvedOn: date("approved_on"),
     status: text("status").$type<ContentStatus>().notNull().default("draft"),
     featured: boolean("featured").notNull().default(false),
+    /** Smaller comes first, and 0 until the owner moves it: what is new stands above what was moved. */
     sortOrder: integer("sort_order").notNull().default(0),
+    draft: jsonb("draft"),
+    version: integer("version").notNull().default(1),
+    /** When it was first published. Kept when it is hidden, so it stays known that visitors may have its address. */
+    publishedAt: timestamp("published_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (table) => [check("creations_status_check", sql`${table.status} in (${oneOf(contentStatuses)})`)],
 );
 
+/** The published pictures and films of a creation, in order: the first has the place 0. None of them is a design visualization. Those of a draft wait in `creations.draft`. */
 export const creationImages = pgTable(
   "creation_images",
   {
@@ -650,7 +662,7 @@ export const faqs = pgTable(
   (table) => [check("faqs_status_check", sql`${table.status} in (${oneOf(contentStatuses)})`)],
 );
 
-/** Links of Instagram posts and reels to embed. */
+/** Links of Instagram posts and reels to embed. `url` is always written the same way (src/features/instagram/rules.ts), so none is kept twice. */
 export const instagramPosts = pgTable(
   "instagram_posts",
   {
@@ -712,7 +724,11 @@ export const redirects = pgTable("redirects", {
   createdAt: createdAt(),
 });
 
-/** Edit history of products, pages, posts, questions and home sections. Studio shows the latest 20. It also keeps the last text of a deleted question. */
+/**
+ * Edit history of everything that has a draft. Studio shows the latest 20. It
+ * also keeps the last text of a deleted question. A deleted creation or
+ * testimonial keeps nothing here: the customer took the permission back.
+ */
 export const revisions = pgTable(
   "revisions",
   {

@@ -211,7 +211,7 @@ export function ItemEditor({ item, owner, canEdit, children }: ItemEditorProps) 
           />
           <TextField
             label="Caption"
-            hint="Shown under the picture as the cover of an article, and in the text of an article or a page where no other caption is written for it."
+            hint={item.kind === "video" ? "Shown under the film on the page of a creation." : "Shown under the picture on the page of a creation and as the cover of an article, and in the text of an article or a page where no other caption is written for it."}
             error={problems.caption}
             value={form.caption.en}
             onChange={(en) => change({ caption: { ...form.caption, en } })}

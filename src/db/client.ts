@@ -12,7 +12,9 @@ function create() {
     throw new Error("DATABASE_URL is not set. Copy .env.example to .env.local and fill it in.");
   }
   pointAtLocalDatabase(url);
-  return drizzle(neon(url), { schema });
+  // Next.js keeps what is fetched during a build in .next/cache and hands it to the next build for 15 minutes, and hosts
+  // keep that folder. What was hidden or deleted in between would be back on the website. So no answer is ever kept there.
+  return drizzle(neon(url, { fetchOptions: { cache: "no-store" } }), { schema });
 }
 
 /** Database connection, created on first use so the site can build without a database. */

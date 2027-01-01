@@ -2,18 +2,17 @@
 
 import { LoaderCircle } from "lucide-react";
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { ConfirmDialog } from "@/components/studio/confirm-dialog";
-import { LoginLink } from "@/components/studio/login-link";
+import { SaidLine } from "@/components/studio/said-line";
 import { Sortable } from "@/components/studio/sortable";
 import { unpublishedChanges } from "@/components/studio/status";
+import { useArranged, useRowAction, useSaid } from "@/components/studio/use-arranged";
 import { Button } from "@/components/ui/button";
 import { StatusLabel } from "@/components/ui/notice";
 import type { HomeSectionKey } from "@/features/home/sections";
-import { showHomeSectionAction } from "@/features/home/studio-actions";
-import { loginEnded } from "@/lib/auth/constants";
+import { arrangeHomeAction, showHomeSectionAction } from "@/features/home/studio-actions";
 import { cn } from "@/lib/utils";
-import { useArranged, useRowAction, type Said } from "./use-arranged";
 
 /** One section, as the page on the server reads it. */
 export type SectionRow = {
@@ -42,9 +41,8 @@ const rowClasses = "border-b border-line py-3";
  * at once and visitors see it. Staff see the same list without the buttons.
  */
 export function SectionsList({ sections, owner }: { sections: SectionRow[]; owner: boolean }) {
-  const [said, setSaid] = useState<Said & { id: number }>({ id: 0, tone: "quiet", text: "" });
-  const say = (next: Said) => setSaid((before) => ({ ...next, id: before.id + 1 }));
-  const { shown, arrange } = useArranged(sections, say);
+  const [said, say] = useSaid();
+  const { shown, arrange } = useArranged(sections, (order) => arrangeHomeAction({ order }), say);
   const { doing, run } = useRowAction(say);
   const fixed = shown.filter((section) => !section.canArrange);
   const moving = shown.filter((section) => section.canArrange);
@@ -63,16 +61,7 @@ export function SectionsList({ sections, owner }: { sections: SectionRow[]; owne
 
   return (
     <div className="mt-4 max-w-4xl">
-      {/* Both lines are always here, so a screen reader hears them change. */}
-      <div className="min-h-6 text-(length:--text-small)">
-        <p role="status" className={said.tone === "done" ? "text-success" : "text-muted"}>
-          {said.tone === "error" ? null : <span key={said.id}>{said.text}</span>}
-        </p>
-        <p role="alert" className="text-error">
-          {said.tone === "error" ? <span key={said.id}>{said.text}</span> : null}
-        </p>
-        {said.text === loginEnded ? <LoginLink /> : null}
-      </div>
+      <SaidLine said={said} />
 
       {fixed.map((section, index) => (
         <div key={section.key} className={rowClasses}>

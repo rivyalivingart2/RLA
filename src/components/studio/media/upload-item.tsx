@@ -14,7 +14,7 @@ import { uploadLimits } from "@/features/media/rules";
 import { loginEnded } from "@/lib/auth/constants";
 import { cn } from "@/lib/utils";
 import { heldNews, missingIn, type UploadQueue, type UploadRow } from "./upload-queue";
-import { shows, videosWait } from "./words";
+import { filmsPlace, shows } from "./words";
 
 type UploadItemProps = {
   row: UploadRow;
@@ -106,7 +106,7 @@ export const UploadItem = memo(function UploadItem({ row, queue, onRemove, onAdd
         </div>
         {refused ? null : (
           <div className="col-span-2 flex flex-col gap-4 md:col-span-1 md:col-start-2 md:max-w-(--container-text)">
-            {film ? <p className="type-caption">Short films work best: under 10 MB. Each time someone plays it, it uses some of the website&apos;s monthly traffic. {videosWait}</p> : null}
+            {film ? <p className="type-caption">Short films work best: under 10 MB. Each time someone plays it, it uses some of the website&apos;s monthly traffic. {filmsPlace}</p> : null}
             <Field label="Description" hint="Say what can be seen, for people who cannot see it: the piece, its colours, where it stands." error={missing.alt} required>
               <Textarea rows={2} value={row.alt} readOnly={adding} maxLength={uploadLimits.altMax} onChange={(event) => queue.edit(row.key, { alt: event.target.value })} />
             </Field>

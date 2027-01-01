@@ -16,7 +16,8 @@ type ActionBarProps = {
   editor: EditorState<string>;
   /** The record's English name as it was last published: hiding and showing are about that version, not about the draft. */
   name: string;
-  previewHref: string;
+  /** Null where there is no preview of its own. */
+  previewHref: string | null;
   /** What hiding does to visitors, for the question before it. */
   hideText: string;
 };
@@ -86,20 +87,22 @@ export function ActionBar({ editor, name, previewHref, hideText }: ActionBarProp
           <ChevronUp aria-hidden="true" className={cn("transition-transform duration-(--duration-micro)", more && "rotate-180")} />
         </button>
         <div id={moreId} className={cn("flex-wrap items-center gap-2 md:flex md:basis-auto", more ? "flex basis-full" : "hidden")}>
-          <a
-            href={previewHref}
-            target="_blank"
-            rel="noopener"
-            onClick={(event) => {
-              if (!dirty) return;
-              event.preventDefault();
-              editor.previewRefused();
-            }}
-            className={smallButton("ghost")}
-          >
-            Preview
-            <span className="sr-only"> (opens in a new tab)</span>
-          </a>
+          {previewHref === null ? null : (
+            <a
+              href={previewHref}
+              target="_blank"
+              rel="noopener"
+              onClick={(event) => {
+                if (!dirty) return;
+                event.preventDefault();
+                editor.previewRefused();
+              }}
+              className={smallButton("ghost")}
+            >
+              Preview
+              <span className="sr-only"> (opens in a new tab)</span>
+            </a>
+          )}
           {/* One question for both ways, so the button stays the same button, and keeps keyboard focus, when the status changes. */}
           {setStatus && status !== "draft" ? (
             <ConfirmDialog

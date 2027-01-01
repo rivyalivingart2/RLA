@@ -1,8 +1,9 @@
-import { Film, Play } from "lucide-react";
+import { Film } from "lucide-react";
 import Link from "next/link";
 import { memo } from "react";
 import { FillPicture } from "@/components/studio/fill-picture";
 import { counted } from "@/components/studio/format";
+import { PlayMark } from "@/components/studio/play-mark";
 import type { MediaItem } from "@/features/media/studio";
 import { shows } from "./words";
 
@@ -29,11 +30,7 @@ export const MediaTile = memo(function MediaTile({ item }: { item: LibraryItem }
             {film ? "No still picture" : "Cannot be shown"}
           </span>
         )}
-        {film && item.src ? (
-          <span aria-hidden="true" className="absolute grid size-11 place-items-center rounded-full bg-scrim text-foreground">
-            <Play className="size-5 translate-x-px" />
-          </span>
-        ) : null}
+        {film && item.src ? <PlayMark /> : null}
       </span>
       <span className={words ? "line-clamp-2 leading-snug wrap-anywhere transition-colors duration-(--duration-micro) group-hover:text-accent-strong" : "leading-snug text-warning"}>{words || "No description yet"}</span>
       <span className="type-caption text-balance leading-snug *:block">

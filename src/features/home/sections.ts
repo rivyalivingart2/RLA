@@ -83,7 +83,21 @@ export const homeSectionDefs: Record<HomeSectionKey, HomeSectionDef> = {
     canMove: false,
     ready: true,
   },
-  creations: { key: "creations", name: "New creations", about: "Newly finished pieces, with photographs.", texts: [], pictures: [], canHide: true, canMove: true, ready: false },
+  creations: {
+    key: "creations",
+    name: "New creations",
+    about: "Finished pieces with their photographs, the newest first. A creation marked Featured comes before the others. It shows by itself once a creation is published.",
+    texts: [
+      { key: "heading", label: "Heading", ...heading, own: (t) => t.home.creationsLead },
+      { key: "accent", ...golden, own: (t) => t.home.creationsAccent },
+      { key: "body", ...paragraph, own: (t) => t.home.creationsBody },
+      { key: "button", label: "Button (opens the creations)", ...button, own: (t) => t.home.creationsAction },
+    ],
+    pictures: [],
+    canHide: true,
+    canMove: true,
+    ready: true,
+  },
   collections: {
     key: "collections",
     name: "Collections",
@@ -115,7 +129,7 @@ export const homeSectionDefs: Record<HomeSectionKey, HomeSectionDef> = {
   each: {
     key: "each",
     name: "One from each category",
-    about: "A row with one piece from every category. A product marked Featured comes first for its category.",
+    about: "A row with one piece from every category. A product marked Featured comes first for its category. Its heading is the same as that of New creations, so while creations are on the page it has another one there, unless you write your own.",
     texts: [
       { key: "heading", label: "Heading", ...heading, own: (t) => t.home.eachLead },
       { key: "accent", ...golden, own: (t) => t.home.eachAccent },
@@ -162,8 +176,36 @@ export const homeSectionDefs: Record<HomeSectionKey, HomeSectionDef> = {
     canMove: true,
     ready: true,
   },
-  testimonials: { key: "testimonials", name: "Testimonials", about: "What customers say.", texts: [], pictures: [], canHide: true, canMove: true, ready: false },
-  instagram: { key: "instagram", name: "Instagram", about: "The latest posts.", texts: [], pictures: [], canHide: true, canMove: true, ready: false },
+  testimonials: {
+    key: "testimonials",
+    name: "Testimonials",
+    about: "What customers said, in their own words. It shows by itself once a testimonial is published.",
+    texts: [
+      { key: "heading", label: "Heading", ...heading, own: (t) => t.home.testimonialsLead },
+      { key: "accent", ...golden, own: (t) => t.home.testimonialsAccent },
+      { key: "body", ...paragraph, own: (t) => t.home.testimonialsBody },
+      { key: "button", label: "Button (opens the testimonials)", ...button, own: (t) => t.home.testimonialsAction },
+    ],
+    pictures: [],
+    canHide: true,
+    canMove: true,
+    ready: true,
+  },
+  instagram: {
+    key: "instagram",
+    name: "Instagram",
+    about: "The posts and reels you added under Instagram. Each loads from Instagram only after the visitor asks for it. It shows by itself once there is a post to show.",
+    texts: [
+      { key: "heading", label: "Heading", ...heading, own: (t) => t.home.instagramLead },
+      { key: "accent", ...golden, own: (t) => t.home.instagramAccent },
+      { key: "body", ...paragraph, own: (t) => t.home.instagramBody },
+      { key: "button", label: "Button (opens your Instagram page)", ...button, own: (t) => t.home.instagramAction },
+    ],
+    pictures: [],
+    canHide: true,
+    canMove: true,
+    ready: true,
+  },
   journal: {
     key: "journal",
     name: "From the journal",
@@ -308,4 +350,15 @@ export function sectionFromDoc(key: HomeSectionKey, doc: HomeSectionDoc, library
     texts: Object.fromEntries(texts.map((field) => [field.key, wordsIn(doc.texts[field.key], ownText(field), locale)])),
     pictures: Object.fromEntries(pictures.map((field) => [field.key, drawn(doc.pictures[field.key])])),
   };
+}
+
+/**
+ * The words of "One from each category". Its heading is the slogan, which
+ * belongs to the finished pieces: `slogan` are the words of their section, when
+ * it is on the page. Two sections never say the same, so this one then has
+ * another heading. Words the owner wrote stay.
+ */
+export function eachTexts(texts: HomeSection["texts"], slogan: HomeSection["texts"] | undefined, t: Dictionary): HomeSection["texts"] {
+  if (!slogan || texts.heading !== slogan.heading || texts.accent !== slogan.accent) return texts;
+  return { ...texts, heading: t.home.eachOtherLead, accent: t.home.eachOtherAccent };
 }

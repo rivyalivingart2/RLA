@@ -104,6 +104,22 @@ export const leadOn = (db: Db, oldPath: string, newPath: string) =>
   ] as const;
 
 /* -------------------------------------------------------------------------- */
+/* The order of a list, which is saved at once                                 */
+/* -------------------------------------------------------------------------- */
+
+/** True when two lists hold the same ids, whatever their order: what somebody arranged is then all that is there now. */
+export function sameMembers(one: readonly string[], other: readonly string[]): boolean {
+  const sorted = (ids: readonly string[]) => [...ids].sort().join();
+  return sorted(one) === sorted(other);
+}
+
+/** Gives the rows the places 1, 2, 3 in the order of their ids. In one statement, so two people arranging at once never leave a mix of both. */
+export const placeInOrder = (db: Db, table: PgTable, id: PgColumn, order: readonly string[]) => {
+  const places = order.map((key, index) => sql`(${key}::uuid, ${index + 1}::integer)`);
+  return db.execute(sql`update ${table} set sort_order = placed.place from (values ${sql.join(places, sql`, `)}) as placed (id, place) where ${id} = placed.id`);
+};
+
+/* -------------------------------------------------------------------------- */
 /* The edit history                                                            */
 /* -------------------------------------------------------------------------- */
 

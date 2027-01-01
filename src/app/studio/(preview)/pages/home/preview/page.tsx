@@ -9,9 +9,13 @@ import { unpublishedChanges } from "@/components/studio/status";
 import { Notice, StatusLabel } from "@/components/ui/notice";
 import { getDb } from "@/db/client";
 import { getLatestPosts } from "@/features/content/queries";
+import { getCreations } from "@/features/creations/queries";
 import { getNewArrivals } from "@/features/home/queries";
 import { listHomeSections, previewHomeSections, type StudioHomeSection } from "@/features/home/studio";
+import { getInstagramPosts } from "@/features/instagram/queries";
 import { getCollectionDescriptions, getProducts } from "@/features/products/queries";
+import { getContactDetails } from "@/features/settings/queries";
+import { getTestimonials } from "@/features/testimonials/queries";
 import { localePath } from "@/i18n/config";
 import { getDictionary } from "@/i18n/dictionaries";
 import { requireStaff } from "@/lib/auth/session";
@@ -40,13 +44,17 @@ async function Preview({ searchParams }: Props) {
   const locale = previewLocale((await searchParams).lang);
 
   const db = getDb();
-  const [list, sections, products, described, arrivals, posts] = await Promise.all([
+  const [list, sections, products, described, arrivals, posts, creations, testimonials, instagramPosts, contact] = await Promise.all([
     listHomeSections(db, staff),
     previewHomeSections(db, staff, locale),
     getProducts(locale),
     getCollectionDescriptions(locale),
     getNewArrivals(locale),
     getLatestPosts(),
+    getCreations(locale),
+    getTestimonials(locale),
+    getInstagramPosts(),
+    getContactDetails(),
   ]);
   const unseen = list.flatMap((section) => {
     const why = reasonOf(section);
@@ -91,6 +99,9 @@ async function Preview({ searchParams }: Props) {
         described={described}
         arrivals={arrivals}
         posts={posts}
+        creations={creations}
+        testimonials={testimonials}
+        instagram={{ posts: instagramPosts, page: contact.instagram }}
         locale={locale}
         t={getDictionary(locale)}
         href={href}

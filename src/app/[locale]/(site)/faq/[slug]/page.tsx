@@ -7,6 +7,7 @@ import { excerptOf } from "@/features/content/types";
 import { isLocale } from "@/i18n/config";
 import { pick } from "@/i18n/localized";
 import { getText } from "@/i18n/server";
+import { slugParams } from "@/lib/static-params";
 
 type Props = PageProps<"/[locale]/faq/[slug]">;
 
@@ -17,7 +18,7 @@ type Props = PageProps<"/[locale]/faq/[slug]">;
 export const ensureStatic = "navigation";
 
 export async function generateStaticParams() {
-  return (await getFaqs()).map((faq) => ({ slug: faq.slug }));
+  return slugParams((await getFaqs()).map((faq) => faq.slug));
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {

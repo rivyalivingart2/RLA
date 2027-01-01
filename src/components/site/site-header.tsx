@@ -9,7 +9,9 @@ import { MobileMenu } from "./mobile-menu";
 
 export async function SiteHeader() {
   const { locale, t, href } = await getText();
-  const links = (await getSiteNav()).map((item) => ({ href: href(item.path), label: t.nav[item.key] }));
+  const nav = await getSiteNav();
+  const linksOf = (items: typeof nav) => items.map((item) => ({ href: href(item.path), label: t.nav[item.key] }));
+  const bar = linksOf(nav.filter((item) => item.bar));
 
   return (
     <header className="sticky top-0 z-(--z-header) bg-scrim backdrop-blur-md">
@@ -27,8 +29,9 @@ export async function SiteHeader() {
         </Link>
 
         <div className="hidden items-center gap-10 lg:flex">
-          <nav aria-label={t.nav.main} className="type-nav flex items-center gap-8">
-            {links.map((link) => (
+          {/* Seven words need less space between them on a small computer. */}
+          <nav aria-label={t.nav.main} className={`type-nav flex items-center ${bar.length > 6 ? "gap-5 xl:gap-8" : "gap-8"}`}>
+            {bar.map((link) => (
               <Link key={link.href} href={link.href} className="flex min-h-12 items-center text-foreground transition-colors duration-(--duration-micro) hover:text-accent-strong">
                 <span className="link-underline pb-1">{link.label}</span>
               </Link>
@@ -39,7 +42,7 @@ export async function SiteHeader() {
           </Suspense>
         </div>
 
-        <MobileMenu links={links} labels={{ menu: t.nav.menu, close: t.nav.closeMenu, main: t.nav.main }}>
+        <MobileMenu links={linksOf(nav)} labels={{ menu: t.nav.menu, close: t.nav.closeMenu, main: t.nav.main }}>
           <Suspense fallback={null}>
             <LanguageSwitcher current={locale} label={t.nav.language} />
           </Suspense>

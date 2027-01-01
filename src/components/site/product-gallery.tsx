@@ -1,9 +1,9 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, Expand } from "lucide-react";
+import { Expand } from "lucide-react";
 import { useState } from "react";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
 import type { ProductImage } from "@/features/products/types";
+import { LargeView } from "./large-view";
 import { PictureMark, SitePicture, visualizationCaption } from "./picture";
 
 type ProductGalleryProps = {
@@ -14,14 +14,13 @@ type ProductGalleryProps = {
 
 /**
  * A product's pictures: the main one large, the rest beside or below it.
- * Pressing any picture opens it as large as the screen allows, with arrows
- * (and the arrow keys) to move through the rest. A design visualization
- * says that it is one; a photograph of a real finished piece never does.
+ * Pressing any picture opens it as large as the screen allows (`LargeView`).
+ * A design visualization says that it is one; a photograph of a real finished
+ * piece never does.
  */
 export function ProductGallery({ images, productName, labels }: ProductGalleryProps) {
   const [open, setOpen] = useState<number | null>(null);
-  const current = open === null ? null : images[open];
-  const step = (by: number) => setOpen((index) => (index === null ? null : (index + by + images.length) % images.length));
+  const [opener, setOpener] = useState<HTMLElement | null>(null);
   const position = (index: number) => labels.pictureOf.replace("{number}", String(index + 1)).replace("{total}", String(images.length));
   const { marked, note } = visualizationCaption(images, labels);
   // Under the first picture they stand two in a row. With an even number one would stand alone, beside an empty place: it has the row to itself.
@@ -38,7 +37,10 @@ export function ProductGallery({ images, productName, labels }: ProductGalleryPr
           <button
             key={image.src}
             type="button"
-            onClick={() => setOpen(index)}
+            onClick={(event) => {
+              setOpener(event.currentTarget);
+              setOpen(index);
+            }}
             aria-label={`${labels.zoom}. ${position(index)}${marked && image.visualization ? `. ${labels.visualization}` : ""}`}
             className={`group relative overflow-hidden rounded-(--radius-image) border border-line bg-surface ${
               index === 0 ? "col-span-2 aspect-[4/5] sm:aspect-[5/4]" : scenic ? "col-span-2 aspect-video" : wide ? "col-span-2 aspect-[5/4]" : "aspect-[4/5]"
@@ -61,38 +63,13 @@ export function ProductGallery({ images, productName, labels }: ProductGalleryPr
       })}
       {note ? <p className="type-caption col-span-2">{note}</p> : null}
 
-      <Dialog open={current !== null} onOpenChange={(next) => (next ? null : setOpen(null))}>
-        {current && open !== null ? (
-          <DialogContent
-            title={productName}
-            description={current.visualization ? `${position(open)}. ${labels.visualization}.` : position(open)}
-            closeLabel={labels.close}
-            className="sm:w-[min(72rem,calc(100vw-3rem))]"
-            onKeyDown={(event) => {
-              if (event.key === "ArrowLeft") step(-1);
-              if (event.key === "ArrowRight") step(1);
-            }}
-          >
-            {/* The window is at most 90% of the screen high. What is above and below the picture takes up to 16rem of that, so the arrows stay in view. */}
-            <div className="relative h-[clamp(14rem,90dvh-16rem,48rem)]">
-              <SitePicture picture={current} alt={current.alt} sizes="(min-width: 640px) 70rem, 100vw" whole />
-            </div>
-            {images.length > 1 ? (
-              <div className="mt-4 flex justify-center gap-3">
-                <button type="button" onClick={() => step(-1)} aria-label={labels.previous} className={arrow}>
-                  <ChevronLeft className="size-5" aria-hidden="true" />
-                </button>
-                <button type="button" onClick={() => step(1)} aria-label={labels.next} className={arrow}>
-                  <ChevronRight className="size-5" aria-hidden="true" />
-                </button>
-              </div>
-            ) : null}
-          </DialogContent>
-        ) : null}
-      </Dialog>
+      <LargeView
+        pictures={images.map((image, index) => ({ picture: image, alt: image.alt, title: productName, text: image.visualization ? `${position(index)}. ${labels.visualization}.` : position(index) }))}
+        open={open}
+        onOpen={setOpen}
+        opener={opener}
+        labels={labels}
+      />
     </div>
   );
 }
-
-const arrow =
-  "grid size-12 place-items-center rounded-full border border-line-strong text-foreground transition-colors duration-(--duration-micro) hover:border-gold hover:text-accent-strong";

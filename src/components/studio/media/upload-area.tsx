@@ -18,6 +18,8 @@ type UploadAreaProps = {
   uploads: Uploads;
   /** Takes pictures only. Give `useUploads` the same. */
   only?: "image";
+  /** True in a window that has a main button of its own, so that this one steps back. */
+  quiet?: boolean;
   /** What the button says. */
   label?: string;
   /** Where files can be dropped, in words. They are taken anywhere on the screen. */
@@ -38,7 +40,7 @@ type UploadAreaProps = {
  * describe each while it is being sent, and add it. The library screen and
  * the picture window of the product editor both use it.
  */
-export function UploadArea({ uploads, only, label = "Choose files", dropWords = "or drop them anywhere on this page", storage, noteOn, withLinks = false, children, className }: UploadAreaProps) {
+export function UploadArea({ uploads, only, quiet = false, label = "Choose files", dropWords = "or drop them anywhere on this page", storage, noteOn, withLinks = false, children, className }: UploadAreaProps) {
   const { rows, news, queue } = uploads;
   const chooser = useRef<HTMLInputElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -119,7 +121,7 @@ export function UploadArea({ uploads, only, label = "Choose files", dropWords = 
             queue.add(files);
           }}
         />
-        <Button ref={button} variant={only ? "outline" : "primary"} size="sm" className="min-h-11" onClick={() => chooser.current?.click()}>
+        <Button ref={button} variant={quiet ? "outline" : "primary"} size="sm" className="min-h-11" onClick={() => chooser.current?.click()}>
           <Upload aria-hidden="true" />
           {label}
         </Button>

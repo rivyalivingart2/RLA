@@ -156,6 +156,32 @@
     line-height: 1.5;
     color: var(--muted);
   }
+  /* A customer's words, in one of three sizes by their length (`quoteSize`). */
+  .type-quote-short,
+  .type-quote-medium,
+  .type-quote-long {
+    font-family: var(--font-serif);
+    font-weight: 400;
+    text-wrap: pretty;
+  }
+  .type-quote-short {
+    font-size: var(--text-quote-short);
+    letter-spacing: var(--tracking-heading);
+    line-height: 1.16;
+  }
+  .type-quote-medium {
+    font-size: var(--text-quote-medium);
+    letter-spacing: -0.01em;
+    line-height: 1.26;
+  }
+  .type-quote-long {
+    font-size: var(--text-quote-long);
+    line-height: 1.5;
+  }
+  :is(.type-quote-short, .type-quote-medium):is(:lang(hi), :lang(gu)) {
+    letter-spacing: 0;
+    line-height: 1.35;
+  }
   /* Small spaced capitals above a heading, as on the brand guide. */
   .type-label,
   .eyebrow {

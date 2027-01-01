@@ -26,14 +26,16 @@ type EditorFrameProps = {
   facts?: ReactNode;
   /** The address of this page in Studio. */
   href: string;
-  /** Where the preview opens. Left out, it is this page's address and `/preview`. */
-  previewHref?: string;
+  /** Where the preview opens. Left out, it is this page's address and `/preview`. Null where the page itself shows how the record looks. */
+  previewHref?: string | null;
   /** The record's page on the website, for a link while visitors can open it. */
   websiteHref?: string;
   /** What hiding does to visitors. Left out, it speaks of a page that will not open. */
   hideText?: string;
   /** What deleting does. Left out, it speaks of a page that will not open. */
   deleteText?: string;
+  /** True where nothing of the record is kept, also not its history. The question then says "for good". */
+  forGood?: boolean;
   /** The latest published versions, newest first, and how many the page is given at most. */
   revisions: EditorRevision[];
   revisionLimit: number;
@@ -58,6 +60,7 @@ export function EditorFrame({
   websiteHref,
   hideText = "Its page will not open for visitors any more. Nothing is deleted: you can show it again at any time.",
   deleteText = "Its page will not open for visitors any more, and it leaves every list. This cannot be undone.",
+  forGood = false,
   revisions,
   revisionLimit,
   children,
@@ -128,8 +131,8 @@ export function EditorFrame({
                     Delete this {what}
                   </Button>
                 }
-                title={`Delete this ${what}?`}
-                confirm={`Delete the ${what}`}
+                title={`Delete this ${what}${forGood ? " for good" : ""}?`}
+                confirm={forGood ? "Delete for good" : `Delete the ${what}`}
                 cancel="Keep it"
                 danger
                 blocked={busy}

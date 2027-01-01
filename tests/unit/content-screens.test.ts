@@ -219,8 +219,8 @@ test("an article, a policy and a question are read in the page's language, else 
 
 test("a journal or a list of questions with nothing in it has no link in the menu, and blames no search", () => {
   const paths = (open: Parameters<typeof openNav>[0]) => openNav(open).map((item) => item.path);
-  assert.deepEqual(paths({ pages: new Set(["about", "privacy"]), journal: 1, faq: 120 }), siteNav.map((item) => item.path));
-  assert.deepEqual(paths({ pages: new Set(), journal: 0, faq: 0 }), ["/shop", "/saved", "/contact"]);
+  assert.deepEqual(paths({ pages: new Set(["about", "privacy"]), journal: 1, faq: 120, creations: true, testimonials: true }), siteNav.map((item) => item.path));
+  assert.deepEqual(paths({ pages: new Set(), journal: 0, faq: 0, creations: false, testimonials: false }), ["/shop", "/saved", "/contact"]);
 
   const labels = { ...getDictionary("en").content, search: "Search the journal", empty: "No articles yet." };
   const empty = renderToStaticMarkup(createElement(ContentList, { items: [], labels }));

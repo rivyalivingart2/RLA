@@ -7,7 +7,9 @@ import { buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/notice";
 import { getDb } from "@/db/client";
 import { getHomeRecords } from "@/features/content/records";
+import { eachTexts, type HomeSectionKey } from "@/features/home/sections";
 import { listHomeSections } from "@/features/home/studio";
+import { getDictionary } from "@/i18n/dictionaries";
 import { requireStaff } from "@/lib/auth/session";
 
 const title = "Home page";
@@ -29,9 +31,11 @@ async function Content() {
   const [sections, records] = await Promise.all([listHomeSections(db, staff), getHomeRecords(db, staff)]);
   const owner = staff.role === "owner";
 
+  const wordsOf = (key: HomeSectionKey) => Object.fromEntries(Object.entries(records.find((record) => record.id === key)?.published.texts ?? {}).map(([name, text]) => [name, text.en]));
+  const slogan = sections.some(({ key, visible, waitsFor }) => key === "creations" && visible && !waitsFor) ? wordsOf("creations") : undefined;
   const rows: SectionRow[] = sections.map(({ key, name, visible, canMove, hasDraft, draftBy, waitsFor }) => {
-    const words = records.find((record) => record.id === key)?.published.texts ?? {};
-    return { key, name, visible, canArrange: canMove, hasDraft, draftBy, waitsFor, heading: [words.heading?.en, words.accent?.en].filter(Boolean).join(" ") };
+    const words = key === "each" ? eachTexts(wordsOf(key), slogan, getDictionary("en")) : wordsOf(key);
+    return { key, name, visible, canArrange: canMove, hasDraft, draftBy, waitsFor, heading: [words.heading, words.accent].filter(Boolean).join(" ") };
   });
 
   return (

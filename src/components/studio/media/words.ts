@@ -7,5 +7,5 @@ export const shows = (kind: MediaKind, visualization: boolean): string => (visua
 /** What the item is called in a sentence. */
 export const nounOf = (kind: MediaKind): "picture" | "video" => (kind === "video" ? "video" : "picture");
 
-/** True of every video for now. Goes once a page of the website can show a film from the library. */
-export const videosWait = "Videos can be kept here, but no page of the website shows them yet.";
+/** Where a film of the library has its place on the website. */
+export const filmsPlace = "A film can be shown in a creation: as a still with a play button, which visitors press.";

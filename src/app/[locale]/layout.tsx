@@ -30,7 +30,8 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
   if (!isLocale(locale)) notFound();
 
   return (
-    <html lang={locale} className={`${siteFonts} h-full`}>
+    // The header stays in view: what the Tab key or a link scrolls to stops below it, not under it.
+    <html lang={locale} className={`${siteFonts} h-full scroll-pt-24`}>
       <body className="flex min-h-full flex-col">{children}</body>
     </html>
   );

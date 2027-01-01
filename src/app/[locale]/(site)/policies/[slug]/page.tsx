@@ -6,6 +6,7 @@ import { getPage, getPages } from "@/features/content/queries";
 import { isLocale } from "@/i18n/config";
 import { pick } from "@/i18n/localized";
 import { getText } from "@/i18n/server";
+import { slugParams } from "@/lib/static-params";
 
 type Props = PageProps<"/[locale]/policies/[slug]">;
 
@@ -16,7 +17,7 @@ type Props = PageProps<"/[locale]/policies/[slug]">;
 export const ensureStatic = "navigation";
 
 export async function generateStaticParams() {
-  return (await getPages()).filter((page) => page.kind === "policy").map((page) => ({ slug: page.slug }));
+  return slugParams((await getPages()).filter((page) => page.kind === "policy").map((page) => page.slug));
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
