@@ -8,6 +8,10 @@ article=sql("select slug from blog_posts order by slug limit 1")[0][0]
 product=sql("select id from products order by id limit 1")[0][0]
 picture=sql("select id from media order by created_at desc, id limit 1")[0][0]
 PAGES={"login":"/studio/login","setpw":"/studio/set-password/not-a-real-link","dash":"/studio","orders":"/studio/orders","order":"/studio/orders/"+code,"reviews":"/studio/reviews","content":"/studio/pages","page":"/studio/pages/page/privacy","journal":"/studio/pages/journal","articlenew":"/studio/pages/journal/new","article":"/studio/pages/journal/"+article,"articlepreview":"/studio/pages/journal/"+article+"/preview","faqs":"/studio/pages/questions","faqnew":"/studio/pages/questions/new","faqedit":"/studio/pages/questions/"+slug,"home":"/studio/pages/home","homesection":"/studio/pages/home/hero","homepreview":"/studio/pages/home/preview","settings":"/studio/settings","staff":"/studio/staff","activity":"/studio/activity","products":"/studio/products","productnew":"/studio/products/new","product":"/studio/products/"+product,"preview":"/studio/products/"+product+"/preview","categories":"/studio/products/categories","creations":"/studio/creations","creationnew":"/studio/creations/new","creationsorder":"/studio/creations/order","testimonials":"/studio/testimonials","testimonialnew":"/studio/testimonials/new","testimonialsorder":"/studio/testimonials/order","instagram":"/studio/instagram","media":"/studio/media","mediaitem":"/studio/media/"+picture}
+# The editors need an entry to open: run flow_creations.py keep first.
+_piece=sql("select id from creations order by id limit 1"); _words=sql("select id from testimonials order by id limit 1")
+if _piece: PAGES.update({"creation":"/studio/creations/"+_piece[0][0],"creationpreview":"/studio/creations/"+_piece[0][0]+"/preview"})
+if _words: PAGES["testimonial"]="/studio/testimonials/"+_words[0][0]
 async def main():
     only=sys.argv[1:]; bad=0; n=0
     async with async_playwright() as p:

@@ -60,24 +60,33 @@ export async function listHomeSections(db: Db, staff: Staff): Promise<StudioHome
     ...(live.testimonials ? {} : { testimonials: "Visitors see it once a testimonial is published." }),
     ...(live.instagram ? {} : { instagram: "Visitors see it once a post is shown under Instagram." }),
   };
-  return arrangedSections(rows)
-    .filter(({ key }) => homeSectionDefs[key].ready)
-    .map(({ key, visible }) => {
-      const { name, about, canHide, canMove } = homeSectionDefs[key];
-      const row = rows.find((candidate) => candidate.key === key);
-      return {
-        key,
-        name,
-        about,
-        visible,
-        canHide,
-        canMove,
-        hasDraft: row?.hasDraft ?? false,
-        ...(row?.draftBy ? { draftBy: row.draftBy } : {}),
-        updatedAt: row && row.version > 1 ? row.updatedAt : null,
-        ...(visible && waitsFor[key] ? { waitsFor: waitsFor[key] } : {}),
-      };
-    });
+  return arrangedSections(rows).map(({ key, visible }) => {
+    const { name, about, canHide, canMove } = homeSectionDefs[key];
+    const row = rows.find((candidate) => candidate.key === key);
+    return {
+      key,
+      name,
+      about,
+      visible,
+      canHide,
+      canMove,
+      hasDraft: row?.hasDraft ?? false,
+      ...(row?.draftBy ? { draftBy: row.draftBy } : {}),
+      updatedAt: row && row.version > 1 ? row.updatedAt : null,
+      ...(visible && waitsFor[key] ? { waitsFor: waitsFor[key] } : {}),
+    };
+  });
+}
+
+/**
+ * Whether the owner shows this section of the home page. For the screens of
+ * what stands in it, which must not promise that visitors see it there while
+ * the whole section is hidden. Every signed-in staff member may know.
+ */
+export async function isHomeSectionShown(db: Db, staff: Staff, key: HomeSectionKey): Promise<boolean> {
+  void staff;
+  const [row] = await db.select({ visible: homeSections.visible }).from(homeSections).where(eq(homeSections.key, key)).limit(1);
+  return !homeSectionDefs[key].canHide || (row?.visible ?? true);
 }
 
 /**
@@ -87,12 +96,10 @@ export async function listHomeSections(db: Db, staff: Staff): Promise<StudioHome
  */
 export async function previewHomeSections(db: Db, staff: Staff, locale: Locale): Promise<(HomeSection & { visible: boolean; hasDraft: boolean })[]> {
   const [records, places] = await Promise.all([getHomeRecords(db, staff), db.select({ key: homeSections.key, visible: homeSections.visible, sortOrder: homeSections.sortOrder }).from(homeSections)]);
-  return arrangedSections(places)
-    .filter(({ key }) => homeSectionDefs[key].ready)
-    .flatMap(({ key, visible }) => {
-      const record = records.find((candidate) => candidate.id === key);
-      return record ? [{ ...sectionFromDoc(key, record.draft?.doc ?? record.published, record.pictures, locale), visible, hasDraft: record.draft !== undefined }] : [];
-    });
+  return arrangedSections(places).flatMap(({ key, visible }) => {
+    const record = records.find((candidate) => candidate.id === key);
+    return record ? [{ ...sectionFromDoc(key, record.draft?.doc ?? record.published, record.pictures, locale), visible, hasDraft: record.draft !== undefined }] : [];
+  });
 }
 
 /**
@@ -103,11 +110,10 @@ export async function previewHomeSections(db: Db, staff: Staff, locale: Locale):
  */
 export async function arrangeHome(db: Db, staff: Staff, order: string[]): Promise<"done" | "forbidden" | "unknown"> {
   if (staff.role !== "owner") return "forbidden";
-  const isMoved = (key: HomeSectionKey) => homeSectionDefs[key].ready && homeSectionDefs[key].canMove;
+  const isMoved = (key: HomeSectionKey) => homeSectionDefs[key].canMove;
   const now = arrangedSections(await db.select({ key: homeSections.key, visible: homeSections.visible, sortOrder: homeSections.sortOrder }).from(homeSections)).map(({ key }) => key);
   const wanted = order.filter((key) => key !== "hero");
   if (!sameMembers(wanted, now.filter(isMoved))) return "unknown";
-  // A section that is not built yet keeps its place between the others.
   const next = now.map((key) => (isMoved(key) ? wanted.shift()! : key));
   // In one statement, so two people arranging at once never leave a mix of both. The order is not part of a section's document, so its `version` stays.
   await db

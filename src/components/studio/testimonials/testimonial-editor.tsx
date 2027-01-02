@@ -53,7 +53,7 @@ export function TestimonialEditor({ testimonial, photos, left, today, revisions,
     open: (doc) => doc,
     check: checkTestimonial,
     problems,
-    actions: consentActions("testimonial", { id, slug: id }, left),
+    actions: consentActions("testimonial", { id }, left),
   });
   const { work, set, shown, ids } = editor;
   const error = (about: RegExp) => shown.find((problem) => testimonialPartOf(problem) === "person" && about.test(problem));
@@ -78,7 +78,7 @@ export function TestimonialEditor({ testimonial, photos, left, today, revisions,
       <Section id={ids.quote} title="What the customer said">
         <TextField
           label="Quote"
-          hint={`In their own words, from ${testimonialLimits.quoteMin} to ${testimonialLimits.quote} characters. Do not improve it. The website adds the quotation marks.`}
+          hint={`In their own words, from ${testimonialLimits.quoteMin} to ${testimonialLimits.quote} characters. Do not improve it. The website adds the quotation marks. If they said it in Hindi or Gujarati, translate it here as closely as you can and put their own words under Translations.`}
           value={work.quote.en}
           error={shown.find((problem) => testimonialPartOf(problem) === "quote")}
           onChange={(en) => set({ quote: { ...work.quote, en } })}
@@ -101,7 +101,7 @@ export function TestimonialEditor({ testimonial, photos, left, today, revisions,
         />
         <TextField
           label="City or occasion"
-          hint="Shown under the name."
+          hint='Shown under the name. If the English quote is your translation, say so here, such as "translated from Gujarati". Under Translations, leave those words out.'
           value={work.authorDetail.en}
           error={error(/\bdetail\b/)}
           onChange={(en) => set({ authorDetail: { ...work.authorDetail, en } })}
@@ -109,19 +109,21 @@ export function TestimonialEditor({ testimonial, photos, left, today, revisions,
           optional
         />
         <Translations items={[{ label: "City or occasion", text: work.authorDetail, onChange: (authorDetail) => set({ authorDetail }), max: testimonialLimits.authorDetail }]} />
-        <Field label="Stars" hint="Only as the customer gave them. Leave it at None given when they gave no stars." error={error(/\brating\b/)} className="sm:max-w-64">
-          <Select value={work.rating ?? ""} onChange={(event) => set({ rating: event.target.value ? Number(event.target.value) : null })}>
-            <option value="">None given</option>
-            {Array.from({ length: stars.max - stars.min + 1 }, (_, index) => stars.max - index).map((number) => (
-              <option key={number} value={number}>
-                {counted(number, "star", "stars")}
-              </option>
-            ))}
-          </Select>
+        <Field label="Stars" hint="Only as the customer gave them. Leave it at None given when they gave no stars." error={error(/\brating\b/)}>
+          <div className="sm:max-w-64">
+            <Select value={work.rating ?? ""} onChange={(event) => set({ rating: event.target.value ? Number(event.target.value) : null })}>
+              <option value="">None given</option>
+              {Array.from({ length: stars.max - stars.min + 1 }, (_, index) => stars.max - index).map((number) => (
+                <option key={number} value={number}>
+                  {counted(number, "star", "stars")}
+                </option>
+              ))}
+            </Select>
+          </div>
         </Field>
         <PictureField
           label="Photo (optional)"
-          hint={`Only one the customer agreed to have shown. When you upload it, the library asks what it shows: choose "Photo of a real finished piece", which is its name for every real photograph. Describe what can be seen, without the name: the library keeps the description when the testimonial is deleted.`}
+          hint={`Only one the customer agreed to have shown. When you upload it, choose "Real photograph". Describe what can be seen, without the name: the library keeps the description when the testimonial is deleted.`}
           error={error(/\bphoto\b|^A picture /)}
           value={work.photoId}
           onChange={setPhoto}

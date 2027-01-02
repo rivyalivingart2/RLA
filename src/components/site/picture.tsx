@@ -100,13 +100,21 @@ const focusOf = ({ focalX = 50, focalY = 50 }: Source) => `${focalX}% ${focalY}%
  * How a group of pictures says which of them are design visualizations. One
  * note under the pictures speaks for all of them. Where photographs of real
  * finished pieces are among them, each visualization carries a mark of its
- * own (`PictureMark`) and the note explains the mark.
+ * own (`galleryMark`) and the note explains it.
  */
 export function visualizationCaption(pictures: { visualization: boolean }[], labels: { visualizationNote: string; visualizationNoteMixed: string }): { marked: boolean; note?: string } {
   const some = pictures.some((picture) => picture.visualization);
   const marked = some && pictures.some((picture) => !picture.visualization);
   return { marked, note: marked ? labels.visualizationNoteMixed : some ? labels.visualizationNote : undefined };
 }
+
+/**
+ * What stands on one picture of a product's own pictures. A photograph of the
+ * real finished piece always says so. A visualization says so where both kinds
+ * hang together; otherwise the note under them speaks for all.
+ */
+export const galleryMark = (picture: { visualization: boolean }, marked: boolean, labels: { visualization: string; finishedPiece: string }): string | undefined =>
+  picture.visualization ? (marked ? labels.visualization : undefined) : labels.finishedPiece;
 
 type Piece = { image?: { visualization: boolean } };
 
@@ -130,11 +138,13 @@ export function ListNote({ children, className }: { children?: string; className
 }
 
 /**
- * What a picture is, on the picture itself: "Design visualization" in the
- * gallery, "Photo of a real finished piece" on a card. In the top corner, or
+ * What a picture is, on the picture itself: "Design visualization" or "Photo
+ * of a real finished piece". In the top corner, or
  * at the bottom where the top has buttons. Its frame must be `relative`.
+ * Nothing when there is nothing to say.
  */
-export function PictureMark({ children, bottom = false }: { children: string; bottom?: boolean }) {
+export function PictureMark({ children, bottom = false }: { children?: string; bottom?: boolean }) {
+  if (!children) return null;
   return (
     <span className={cn("type-caption absolute left-2 max-w-[calc(100%-1rem)] rounded-(--radius-button) bg-scrim px-2 py-1 text-left text-foreground backdrop-blur-sm", bottom ? "bottom-2" : "top-2")}>{children}</span>
   );

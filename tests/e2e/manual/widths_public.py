@@ -5,6 +5,10 @@ WIDTHS=[360,390,768,1024,1440,1920]
 PAGES={"order":"/en/shop/river-channel/order","order_gift":"/en/shop/river-channel/order","custom":"/en/custom-order","product":"/en/shop/river-channel","home":"/en","process":"/en/process","custom_hi":"/hi/custom-order"}
 _codes=sql("select order_code from orders order by created_at desc limit 1")
 if _codes: PAGES["receipt"]="/en/order/"+_codes[0][0]
+# These pages exist only while something is published: run flow_creations.py keep first.
+_piece=sql("select slug from creations where status='published' order by slug limit 1")
+if _piece: PAGES.update({"creations":"/en/creations","creation":"/en/creations/"+_piece[0][0]})
+if sql("select id from testimonials where status='published' limit 1"): PAGES["testimonials"]="/en/testimonials"
 async def main():
     only=sys.argv[1:] 
     async with async_playwright() as p:

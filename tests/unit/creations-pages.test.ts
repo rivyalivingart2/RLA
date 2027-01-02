@@ -71,6 +71,21 @@ test("the wall: every picture hangs once and in order, and only the last row may
   assert.deepEqual([shapeOf({}), shapeOf({ width: 100, height: 1000 }), shapeOf({ width: 5000, height: 100 })], [1, 0.5, 2.2], "square when it is not known, and never a strip");
 });
 
+test("up to three pieces as one group: the first is the large one unless that leaves the others too narrow", () => {
+  const [tall, upright, square, wide] = [9 / 16, 3 / 4, 1, 16 / 9];
+  const kindOf = (...shapes: number[]) => groupOf(shapes)?.kind;
+  assert.deepEqual([kindOf(wide, upright), kindOf(upright, upright, upright), kindOf(square, wide, upright), kindOf(tall, wide, wide)], ["two", "large-left", "large-left", "large-left"]);
+  for (const others of [[upright, upright], [tall, tall], [upright, tall]]) assert.equal(kindOf(wide, ...others), "large-right", "a wide photograph first, then two upright ones");
+  assert.equal(kindOf(wide, upright, wide), "large-left", "the other way round gains nothing here");
+
+  // The small ones are never stamps: 100 px at the least, where the group is at its narrowest beside words (about 575 px).
+  const shapes = [tall, upright, square, 4 / 3, 1.5, wide];
+  for (const a of shapes) for (const b of shapes) for (const c of shapes) {
+    const group = groupOf([a, b, c]);
+    assert.ok(group && (group.pair / group.ratio) * 575 >= 100, `${a} ${b} ${c}: ${group && group.pair / group.ratio}`);
+  }
+});
+
 /* -------------------------------------------------------------------------- */
 /* The pages                                                                   */
 /* -------------------------------------------------------------------------- */
@@ -116,7 +131,7 @@ test("the page of a piece: the month but not the day, the design, the story in p
   assert.ok(!html.includes("2026-03-14") && !html.includes("14 March"), "the day is for staff");
   assert.match(html, /href="\/en\/shop\/test-design"/);
   assert.match(html, /<p class="whitespace-pre-line">First test part\.<\/p><p class="whitespace-pre-line">Second test part\.<\/p>/);
-  assert.equal(count(html, 'href="https://wa.me/910000000000"'), 2, "beside the piece and at the end");
+  assert.equal(count(html, 'href="https://wa.me/910000000000"'), 1, "beside the piece; the end of a short page leads to the shop");
   assert.ok(html.includes("Photographs and film of the finished piece.") && !html.includes("More finished pieces"));
   assert.ok(view({}, "hi").includes("परीक्षण एक") && view({}, "hi").includes('href="/hi/creations"'));
 

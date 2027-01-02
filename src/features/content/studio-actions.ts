@@ -14,6 +14,7 @@ import { logActivity, type Staff } from "@/features/staff/store";
 import { testimonialLimits } from "@/features/testimonials/doc";
 import { loginEnded } from "@/lib/auth/constants";
 import { requireOwner, requireStaff } from "@/lib/auth/session";
+import { logFailure } from "@/lib/log";
 import { contentLimits } from "./docs";
 import {
   arrangeRecords,
@@ -62,7 +63,7 @@ const words = {
 const version = z.number().int().min(1).max(2_147_483_647);
 /** A database id, or the key of a section. Whether there is such a record is for the database to say. */
 const refSchema = z.object({ kind: z.enum(recordKinds), id: z.string().max(60), version }).refine(({ kind, id }) => (kind === "home" ? isHomeSectionKey(id) : z.uuid().safeParse(id).success));
-const slugs = z.array(z.string().regex(/^[a-z0-9-]{1,200}$/)).max(500);
+const ids = z.array(z.uuid()).max(500);
 
 const cannotBeSent = "That could not be sent. Reload the page and try again.";
 const checkEntries = "Please check what you entered.";
@@ -71,6 +72,25 @@ const otherwise = (text: string) => ({ error: () => text });
 const firstProblem = (error: z.ZodError) => error.issues[0]?.message ?? checkEntries;
 const badRequest = { ok: false, error: cannotBeSent } as const;
 const loggedOut = { ok: false, error: loginEnded, loggedOut: true } as const;
+
+/**
+ * Runs a change that carries what was written. Undefined when the database
+ * failed, which is then noted without a word of it. An error that went on
+ * from here would be written into the host's log with all of it, such as a
+ * customer's name and quote, where `deleteForGood` cannot take it out.
+ */
+async function attempt<T>(kind: RecordKind, what: string, change: () => Promise<T>): Promise<T | undefined> {
+  try {
+    return await change();
+  } catch (error) {
+    logFailure(`A ${words[kind][0]} could not be ${what}`, error);
+    return undefined;
+  }
+}
+const notDone = { ok: false, error: "That did not go through just now. What you typed is still here. Please try again." } as const;
+const notStarted: ActionState = { error: "It could not be started just now. Please try again." };
+/** For a change of what visitors see, when the answer of the database was lost: it may be done all the same. */
+const notCertain: ActionState = { error: "It is not certain that this went through. Reload the page to see how it stands now." };
 
 /** A refused save, in words for the editor. */
 function refused(kind: RecordKind, result: { ok: false; reason: "unknown" } | Conflict) {
@@ -110,7 +130,8 @@ export async function saveRecordDraftAction<K extends RecordKind>(input: RecordR
   const parsed = z.object({ doc: recordSchema(kind, id) }).safeParse(input, otherwise(cannotBeSent));
   if (!parsed.success) return { ok: false, error: firstProblem(parsed.error) };
   const doc = parsed.data.doc;
-  const result = await saveRecordDraft(getDb(), staff, kind, id, ref.data.version, doc);
+  const result = await attempt(kind, "saved", () => saveRecordDraft(getDb(), staff, kind, id, ref.data.version, doc));
+  if (!result) return notDone;
   if (!result.ok) return refused(kind, result);
   await logChange(staff, kind, id, "draft", `Saved a draft of ${nameOf(kind, id, doc)}`);
   refresh();
@@ -147,7 +168,12 @@ export async function publishRecordAction<K extends RecordKind>(input: RecordRef
   const { id } = ref.data;
   const kind = ref.data.kind as K;
   const [one] = words[kind];
-  const result = await publishRecord(getDb(), owner, kind, id, ref.data.version);
+  const result = await attempt(kind, "published", () => publishRecord(getDb(), owner, kind, id, ref.data.version));
+  if (!result) {
+    // It may be published all the same, when only the answer was lost. Visitors then see what Studio says they see.
+    updateTag(tags[kind]);
+    return notDone;
+  }
   if (!result.ok) {
     if (result.reason === "forbidden") return { ok: false, error: `Only the owner can publish ${kind === "post" ? "an" : "a"} ${one}.` };
     if (result.reason === "invalid") return { ok: false, error: `This ${one} cannot be published yet.`, problems: result.problems };
@@ -171,7 +197,8 @@ export async function restoreRecordAction<K extends RecordKind>(input: RecordRef
   if (!ref.success || !revision.success) return badRequest;
   const { id } = ref.data;
   const kind = ref.data.kind as K;
-  const result = await restoreRecord(getDb(), staff, kind, id, revision.data.revisionId, ref.data.version);
+  const result = await attempt(kind, "brought back", () => restoreRecord(getDb(), staff, kind, id, revision.data.revisionId, ref.data.version));
+  if (!result) return notDone;
   if (!result.ok) return result.reason === "unknown" ? { ok: false, error: "That earlier version could not be found." } : refused(kind, result);
   const { doc, name } = await shownNow(staff, kind, id);
   await logChange(staff, kind, id, "restore", `Brought back an earlier version of ${name} as a draft`);
@@ -198,25 +225,26 @@ async function namesOf(owner: Staff, kind: StatusKind, changed: StatusResult["ch
  * Publishes the ticked records of one kind, hides them, or returns them to
  * draft. Only the owner may. The form sends `kind`, `status` (published,
  * hidden, draft, or `shown` to show hidden ones again as they were published
- * before, without their drafts) and, for each ticked record, a `slug` (the id
- * of a testimonial) and the `version` its list showed. Without the versions
- * nothing is published, because the owner may not have seen what is there by
- * now.
+ * before, without their drafts) and, for each ticked record, its `id` and the
+ * `version` its list showed. Without the versions nothing is published,
+ * because the owner may not have seen what is there by now.
  */
 export async function setRecordStatusAction(formData: FormData): Promise<RecordStatusState> {
   const owner = await requireOwner({ stay: true });
   if (!owner) return { error: loginEnded };
   const parsed = z
-    .object({ kind: z.enum(statusKinds), status: z.enum([...contentStatuses, "shown"]), slugs, versions: z.array(z.coerce.number().pipe(version)) })
-    .refine((form) => (form.status !== "published" && form.versions.length === 0) || form.versions.length === form.slugs.length)
-    .safeParse({ kind: formData.get("kind"), status: formData.get("status"), slugs: formData.getAll("slug"), versions: formData.getAll("version") });
+    .object({ kind: z.enum(statusKinds), status: z.enum([...contentStatuses, "shown"]), ids, versions: z.array(z.coerce.number().pipe(version)) })
+    .refine((form) => (form.status !== "published" && form.versions.length === 0) || form.versions.length === form.ids.length)
+    .safeParse({ kind: formData.get("kind"), status: formData.get("status"), ids: formData.getAll("id"), versions: formData.getAll("version") });
   if (!parsed.success) return { error: cannotBeSent };
-  const { kind, status, slugs: ticked, versions } = parsed.data;
+  const { kind, status, ids: ticked, versions } = parsed.data;
   if (ticked.length === 0) return { error: `Tick at least one ${words[kind][0]} first.` };
-  const result = await setRecordStatus(getDb(), owner, kind, ticked, status, { seen: new Map(ticked.map((slug, index) => [slug, versions[index]])) });
+  const result = await attempt(kind, "published or hidden", () => setRecordStatus(getDb(), owner, kind, ticked, status, { seen: new Map(ticked.map((id, index) => [id, versions[index]])) }));
   if (result === "forbidden") return { error: "Only the owner can publish or hide." };
-  const { changed, refused: left } = result;
+  // Also when the answer was lost: what is hidden by now must not stay on the website.
   updateTag(tags[kind]);
+  if (!result) return notCertain;
+  const { changed, refused: left } = result;
   if (changed.length > 0) {
     const verb = { published: "Published", hidden: "Hidden from the website", draft: "Returned to draft", shown: "Shown again on the website" }[status];
     // A creation or a testimonial may be deleted for good one day, so each has a line of its own, which then loses its title.
@@ -280,7 +308,9 @@ export async function createCreationAction(formData: FormData): Promise<ActionSt
     .safeParse(Object.fromEntries(formData), otherwise(checkEntries));
   if (!parsed.success) return { error: firstProblem(parsed.error) };
   const { title } = parsed.data;
-  const { id } = await createCreation(getDb(), staff, { title });
+  const created = await attempt("creation", "started", () => createCreation(getDb(), staff, { title }));
+  if (!created) return notStarted;
+  const { id } = created;
   await logChange(staff, "creation", id, "create", `Started ${logName("creation", title)}`);
   redirect(`/studio/creations/${id}`);
 }
@@ -297,7 +327,9 @@ export async function createTestimonialAction(formData: FormData): Promise<Actio
     })
     .safeParse(Object.fromEntries(formData), otherwise(checkEntries));
   if (!parsed.success) return { error: firstProblem(parsed.error) };
-  const { id } = await createTestimonial(getDb(), staff, parsed.data);
+  const created = await attempt("testimonial", "started", () => createTestimonial(getDb(), staff, parsed.data));
+  if (!created) return notStarted;
+  const { id } = created;
   await logChange(staff, "testimonial", id, "create", `Started ${logName("testimonial", "")}`);
   redirect(`/studio/testimonials/${id}`);
 }
@@ -317,10 +349,14 @@ export async function arrangeRecordsAction(input: { kind: ConsentKind; order: st
   return { done: "Order saved. The website shows it now." };
 }
 
+const lookAgain = "Reload the page to see whether it is still there.";
+
 /**
  * Deletes a creation or a testimonial for good, with its history and the names
  * in the activity log: `{ kind, id }`. Only the owner may. Opens the list
- * afterwards, because the record's own page is gone.
+ * afterwards, because the record's own page is gone. So it does for one that
+ * was gone already: the answer to an earlier try may have been lost on the
+ * way, and only this try can then take it off the website.
  */
 export async function deleteForGoodAction<K extends ConsentKind>(input: { kind: K; id: string }): Answer<K> {
   const owner = await requireOwner({ stay: true });
@@ -333,15 +369,17 @@ export async function deleteForGoodAction<K extends ConsentKind>(input: { kind: 
   try {
     result = await deleteForGood(getDb(), owner, kind, id);
   } catch (error) {
-    console.error(`A ${one} could not be deleted`, error);
-    return { ok: false, error: `The ${one} could not be deleted just now. Nothing of it was taken away: it is as it was. Please try again.` };
+    logFailure(`A ${one} could not be deleted`, error);
+    // It may be gone all the same, when only the answer was lost. Then the website must not keep it.
+    updateTag(tags[kind]);
+    return { ok: false, error: `It is not certain that this ${one} was deleted. ${lookAgain}` };
   }
-  if (!result.ok) return { ok: false, error: result.reason === "forbidden" ? `Only the owner can delete a ${one}.` : `That ${one} is not there any more.` };
+  if (!result.ok && result.reason === "forbidden") return { ok: false, error: `Only the owner can delete a ${one}.` };
   updateTag(tags[kind]);
   redirect(`/studio/${many}`);
 }
 
-/** Deletes a question for good: `{ id }`. Only the owner may. Opens the list afterwards, because the question's own page is gone. */
+/** Deletes a question for good: `{ id }`. Only the owner may. Opens the list afterwards, because the question's own page is gone, also when it was gone already: see `deleteForGoodAction`. */
 export async function deleteFaqAction(input: { id: string }): Promise<EditorAnswer<RecordDocs["faq"]>> {
   const owner = await requireOwner({ stay: true });
   if (!owner) return loggedOut;
@@ -351,12 +389,12 @@ export async function deleteFaqAction(input: { id: string }): Promise<EditorAnsw
   try {
     result = await deleteFaq(getDb(), owner, parsed.data.id);
   } catch (error) {
-    // The line in the activity log is written with the deletion: without it nothing is deleted.
-    console.error("A question could not be deleted", error);
-    return { ok: false, error: "The question could not be deleted just now, so it is still there. Please try again." };
+    logFailure("A question could not be deleted", error);
+    updateTag(tags.faq);
+    return { ok: false, error: `It is not certain that this question was deleted. ${lookAgain}` };
   }
-  if (!result.ok) {
-    const why = { forbidden: "Only the owner can delete a question.", unknown: "That question is not there any more.", busy: "Somebody is changing this question at the moment, so it was not deleted. Please try again." };
+  if (!result.ok && result.reason !== "unknown") {
+    const why = { forbidden: "Only the owner can delete a question.", busy: "Somebody is changing this question at the moment, so it was not deleted. Please try again." };
     return { ok: false, error: why[result.reason] };
   }
   updateTag(tags.faq);

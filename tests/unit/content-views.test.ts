@@ -24,7 +24,7 @@ import { textParts } from "@/components/studio/writing/schema";
 import type { PostDoc } from "@/features/content/docs";
 import { infoPages } from "@/features/content/info-pages";
 import type { DocPicture, RichDoc, RichNode } from "@/features/content/types";
-import { homeSectionDefs, homeSectionKeys, sectionFromDoc, type HomeSection } from "@/features/home/sections";
+import { homeSectionKeys, sectionFromDoc, type HomeSection } from "@/features/home/sections";
 import { catalogueFromSeed, localizeProduct } from "@/features/products/types";
 import type { Announcement } from "@/features/settings/announcement";
 import { localePath } from "@/i18n/config";
@@ -125,7 +125,7 @@ test("no information page leads to one that does not open", () => {
 /* -------------------------------------------------------------------------- */
 
 const products = catalogueFromSeed(snapshot).map((product) => localizeProduct(product, "en"));
-const sections: HomeSection[] = homeSectionKeys.filter((key) => homeSectionDefs[key].ready).map((key) => sectionFromDoc(key, { texts: { heading: { en: `Words of ${key}` } }, pictures: {} }, {}, "en"));
+const sections: HomeSection[] = homeSectionKeys.map((key) => sectionFromDoc(key, { texts: { heading: { en: `Words of ${key}` } }, pictures: {} }, {}, "en"));
 const home = (props: Partial<ComponentProps<typeof HomeView>> = {}) => renderToStaticMarkup(createElement(HomeView, { sections, products, described: {}, arrivals: [], posts: [], ...shared, ...props }));
 
 test("the preview shows the words of a section that has nothing to show yet, and the website leaves the section out", () => {

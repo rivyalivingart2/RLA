@@ -4,9 +4,8 @@ import { PictureMark, SitePicture } from "@/components/site/picture";
 import type { CreationSummary } from "@/features/creations/types";
 import { shapeOf, wallOf } from "@/features/creations/wall";
 import { format, type Dictionary } from "@/i18n/dictionaries";
-import { cn } from "@/lib/utils";
 import { ClosingInRow, ClosingUnder, OrderCall } from "./closing";
-import { nameClass } from "./piece";
+import { nameClass, withSize } from "./piece";
 import { RowsInParts } from "./rows-in-parts";
 import { frameClass, WallRow, WordsBeside, zoomClass, type Place } from "./wall";
 
@@ -72,8 +71,8 @@ export function CreationsView({ creations, t, href }: CreationsViewProps) {
     <div className="section">
       <div className="wrap">
         <LargeViews
-          pictures={photographs.map(({ slug, title, cover }) => ({ picture: cover.picture, alt: cover.alt, title, link: { href: href(`/creations/${slug}`), label: texts.see } }))}
-          labels={{ previous: t.common.previous, next: t.common.next, close: t.common.close }}
+          pictures={photographs.map(({ slug, title, cover }) => ({ picture: withSize(cover), alt: cover.alt, title, link: { href: href(`/creations/${slug}`), label: texts.see } }))}
+          labels={{ previous: t.common.previous, next: t.common.next, close: t.common.close, place: t.common.place }}
         >
           <WordsBeside
             group={wall.first}
@@ -84,7 +83,7 @@ export function CreationsView({ creations, t, href }: CreationsViewProps) {
                 <h1 className="max-w-[12ch] @min-[36rem]:text-(length:--text-display)">
                   {texts.lead} <span className="accent-words whitespace-nowrap">{texts.accent}</span>
                 </h1>
-                <p className={cn("type-lead max-w-md pt-4 text-muted", !few && "lg:mt-auto", !few && wall.first.ratio <= 1 && "md:mt-auto")}>{texts.intro}</p>
+                <p className="type-lead mt-4 max-w-md text-muted">{texts.intro}</p>
               </>
             }
             foot={few ? call : undefined}

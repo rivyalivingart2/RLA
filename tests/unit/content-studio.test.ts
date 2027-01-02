@@ -87,8 +87,8 @@ async function open<K extends ListedKind>(db: Database, staff: Staff, kind: K, s
   return record;
 }
 
-/** The addresses of every record of a kind, as the owner who ticks the whole list sends them. */
-const every = async (db: Database, staff: Staff, kind: ListedKind) => (await listRecords(db, staff, kind)).map((row) => row.slug);
+/** The ids of every record of a kind, as the owner who ticks the whole list sends them. */
+const every = async (db: Database, staff: Staff, kind: ListedKind) => (await listRecords(db, staff, kind)).map((row) => row.id);
 
 /** Saves a document as a draft and publishes it, the way the owner does in the editor. */
 async function publish<K extends ListedKind>(db: Database, owner: Staff, kind: K, slug: string, change: Partial<RecordDocs[K]>, now = new Date()) {
@@ -226,7 +226,8 @@ test("a draft waits for the owner, for a page, an article and a question alike",
   ] as const;
   for (const { kind, slug, change, onSite } of cases) {
     const words = Object.values(change)[0].en;
-    assert.ok((await setRecordStatus(db, owner, kind, [slug], "published", { now: minute(0) })) !== "forbidden");
+    const { id } = await open(db, owner, kind, slug);
+    assert.ok((await setRecordStatus(db, owner, kind, [id], "published", { now: minute(0) })) !== "forbidden");
     const record = await open(db, helper, kind, slug);
     const before = await onSite(slug);
 
@@ -243,7 +244,7 @@ test("a draft waits for the owner, for a page, an article and a question alike",
 
     // Only the owner publishes, hides and returns to draft.
     assert.deepEqual(await publishRecord(db, helper, kind, record.id, waiting.version), { ok: false, reason: "forbidden" });
-    assert.equal(await setRecordStatus(db, helper, kind, [slug], "hidden"), "forbidden");
+    assert.equal(await setRecordStatus(db, helper, kind, [id], "hidden"), "forbidden");
 
     // The second of two editors is told who was first and when, and nothing is overwritten.
     const conflict = { ok: false, reason: "conflict", version: waiting.version, by: "Helper", at: minute(1).toISOString() };
@@ -391,17 +392,17 @@ test("hiding for a while does not make an article new, and a waiting draft is no
   assert.deepEqual(await order(), ["two", "one"]);
   const one = await open(db, owner, "post", "one");
   assert.ok((await saveRecordDraft(db, helper, "post", one.id, one.version, { ...one.published, title: { en: "one, rewritten" } }, minute(5))).ok);
-  assert.deepEqual(await setRecordStatus(db, owner, "post", ["one"], "hidden", { now: minute(6) }), { changed: [{ id: one.id, slug: "one", title: "one" }], refused: [] });
+  assert.deepEqual(await setRecordStatus(db, owner, "post", [one.id], "hidden", { now: minute(6) }), { changed: [{ id: one.id, slug: "one", title: "one" }], refused: [] });
   assert.deepEqual(await order(), ["two"]);
-  assert.deepEqual(await setRecordStatus(db, owner, "post", ["one", "two"], "shown", { now: minute(7) }), { changed: [{ id: one.id, slug: "one", title: "one" }], refused: [] });
+  assert.deepEqual(await setRecordStatus(db, owner, "post", await every(db, owner, "post"), "shown", { now: minute(7) }), { changed: [{ id: one.id, slug: "one", title: "one" }], refused: [] });
   assert.deepEqual(await order(), ["two", "one"], "it is back at its old place, as it was");
   const shown = await open(db, owner, "post", "one");
   assert.deepEqual([shown.draft?.doc.title.en, shown.publishedAt, shown.version], ["one, rewritten", minute(0), one.version + 3]);
 
   // Returned to draft and published from the list: then the saved draft is what is published.
-  assert.ok((await setRecordStatus(db, owner, "post", ["one"], "draft", { now: minute(8) })) !== "forbidden");
+  assert.ok((await setRecordStatus(db, owner, "post", [one.id], "draft", { now: minute(8) })) !== "forbidden");
   assert.deepEqual(await order(), ["two"]);
-  const back = await setRecordStatus(db, owner, "post", ["one"], "published", { now: minute(9) });
+  const back = await setRecordStatus(db, owner, "post", [one.id], "published", { now: minute(9) });
   assert.deepEqual(back, { changed: [{ id: one.id, slug: "one", title: "one, rewritten" }], refused: [] });
   assert.deepEqual(await order(), ["two", "one, rewritten"]);
   assert.deepEqual(await setRecordStatus(db, owner, "post", [], "published"), { changed: [], refused: [] });
@@ -423,8 +424,8 @@ test("publishing many at once publishes what is ready and says what is not, and 
   assert.deepEqual(result, {
     changed: [plain, { ...drafted, title: "Drafted well" }],
     refused: [
-      { slug: empty.slug, title: "Empty", problems: ["Write the short description in English.", "Choose at least one topic.", "Write the text in English."] },
-      { slug: unfinished.slug, title: "Unfinished", problems: ["Choose at least one topic."] },
+      { ...empty, problems: ["Write the short description in English.", "Choose at least one topic.", "Write the text in English."] },
+      { ...unfinished, problems: ["Choose at least one topic."] },
     ],
   });
   assert.deepEqual((await loadPostList(db)).filter((item) => item.status === "published").map((item) => item.title.en).sort(), ["Drafted well", "Plain"]);
@@ -432,9 +433,10 @@ test("publishing many at once publishes what is ready and says what is not, and 
 
 test("what was saved after the list was opened is not published from it", async () => {
   const { db, owner, helper } = await studio({ withSeed: true });
-  const [first, second, third, fourth] = (await listRecords(db, owner, "faq")).map((row) => row.slug);
-  const draft = async (slug: string, words: string) => {
-    const record = await open(db, helper, "faq", slug);
+  const [first, second, third, fourth] = await every(db, owner, "faq");
+  const draft = async (id: string, words: string) => {
+    const record = await recordById(db, helper, "faq", id);
+    assert.ok(record);
     const saved = await saveRecordDraft(db, helper, "faq", record.id, record.version, { ...record.published, question: { en: words } });
     assert.ok(saved.ok);
   };
@@ -442,28 +444,30 @@ test("what was saved after the list was opened is not published from it", async 
   await draft(third, "Seen by the owner?");
   // The owner opens the list. Then the helper saves drafts of two of its questions.
   const list = await listRecords(db, owner, "faq");
-  const seen = new Map(list.map((row) => [row.slug, row.version]));
+  const seen = new Map(list.map((row) => [row.id, row.version]));
   await draft(first, "Never shown to the owner?");
   await draft(second, "Nor this one?");
 
   const result = await setRecordStatus(db, owner, "faq", [first, second, third, fourth], "published", { seen });
   assert.ok(result !== "forbidden");
-  assert.deepEqual(result.changed.map((row) => row.slug).sort(), [third, fourth].sort());
+  assert.deepEqual(result.changed.map((row) => row.id).sort(), [third, fourth].sort());
   const why = ["It was changed after you opened this list. Open it and look at it before you publish it."];
-  assert.deepEqual(result.refused.map((row) => [row.slug, row.problems]), [[first, why], [second, why]]);
+  assert.deepEqual(result.refused.map((row) => [row.id, row.problems]), [[first, why], [second, why]]);
   const onSite = (await loadFaqs(db)).filter((faq) => faq.status === "published").map((faq) => faq.question.en);
   assert.ok(onSite.includes("Seen by the owner?") && !onSite.includes("Never shown to the owner?") && !onSite.includes("Nor this one?"));
 
   // The list read anew shows both drafts, and then they are published.
-  const again = new Map((await listRecords(db, owner, "faq")).map((row) => [row.slug, row.version]));
+  const again = new Map((await listRecords(db, owner, "faq")).map((row) => [row.id, row.version]));
   const later = await setRecordStatus(db, owner, "faq", [first, second, third], "published", { seen: again });
   assert.ok(later !== "forbidden" && later.changed.length === 2 && later.refused.length === 0);
 });
 
 test("one article that cannot be published does not stop the others, nor the answer", async () => {
   const { db, owner, helper } = await studio();
+  const ids: string[] = [];
   for (const title of ["one", "two", "three"]) {
     const { id, slug } = await createPost(db, helper, { title });
+    ids.push(id);
     assert.ok((await saveRecordDraft(db, helper, "post", id, 1, { ...post, slug, title: { en: title } })).ok);
   }
   const send = neonConfig.fetchFunction;
@@ -473,12 +477,12 @@ test("one article that cannot be published does not stop the others, nor the ans
     return send(address, init);
   };
   const log = mock.method(console, "error", () => {});
-  const result = await setRecordStatus(db, owner, "post", ["one", "two", "three"], "published");
+  const result = await setRecordStatus(db, owner, "post", ids, "published");
   log.mock.restore();
   neonConfig.fetchFunction = send;
   assert.ok(result !== "forbidden");
   assert.deepEqual(result.changed.map((row) => row.slug), ["one", "three"]);
-  assert.deepEqual(result.refused, [{ slug: "two", title: "two", problems: ["It could not be published just now. Please try again."] }]);
+  assert.deepEqual(result.refused, [{ id: ids[1], slug: "two", title: "two", problems: ["It could not be published just now. Please try again."] }]);
   assert.equal((await loadPostList(db)).filter((item) => item.status === "published").length, 2);
 });
 
@@ -494,7 +498,7 @@ test("a draft saved while many are published is not published unseen", async () 
     }
     return send(address, init);
   };
-  const result = await setRecordStatus(db, owner, "faq", [first.slug, second.slug], "published");
+  const result = await setRecordStatus(db, owner, "faq", [first.id, second.id], "published");
   assert.ok(result !== "forbidden");
   assert.deepEqual(result.changed.map((item) => item.slug), [second.slug]);
   assert.deepEqual(result.refused.map((item) => [item.slug, item.problems]), [[first.slug, ["Somebody saved it just now. Open it and look at it again."]]]);
@@ -525,12 +529,12 @@ test("a picture counts as used wherever a text shows it, and says whether visito
   assert.deepEqual(await updateMedia(db, helper, picture, details), { ok: false, reason: "onWebsite" });
   // Hidden or a draft again, it is one press away from the website, so nothing changes for staff.
   for (const status of ["hidden", "draft"] as const) {
-    await setRecordStatus(db, owner, "post", [slug], status);
+    await setRecordStatus(db, owner, "post", [id], status);
     assert.deepEqual(await uses(), [{ ...inPost, draftOnly: false }], status);
     assert.deepEqual(await updateMedia(db, helper, picture, { ...details, caption: { en: "Words the owner never saw" } }), { ok: false, reason: "onWebsite" });
   }
-  await setRecordStatus(db, owner, "post", [slug], "hidden");
-  await setRecordStatus(db, owner, "post", [slug], "shown");
+  await setRecordStatus(db, owner, "post", [id], "hidden");
+  await setRecordStatus(db, owner, "post", [id], "shown");
   assert.deepEqual((await loadPost(db, slug))?.cover?.caption, null, "and it comes back as it was published");
 
   // A page: in its draft, in one language, then published.
@@ -592,8 +596,8 @@ test("a policy takes the day it is first published, unless it has a date", async
   assert.equal((await open(db, owner, "page", "privacy")).published.effectiveOn, "2027-01-15", "the day in India");
   const later = await publish(db, owner, "page", "privacy", { effectiveOn: "2027-02-01" });
   assert.equal(later.published.effectiveOn, "2027-02-01");
-  await setRecordStatus(db, owner, "page", ["privacy"], "hidden");
-  await setRecordStatus(db, owner, "page", ["privacy"], "published");
+  await setRecordStatus(db, owner, "page", [privacy.id], "hidden");
+  await setRecordStatus(db, owner, "page", [privacy.id], "published");
   assert.equal((await loadPages(db)).find((item) => item.slug === "privacy")?.effectiveOn, "2027-02-01", "it keeps its date");
   // An information page has no such date, whatever is sent.
   const about = await publish(db, owner, "page", "about", { effectiveOn: "2027-02-01" });
@@ -677,7 +681,7 @@ test("a draft that cannot be read any more is never published, and can be thrown
   assert.deepEqual([record.draft, record.unreadableDraft, editorServer(record).unreadableDraft], [undefined, true, true], "the editor is told, so it can say so and offer to discard it");
   const refused = await publishRecord(db, owner, "post", id, record.version);
   assert.ok(!refused.ok && refused.reason === "invalid" && /cannot be read/.test(refused.problems[0]));
-  const many = await setRecordStatus(db, owner, "post", [slug], "published");
+  const many = await setRecordStatus(db, owner, "post", [id], "published");
   assert.ok(many !== "forbidden" && many.changed.length === 0 && /cannot be read/.test(many.refused[0].problems[0]));
   assert.ok((await discardRecordDraft(db, owner, "post", id, record.version)).ok);
   assert.equal((await open(db, owner, "post", slug)).unreadableDraft, undefined);

@@ -1,6 +1,7 @@
 import { eq, inArray } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { instagramPosts } from "@/db/schema";
+import { privacyLacks } from "@/features/content/privacy";
 import { placeInOrder, sameMembers } from "@/features/editing/store";
 import { isUuid } from "@/features/products/doc";
 import type { Staff } from "@/features/staff/store";
@@ -26,6 +27,9 @@ export async function listInstagramPosts(db: Db, staff: Staff): Promise<StudioIn
     return post ? [{ ...post, visible: row.visible, addedAt: row.createdAt }] : [];
   });
 }
+
+/** The privacy page while it does not name Instagram yet, to remind the owner of `privacySentences`; null once it does. It stops nothing. */
+export const missingInPrivacy = (db: Db, staff: Staff) => privacyLacks(db, staff, "Instagram");
 
 /**
  * Adds a post by its address as it was pasted, tidied (`instagramLink`). It is

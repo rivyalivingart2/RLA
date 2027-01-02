@@ -26,7 +26,7 @@ export function QuoteWords({ testimonial: { quote, quoteLang }, className }: { t
     .map((part) => part.trim())
     .filter(Boolean);
   return (
-    <blockquote lang={quoteLang} className={cn(sizes[quoteSize(quote)], "space-y-[0.6em] wrap-break-word", className)}>
+    <blockquote lang={quoteLang} className={cn(sizes[quoteSize(quote)], "min-w-0 space-y-[0.6em] wrap-break-word", className)}>
       {parts.map((part, index) => (
         <p
           key={index}
@@ -52,7 +52,8 @@ export function QuoteSignature({ testimonial: { name, detail, rating, photo }, t
           <SitePicture picture={photo} alt={photo.alt} sizes="(min-width: 768px) 10rem, 5.5rem" frame={4 / 5} />
         </span>
       ) : null}
-      <span className="block min-w-0 wrap-break-word">
+      {/* Anywhere: this column can be narrower than one long surname. */}
+      <span className="block min-w-0 wrap-anywhere">
         {rating ? <Stars rating={rating} label={format(t.reviews.ratingOf, { rating })} className="mb-1.5" /> : null}
         <span className="block font-semibold">{name}</span>
         {detail ? <span className="type-caption block">{detail}</span> : null}

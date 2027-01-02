@@ -26,11 +26,11 @@ export type ArrangedRow = {
 const keyOf = (row: ArrangedRow) => row.key;
 const nameOf = (row: ArrangedRow) => row.title;
 
-/** The published creations or testimonials in the order visitors see them. The owner moves them, and each change is saved at once. */
-export function ArrangeList({ kind, rows }: { kind: ConsentKind; rows: ArrangedRow[] }) {
+/** The published creations or testimonials in the order visitors see them. The owner moves them, and each change is saved at once. `onHome`: their section of the home page is not hidden, so those that stand in it are marked. */
+export function ArrangeList({ kind, rows, onHome }: { kind: ConsentKind; rows: ArrangedRow[]; onHome: boolean }) {
   const [said, say] = useSaid();
   const { shown, arrange } = useArranged(rows, (order) => arrangeRecordsAction({ kind, order }), say);
-  const onHome = new Set(homeCreations(shown, onHomePage[nouns[kind][1]]).map(keyOf));
+  const marked = new Set(onHome ? homeCreations(shown, onHomePage[nouns[kind][1]]).map(keyOf) : []);
 
   return (
     <div className="max-w-4xl">
@@ -46,7 +46,7 @@ export function ArrangeList({ kind, rows }: { kind: ConsentKind; rows: ArrangedR
                   {row.title}
                 </Link>
                 {row.detail ? <p className="line-clamp-2 text-muted">{row.detail}</p> : null}
-                {onHome.has(row.key) ? <p className="text-(length:--text-small) text-accent-strong">On the home page</p> : null}
+                {marked.has(row.key) ? <p className="text-(length:--text-small) text-accent-strong">On the home page</p> : null}
               </div>
             </div>
             <div className="flex items-center max-sm:basis-full max-sm:justify-end">{controls}</div>

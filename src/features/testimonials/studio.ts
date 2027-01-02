@@ -1,8 +1,10 @@
 import { sql } from "drizzle-orm";
+import { z } from "zod";
 import type { Db } from "@/db/client";
 import { testimonials, type ContentStatus } from "@/db/schema";
 import { listColumns } from "@/features/content/records";
 import type { Staff } from "@/features/staff/store";
+import { testimonialLimits } from "./doc";
 import { testimonialOrder } from "./load";
 
 /*
@@ -32,6 +34,10 @@ export type StudioTestimonialRow = {
   updatedAt: Date;
 };
 
+/** The stars of a waiting draft. The database hands them over as text, and anything that is no rating reads as none: one draft that cannot be read must not close the list, which is the way to hide the others. */
+const { min, max } = testimonialLimits.rating;
+const starsOf = z.coerce.number().int().min(min).max(max).nullable().catch(null);
+
 /**
  * Every testimonial, those still being written among them. The published ones
  * stand in the order of the website, which is also the order that
@@ -48,12 +54,12 @@ export async function listTestimonials(db: Db, staff: Staff): Promise<StudioTest
       rating: testimonials.rating,
       draftName: sql<string | null>`nullif(${testimonials.draft}->'doc'->>'authorName', '')`,
       draftQuote: draftText("quote"),
-      draftRating: sql<number | null>`(${testimonials.draft}->'doc'->>'rating')::integer`,
+      draftRating: sql<string | null>`${testimonials.draft}->'doc'->>'rating'`,
     })
     .from(testimonials)
     .orderBy(...testimonialOrder);
   return rows.map(({ draftName, draftQuote, draftRating, draftBy, ...row }) => {
-    const asDrafted = row.publishedAt === null && row.hasDraft ? { name: draftName ?? row.name, quote: draftQuote ?? row.quote, rating: draftRating } : {};
+    const asDrafted = row.publishedAt === null && row.hasDraft ? { name: draftName ?? row.name, quote: draftQuote ?? row.quote, rating: starsOf.parse(draftRating) } : {};
     return { ...row, ...asDrafted, ...(draftBy ? { draftBy } : {}) };
   });
 }

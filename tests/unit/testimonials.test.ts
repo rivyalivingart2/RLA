@@ -247,8 +247,25 @@ test("a customer's photo is never a design visualization, and the library knows 
   await setRecordStatus(db, owner, "testimonial", [id], "hidden");
   assert.ok((await updateMedia(db, owner, portrait, mark)).ok);
   const back = await setRecordStatus(db, owner, "testimonial", [id], "shown");
-  assert.deepEqual(back, { changed: [], refused: [{ slug: id, title: "Test person one", problems: ["The customer's photo is called a design visualization in the library now. Take the photo out of it, then publish it."] }] });
+  assert.deepEqual(back, { changed: [], refused: [{ id, slug: id, title: "Test person one", problems: ["The customer's photo is called a design visualization in the library now. Take the photo out of it, then publish it."] }] });
   assert.deepEqual(await loadTestimonials(db), []);
+});
+
+test("one draft that cannot be read does not close the list of the others, and new words of a photo count as a change", async () => {
+  const { db, owner, helper } = await studio();
+  const shown = await publish(db, owner, { rating: 4 }, minute(1));
+  const portrait = await add(db);
+  const { id } = await createTestimonial(db, helper, { quote: "Words to begin with.", authorName: "Test person two" });
+  assert.ok((await saveRecordDraft(db, helper, "testimonial", id, 1, { ...complete, rating: 5, photoId: portrait }, minute(2))).ok);
+  const line = async (of: string) => (await listTestimonials(db, owner)).find((row) => row.id === of);
+  assert.deepEqual([(await line(id))?.rating, (await line(id))?.updatedAt], [5, minute(2)]);
+  await db.insert(activityLog).values({ staffId: helper.id, staffName: helper.name, action: "media.edit", summary: "x", entityType: "media", entityId: portrait, createdAt: minute(6) });
+  assert.deepEqual([(await line(id))?.updatedAt, (await line(shown))?.updatedAt], [minute(6), minute(1)]);
+
+  for (const rating of [4.5, "many", 9]) {
+    await db.update(testimonials).set({ draft: { doc: { ...complete, rating }, savedBy: { id: helper.id, name: "Helper" }, savedAt: minute(3).toISOString() } }).where(eq(testimonials.id, id));
+    assert.deepEqual([(await line(id))?.rating, (await line(shown))?.rating], [null, 4], String(rating));
+  }
 });
 
 /* -------------------------------------------------------------------------- */

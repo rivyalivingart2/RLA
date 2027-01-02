@@ -177,7 +177,7 @@ export type MediaSearch = {
   limit?: number;
   /** Films as well. Only a creation has a place for them. */
   films?: boolean;
-  /** What shows a real finished piece first, for a place where a design visualization cannot stand. Those follow, so that the window can say why they cannot be chosen. */
+  /** Real photographs and films first, for a place where a design visualization cannot stand. Those follow, so that the window can say why they cannot be chosen. */
   realFirst?: boolean;
 };
 

@@ -3,7 +3,7 @@ import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { categories, collections, creationImages, creations, homeSections, instagramPosts, media, products, testimonials } from "@/db/schema";
 import { loadPictures } from "@/features/content/load";
 import type { Locale } from "@/i18n/config";
-import { arrangedSections, homeSectionDefs, savedSectionDoc, sectionFromDoc, type HomeSection } from "./sections";
+import { arrangedSections, savedSectionDoc, sectionFromDoc, type HomeSection } from "./sections";
 
 type Database = PgDatabase<PgQueryResultHKT, Record<string, unknown>>;
 
@@ -13,7 +13,7 @@ export async function loadHomeSections(db: Database, locale: Locale): Promise<Ho
   const rows = await db.select({ key: homeSections.key, content: homeSections.content, visible: homeSections.visible, sortOrder: homeSections.sortOrder }).from(homeSections);
   const contentOf = new Map(rows.map((row) => [row.key, row.content]));
   const shown = arrangedSections(rows)
-    .filter(({ key, visible }) => visible && homeSectionDefs[key].ready)
+    .filter(({ visible }) => visible)
     .map(({ key }) => ({ key, doc: savedSectionDoc(key, contentOf.get(key)) }));
   const pictures = await loadPictures(db, shown.flatMap(({ doc }) => Object.values(doc.pictures).flatMap((id) => id ?? [])));
   return shown.map(({ key, doc }) => sectionFromDoc(key, doc, pictures, locale));

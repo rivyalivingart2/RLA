@@ -70,7 +70,7 @@ export const PicturesPart = memo(function PicturesPart({ id, value, onChange, li
   };
 
   return (
-    <Section id={id} title="Pictures" note="Real photographs and films of this piece. The first one stands for it in the gallery and on the home page. Each keeps its description and its caption in the library.">
+    <Section id={id} title="Pictures" note="Real photographs and films of this piece. The first one stands for it in the gallery and on the home page. Each keeps its description and its caption in the library, also when the creation is deleted, so write no customer's name there.">
       {problemsOfList(shown).map((problem) => (
         <Hint key={problem} tone="error">
           {problem}

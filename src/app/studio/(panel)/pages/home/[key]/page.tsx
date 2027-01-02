@@ -8,7 +8,7 @@ import { getDb } from "@/db/client";
 import { getStudioRecord, listRecordRevisions } from "@/features/content/records";
 import { revisionsShown } from "@/features/editing/types";
 import { arrivalRules } from "@/features/home/load";
-import { homeSectionDefs, isHomeSectionKey, type HomeSectionKey } from "@/features/home/sections";
+import { isHomeSectionKey, type HomeSectionKey } from "@/features/home/sections";
 import { listHomeSections } from "@/features/home/studio";
 import { sessionRules } from "@/features/staff/store";
 import { requireStaff } from "@/lib/auth/session";
@@ -42,8 +42,7 @@ export default function SectionEditorPage(props: Props) {
 async function Editor({ params }: Props) {
   const staff = await requireStaff();
   const { key } = await params;
-  // A section that is planned but not built has nothing to edit.
-  if (!isHomeSectionKey(key) || !homeSectionDefs[key].ready) notFound();
+  if (!isHomeSectionKey(key)) notFound();
 
   const db = getDb();
   const [record, revisions, sections] = await Promise.all([getStudioRecord(db, staff, "home", key), listRecordRevisions(db, staff, "home", key), listHomeSections(db, staff)]);

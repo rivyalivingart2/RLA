@@ -27,11 +27,11 @@ const nameOf = ({ kind, href }: PostRow) => `the ${kind} ${href.replace("https:/
  * visitors see it. Studio asks Instagram nothing either, so a post is shown
  * by its address only.
  */
-export function PostsList({ posts }: { posts: PostRow[] }) {
+export function PostsList({ posts, account, onHome }: { posts: PostRow[]; /** The studio's own account, "@name", from Settings. */ account?: string; /** Their section of the home page is not hidden. */ onHome: boolean }) {
   const [said, say] = useSaid();
   const { shown, arrange } = useArranged(posts, (order) => arrangeInstagramPostsAction({ order }), say);
   const { doing, run } = useRowAction(say);
-  const last = lastOnHomePage(shown);
+  const last = onHome ? lastOnHomePage(shown) : undefined;
   const list = useRef<HTMLDivElement>(null);
   const counted = useRef(posts.length);
 
@@ -52,7 +52,7 @@ export function PostsList({ posts }: { posts: PostRow[] }) {
 
   return (
     <div className="flex max-w-4xl flex-col gap-6">
-      <AddPost onAdded={(text) => say({ tone: "done", text })} />
+      <AddPost account={account} onAdded={(text) => say({ tone: "done", text })} />
       <div ref={list} tabIndex={-1} role="group" aria-label="Posts in the list">
         <SaidLine said={said} />
         {posts.length === 0 ? (

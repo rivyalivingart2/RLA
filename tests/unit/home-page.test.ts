@@ -7,7 +7,7 @@ import { AnnouncementBar } from "../../src/components/site/announcement-bar";
 import { HomeView } from "../../src/components/site/home/home-view";
 import type { PostSummary } from "../../src/features/content/queries";
 import type { DocPicture } from "../../src/features/content/types";
-import { arrangedSections, homeSectionDefs, sectionFromDoc, type HomeSectionDoc, type HomeSectionKey, type HomeSectionPlace } from "../../src/features/home/sections";
+import { arrangedSections, sectionFromDoc, type HomeSectionDoc, type HomeSectionKey, type HomeSectionPlace } from "../../src/features/home/sections";
 import { announcementIn } from "../../src/features/settings/announcement";
 import { catalogueFromSeed, localizeProduct, type Product } from "../../src/features/products/types";
 import { localePath, type Locale } from "../../src/i18n/config";
@@ -22,7 +22,7 @@ const picture = (src: string, visualization = true): DocPicture => ({ src, focal
 /** The sections a visitor sees with these rows in the table, and with these documents published. */
 function sectionsOf({ rows = [], docs = {}, library = {}, locale = "en" }: { rows?: HomeSectionPlace[]; docs?: Partial<Record<HomeSectionKey, HomeSectionDoc>>; library?: Record<string, DocPicture>; locale?: Locale } = {}) {
   return arrangedSections(rows)
-    .filter(({ key, visible }) => visible && homeSectionDefs[key].ready)
+    .filter(({ visible }) => visible)
     .map(({ key }) => sectionFromDoc(key, docs[key] ?? noDoc, library, locale));
 }
 

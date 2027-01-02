@@ -12,7 +12,7 @@ import { addInstagramPostAction } from "@/features/instagram/studio-actions";
 import { loginEnded } from "@/lib/auth/constants";
 
 /** The field that adds a post by its address. A refusal stands at the field, and what was pasted stays in it. */
-export function AddPost({ onAdded }: { /** Told what the server says of it. */ onAdded: (answer: string) => void }) {
+export function AddPost({ account, onAdded }: { /** The studio's own account, "@name", from Settings. */ account?: string; /** Told what the server says of it. */ onAdded: (answer: string) => void }) {
   const [pasted, setPasted] = useState("");
   const [error, setError] = useState<string>();
   const [adding, startAdding] = useTransition();
@@ -46,7 +46,7 @@ export function AddPost({ onAdded }: { /** Told what the server says of it. */ o
   return (
     <form onSubmit={add} noValidate className="flex flex-col gap-2">
       <div className="flex flex-wrap items-end gap-3">
-        <Field label="Address of a post or reel" hint="Open the post on Instagram, choose Copy link, and paste it here." error={error} className="min-w-0 flex-1 basis-80">
+        <Field label="Address of a post or reel" hint={`Open the post on Instagram, choose Copy link, and paste it here. Only posts from your own account${account ? `, ${account}` : ""}: visitors read that it is yours.`} error={error} className="min-w-0 flex-1 basis-80">
           <Input
             ref={field}
             name="address"

@@ -22,7 +22,7 @@ export function Testimonials({ section: { texts }, testimonials, t, href }: Test
               <h2 id="testimonials" className="type-h3">
                 <HeadingWords texts={texts} />
               </h2>
-              {texts.body ? <p className="type-caption mt-2 max-w-xs">{texts.body}</p> : null}
+              {texts.body ? <p className="type-caption mt-2 max-w-xs @min-[44rem]:pr-8">{texts.body}</p> : null}
             </div>
             <figure className="contents">
               <QuoteWords testimonial={first} className="@min-[44rem]:col-[5/-1] @min-[44rem]:row-[1/3]" />

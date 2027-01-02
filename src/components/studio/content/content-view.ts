@@ -37,6 +37,8 @@ export type ContentRow = {
   finished?: string;
   finishedOn?: string;
   featured?: boolean;
+  /** Of a creation or a testimonial: true for one that stands on the home page now. */
+  onHome?: boolean;
   /** Of a testimonial: the whole quote in English, and the stars the customer gave. */
   quote?: string;
   stars?: number;

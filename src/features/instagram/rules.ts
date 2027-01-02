@@ -5,6 +5,8 @@
  * No server imports, so the form in the browser checks with the same rules.
  */
 
+import type { PrivacySentence } from "../content/privacy";
+
 export type InstagramKind = "post" | "reel";
 /** A post by its two parts. `code` is Instagram's own short name for it. */
 export type InstagramLink = { kind: InstagramKind; code: string };
@@ -75,3 +77,17 @@ export const addressesOf = ({ code }: InstagramLink): string[] => [instagramAddr
  * before the visitor has asked for it.
  */
 export const embedAddress = ({ code }: Pick<InstagramLink, "code">) => `https://www.instagram.com/p/${code}/embed/`;
+
+/**
+ * What the privacy page has to say before a post is shown, ready to be copied
+ * (`missingInPrivacy` in studio.ts). The same words stand in the text that a
+ * new database starts with, db/seed/content/pages.json. The two buttons are
+ * called as they are on the website.
+ */
+export const privacySentences: readonly PrivacySentence[] = [
+  {
+    heading: "Service protection",
+    text: "The home page can show posts from Instagram. Nothing is loaded from Instagram until you press Show this post or Always show Instagram posts. Instagram (Meta) then receives your network address and may set its own cookies under its own privacy terms.",
+  },
+  { heading: "Cookies and browser storage", text: "If you choose Always show Instagram posts, that choice is kept only in your own browser until you change it or clear your browser data." },
+];

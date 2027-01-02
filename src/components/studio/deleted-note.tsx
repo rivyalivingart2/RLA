@@ -4,13 +4,13 @@ import Link from "next/link";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { focusIsLost } from "@/components/studio/confirm-dialog";
 import { Notice } from "@/components/ui/notice";
-import { noticeLink } from "./two-editors-notice";
+import { noticeLink } from "./notice-link";
 
 /*
- * Deleting something (an item of the library, a question) closes its page and
- * opens the list it was in, so what happened is said there. It is kept in the
- * browser's memory on the way, not in the address, where a reload would say it
- * again.
+ * Deleting something (an item of the library, a question, a creation, a
+ * testimonial) closes its page and opens the list it was in, so what happened
+ * is said there. It is kept in the browser's memory on the way, not in the
+ * address, where a reload would say it again.
  */
 let deleted: { list: string; name: string; left: LeftPicture[] } | null = null;
 let forgetting: ReturnType<typeof setTimeout> | undefined;

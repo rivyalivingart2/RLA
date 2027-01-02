@@ -29,7 +29,7 @@ export function NewTestimonial() {
   return (
     <div ref={own}>
       <ActionForm action={start} submit="Start the testimonial" className="flex max-w-(--container-form) flex-col gap-6">
-        <Field label="What the customer said" hint="In English, in their own words. What they wrote in Hindi or Gujarati can be added in the editor as well." required>
+        <Field label="What the customer said" hint="In their own words. If they said it in Hindi or Gujarati, translate it into English here as closely as you can. In the editor you add what they wrote, and say that the English is a translation." required>
           <Textarea name="quote" value={typed.quote} onChange={(event) => setTyped({ ...typed, quote: event.target.value })} minLength={testimonialLimits.quoteMin} maxLength={testimonialLimits.quote} rows={6} />
         </Field>
         <Field label="Name" hint="Exactly as the customer agreed to be named." required>

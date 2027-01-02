@@ -4,6 +4,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { InstagramIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
+import { usePageLeft } from "@/components/use-page-left";
 import { alwaysShowInstagram, useAlwaysInstagram } from "@/features/instagram/choice";
 import type { InstagramPost } from "@/features/instagram/rules";
 import type { Dictionary } from "@/i18n/dictionaries";
@@ -35,11 +36,14 @@ export function InstagramPosts({ posts, account, labels, children, aside }: Inst
   const [asked, setAsked] = useState<readonly string[]>([]);
   const list = useRef<HTMLUListElement>(null);
   const isShown = (id: string) => always || asked.includes(id);
+  // A page of Instagram must not run on, nor a reel be heard, once the visitor has left. Another number begins every frame afresh, and that one waits to be loaded until it is on the screen.
+  const [life, setLife] = useState(0);
+  usePageLeft(() => setLife((before) => before + 1));
 
   const all = posts.every(({ id }) => isShown(id));
   const many = posts.length > 1;
   const odd = posts.length % 2 === 1;
-  // All shown: in columns, under the words. On a tablet the words take the first place of an odd number, so that none stays empty. One post stays beside them.
+  // All shown: in columns, two on a tablet and three on a computer. Where the posts would leave one place empty the words take it, in the middle of its height; else they stand above. One post stays beside them.
   const columns = all && many;
 
   const show = (id: string, place: number) => {
@@ -49,8 +53,8 @@ export function InstagramPosts({ posts, account, labels, children, aside }: Inst
   };
 
   return (
-    <div className={cn("grid gap-x-16 gap-y-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]", all && "md:max-lg:grid-cols-2 md:max-lg:gap-x-6", columns && "lg:grid-cols-1")}>
-      <div className={cn(columns && !odd && "md:max-lg:col-span-2")}>
+    <div className={cn("grid gap-x-16 gap-y-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]", all && "md:max-lg:grid-cols-2 md:max-lg:gap-x-6", columns && (odd ? "lg:grid-cols-1" : "lg:grid-cols-3 lg:gap-x-6"))}>
+      <div className={cn(all && !many && "md:self-center", columns && (odd ? "md:max-lg:self-center" : "md:max-lg:col-span-2 lg:self-center"))}>
         {children}
         <p className="type-caption mt-3 max-w-md">{always ? labels.chosen : labels.privacy}</p>
         <div className="mt-2 flex flex-wrap gap-x-6">
@@ -69,7 +73,7 @@ export function InstagramPosts({ posts, account, labels, children, aside }: Inst
         </div>
       </div>
 
-      <ul ref={list} role="list" className={cn("grid min-w-0 content-start gap-5", columns && "gap-6 md:max-lg:contents", columns && (odd ? "lg:grid-cols-3" : "lg:grid-cols-2"))}>
+      <ul ref={list} role="list" className={cn("grid min-w-0 content-start gap-5", columns && "gap-6 md:max-lg:contents", columns && (odd ? "lg:grid-cols-3" : "lg:contents"))}>
         {posts.map((post, index) => {
           const name = labels.frame.replace("{number}", String(index + 1));
           const [words, wordsBy] = post.kind === "reel" ? [labels.reel, labels.reelBy] : [labels.post, labels.postBy];
@@ -84,6 +88,7 @@ export function InstagramPosts({ posts, account, labels, children, aside }: Inst
               <li key={post.id} className="w-full max-w-120 min-w-0">
                 {/* Its room is fixed, so nothing below it moves. Instagram draws it on white. */}
                 <iframe
+                  key={life}
                   src={post.embed}
                   title={name}
                   loading="lazy"

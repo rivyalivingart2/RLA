@@ -15,7 +15,7 @@ export type MediaView = {
   /** Added in Studio, or one of the website's own files. */
   source: "upload" | "site" | "";
   use: "used" | "unused" | "";
-  /** A design visualization, or a photo or film of a real finished piece. */
+  /** A design visualization, or a real photograph or film. */
   shows: "visualization" | "real" | "";
   page: number;
 };
@@ -29,7 +29,7 @@ export const mediaFilters = [
   { key: "kind", label: "Pictures or videos", every: "Both", choices: [["image", "Pictures"], ["video", "Videos"]] },
   { key: "source", label: "Where it comes from", every: "Anywhere", choices: [["upload", "Uploaded"], ["site", "The site's own"]] },
   { key: "use", label: "Used or not", every: "Used or not", choices: [["used", "Used"], ["unused", "Not used"]] },
-  { key: "shows", label: "What it shows", every: "Anything", choices: [["visualization", "Visualizations"], ["real", "Real pieces"]] },
+  { key: "shows", label: "What it shows", every: "Anything", choices: [["visualization", "Visualizations"], ["real", "Real photographs"]] },
 ] as const;
 export type FilterKey = (typeof mediaFilters)[number]["key"];
 

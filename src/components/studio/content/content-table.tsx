@@ -155,7 +155,7 @@ export function ContentTable({ kind, rows, canPublish }: ContentTableProps) {
       form.set("status", next);
       // With the version this list showed, so that nothing is published that was saved since and that nobody here has seen.
       for (const row of ticked) {
-        form.append("slug", row.slug);
+        form.append("id", row.id);
         form.append("version", String(row.version));
       }
       setDoing(next);
@@ -358,11 +358,11 @@ function Answer({ kind, answer: { done, error, refused }, rows }: { kind: Status
       {refused && refused.length > 0 ? (
         <Notice tone="error" title={refused.length === 1 ? `1 ${one} could not be published` : `${refused.length} ${many} could not be published`}>
           <ul className="max-h-48 overflow-y-auto">
-            {refused.map(({ slug, title, problems }) => {
-              const row = rows.find((candidate) => candidate.slug === slug);
+            {refused.map(({ id, title, problems }) => {
+              const row = rows.find((candidate) => candidate.id === id);
               const name = title || (row ? rowName(row) : "Without a title");
               return (
-                <li key={slug} className="py-1 wrap-anywhere">
+                <li key={id} className="py-1 wrap-anywhere">
                   {row ? (
                     <Link href={editorHref(kind, row)} className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4 hover:text-accent-strong">
                       {name}
@@ -402,13 +402,14 @@ function Cover({ row: { cover } }: { row: ContentRow }) {
   return <Thumb picture={cover.picture} film={cover.film} sizes="56px" className="size-14" />;
 }
 
-/** Published, Draft or Hidden, with a quiet note when edits are saved that visitors do not see yet. */
+/** Published, Draft or Hidden, with a quiet note when edits are saved that visitors do not see yet, and one when it stands on the home page. */
 function Status({ row }: { row: ContentRow }) {
   const { label, tone } = statusDisplay[row.status];
   return (
     <span className="flex flex-col items-start gap-0.5">
       <StatusLabel tone={tone}>{label}</StatusLabel>
       {row.hasDraft ? <span className="text-(length:--text-small) text-muted">{unpublishedChanges.label}</span> : null}
+      {row.onHome ? <span className="text-(length:--text-small) text-accent-strong">On the home page</span> : null}
     </span>
   );
 }

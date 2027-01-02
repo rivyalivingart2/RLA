@@ -159,18 +159,21 @@ export function bulkQuestion(kind: StatusKind, status: ContentStatus, ticked: Ch
   const links = kind === "page" ? ` So do the links to ${it} in the menu and at the foot of the website.` : "";
   const keep = single ? "Keep it on the website" : "Keep them on the website";
   const leaves = `${only}${they} ${single ? "leaves" : "leave"} the website until`;
+  // Hiding keeps the words and the name of a customer who no longer wants them shown.
+  const consent = kind === "creation" || kind === "testimonial" ? ` If a customer took the permission back, open that ${one} and delete it for good instead.` : "";
   return status === "hidden"
-    ? { title: `Hide ${number}?`, text: `${leaves} you publish ${it} again.${links} Nothing is deleted.`, confirm: `Hide the ${noun}`, cancel: keep }
+    ? { title: `Hide ${number}?`, text: `${leaves} you publish ${it} again.${links} Nothing is deleted.${consent}`, confirm: `Hide the ${noun}`, cancel: keep }
     : { title: `Return ${number} to draft?`, text: `${leaves} you publish ${it} again.${links} Nothing is deleted.`, confirm: "Return to draft", cancel: keep };
 }
 
 /** What hiding does to visitors, for the question an editor asks. */
 export function hideText(kind: StatusKind, slug: string, pageKind?: "info" | "policy"): string {
   const kept = "Nothing is deleted: you can show it again at any time.";
+  const takenBack = "If the customer took the permission back, delete it for good instead.";
   if (kind === "post") return `The article leaves the journal and the home page, and its page will not open for visitors any more. ${kept}`;
   if (kind === "faq") return `The question leaves the website's list of questions, and its page will not open for visitors any more. ${kept}`;
-  if (kind === "creation") return `The creation leaves the gallery and the home page, and its page will not open for visitors any more. ${kept}`;
-  if (kind === "testimonial") return `The testimonial leaves the website at once. ${kept}`;
+  if (kind === "creation") return `The creation leaves the gallery and the home page, and its page will not open for visitors any more. ${kept} ${takenBack}`;
+  if (kind === "testimonial") return `The testimonial leaves the website at once. ${kept} ${takenBack}`;
   if (pageKind === "policy") {
     return `Visitors can no longer read this policy. The link to it at the foot of the website goes${slug === "privacy" ? ", and so does the one on the order form" : ""}. ${kept}`;
   }

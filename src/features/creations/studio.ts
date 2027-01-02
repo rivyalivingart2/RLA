@@ -1,6 +1,8 @@
 import { and, asc, eq, sql } from "drizzle-orm";
+import { z } from "zod";
 import type { Db } from "@/db/client";
 import { categories, collections, creationImages, creations, products, type ContentStatus } from "@/db/schema";
+import { privacyLacks } from "@/features/content/privacy";
 import { listColumns, type StudioRecord } from "@/features/content/records";
 import { isUuid } from "@/features/products/doc";
 import type { Staff } from "@/features/staff/store";
@@ -35,6 +37,9 @@ export type StudioCreationRow = {
   cover?: CreationPicture;
 };
 
+/** The day in a waiting draft. Anything that is no day reads as none: one draft that cannot be read must not close the list, which is the way to hide the others. */
+const dayOf = z.iso.date().nullable().catch(null);
+
 /**
  * Every creation, those still being written among them. The published ones
  * stand in the order of the website, which is also the order that
@@ -52,13 +57,13 @@ export async function listCreations(db: Db, staff: Staff): Promise<StudioCreatio
       coverId: sql<string | null>`(select shown.media_id::text from ${creationImages} as shown where shown.creation_id = "creations"."id" order by shown.sort_order, shown.id limit 1)`,
       draftTitle: draftText("title"),
       draftCompletedOn: sql<string | null>`${creations.draft}->'doc'->>'completedOn'`,
-      draftFeatured: sql<boolean | null>`(${creations.draft}->'doc'->>'featured')::boolean`,
+      draftFeatured: sql<string | null>`${creations.draft}->'doc'->>'featured'`,
       draftCoverId: sql<string | null>`${creations.draft}->'doc'->'pictures'->>0`,
     })
     .from(creations)
     .orderBy(...creationOrder);
   const shown = rows.map(({ draftTitle, draftCompletedOn, draftFeatured, draftCoverId, draftBy, ...row }) => {
-    const asDrafted = row.publishedAt === null && row.hasDraft ? { title: draftTitle ?? row.title, completedOn: draftCompletedOn, featured: draftFeatured ?? row.featured, coverId: draftCoverId } : {};
+    const asDrafted = row.publishedAt === null && row.hasDraft ? { title: draftTitle ?? row.title, completedOn: dayOf.parse(draftCompletedOn), featured: draftFeatured === "true", coverId: draftCoverId } : {};
     return { ...row, ...asDrafted, ...(draftBy ? { draftBy } : {}) };
   });
   const library = await loadCreationPictures(db, shown.flatMap(({ coverId }) => (coverId && isUuid(coverId) ? [coverId] : [])));
@@ -67,6 +72,9 @@ export async function listCreations(db: Db, staff: Staff): Promise<StudioCreatio
     return { ...row, ...(cover ? { cover } : {}) };
   });
 }
+
+/** The privacy page while it does not say yet that a customer's words and photographs are shown with their permission, to remind the owner of `consentPrivacy` (consent.ts); null once it does. For creations and testimonials alike. It stops nothing. */
+export const consentMissingInPrivacy = (db: Db, staff: Staff) => privacyLacks(db, staff, "permission");
 
 /** A design a creation can be linked to. `onWebsite` is false for one visitors cannot open now: the link is then left out until they can. */
 export type Design = { id: string; name: string; onWebsite: boolean };

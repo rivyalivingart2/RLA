@@ -4,19 +4,19 @@ import { Expand } from "lucide-react";
 import { useState } from "react";
 import type { ProductImage } from "@/features/products/types";
 import { LargeView } from "./large-view";
-import { PictureMark, SitePicture, visualizationCaption } from "./picture";
+import { galleryMark, PictureMark, SitePicture, visualizationCaption } from "./picture";
 
 type ProductGalleryProps = {
   images: ProductImage[];
   productName: string;
-  labels: { zoom: string; pictureOf: string; previous: string; next: string; close: string; visualization: string; visualizationNote: string; visualizationNoteMixed: string };
+  labels: { zoom: string; pictureOf: string; previous: string; next: string; close: string; place: string; visualization: string; finishedPiece: string; visualizationNote: string; visualizationNoteMixed: string };
 };
 
 /**
  * A product's pictures: the main one large, the rest beside or below it.
  * Pressing any picture opens it as large as the screen allows (`LargeView`).
- * A design visualization says that it is one; a photograph of a real finished
- * piece never does.
+ * Each picture says what it is: a design visualization, or a photograph of a
+ * real finished piece.
  */
 export function ProductGallery({ images, productName, labels }: ProductGalleryProps) {
   const [open, setOpen] = useState<number | null>(null);
@@ -33,6 +33,7 @@ export function ProductGallery({ images, productName, labels }: ProductGalleryPr
       {images.map((image, index) => {
         const wide = index > 0 && index === alone;
         const scenic = wide && image.role === "scene";
+        const mark = galleryMark(image, marked, labels);
         return (
           <button
             key={image.src}
@@ -41,7 +42,7 @@ export function ProductGallery({ images, productName, labels }: ProductGalleryPr
               setOpener(event.currentTarget);
               setOpen(index);
             }}
-            aria-label={`${labels.zoom}. ${position(index)}${marked && image.visualization ? `. ${labels.visualization}` : ""}`}
+            aria-label={`${labels.zoom}. ${position(index)}${mark ? `. ${mark}` : ""}`}
             className={`group relative overflow-hidden rounded-(--radius-image) border border-line bg-surface ${
               index === 0 ? "col-span-2 aspect-[4/5] sm:aspect-[5/4]" : scenic ? "col-span-2 aspect-video" : wide ? "col-span-2 aspect-[5/4]" : "aspect-[4/5]"
             }`}
@@ -54,7 +55,7 @@ export function ProductGallery({ images, productName, labels }: ProductGalleryPr
               frame={scenic ? 16 / 9 : wide ? 5 / 4 : 4 / 5}
               className="transition-transform duration-700 ease-(--ease-luxury) group-hover:scale-[1.03] motion-reduce:transition-none"
             />
-            {marked && image.visualization ? <PictureMark>{labels.visualization}</PictureMark> : null}
+            <PictureMark>{mark}</PictureMark>
             <span aria-hidden="true" className="absolute bottom-2 right-2 grid size-10 place-items-center rounded-full bg-scrim text-foreground opacity-0 backdrop-blur-sm transition-opacity duration-(--duration-hover) group-hover:opacity-100 group-focus-visible:opacity-100">
               <Expand className="size-4" />
             </span>
@@ -64,7 +65,7 @@ export function ProductGallery({ images, productName, labels }: ProductGalleryPr
       {note ? <p className="type-caption col-span-2">{note}</p> : null}
 
       <LargeView
-        pictures={images.map((image, index) => ({ picture: image, alt: image.alt, title: productName, text: image.visualization ? `${position(index)}. ${labels.visualization}.` : position(index) }))}
+        pictures={images.map((image) => ({ picture: image, alt: image.alt, title: productName, caption: image.visualization ? labels.visualization : labels.finishedPiece }))}
         open={open}
         onOpen={setOpen}
         opener={opener}

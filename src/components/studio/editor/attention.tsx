@@ -3,7 +3,8 @@
 import { CircleAlert, CircleCheck } from "lucide-react";
 import type { ReactNode } from "react";
 import { counted } from "@/components/studio/format";
-import { noticeLink, TwoEditorsNotice } from "@/components/studio/two-editors-notice";
+import { noticeLink } from "@/components/studio/notice-link";
+import { TwoEditorsNotice } from "@/components/studio/two-editors-notice";
 import { Notice } from "@/components/ui/notice";
 import { cn } from "@/lib/utils";
 import { jumpTo } from "./editor-parts";

@@ -68,8 +68,7 @@ export function PictureField({ label, hint, error, value, onChange, empty, pictu
           ) : picture ? (
             <div>
               <p className="line-clamp-3 text-(length:--text-small) leading-snug wrap-anywhere">{picture.alt.en.trim() || "No description yet"}</p>
-              {/* Where only a real photograph may stand, it need not be a photograph of a piece. */}
-              {onlyReal && !picture.visualization ? null : <p className="type-caption">{shows("image", picture.visualization)}</p>}
+              <p className="type-caption">{shows("image", picture.visualization)}</p>
               {picture.src ? null : <Hint tone="warning">This picture cannot be shown yet, so visitors will not see it.</Hint>}
             </div>
           ) : (

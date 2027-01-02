@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/button";
 
 type RowsInPartsProps = {
@@ -34,6 +35,17 @@ export function RowsInParts({ rows, step, first, label, closing }: RowsInPartsPr
   // The first row that the last press added: the keyboard goes on from there.
   const [start, setStart] = useState<number | null>(null);
 
+  const showMore = () => {
+    const before = window.scrollY;
+    flushSync(() => {
+      setStart(shown);
+      setShown(next);
+    });
+    added.current?.focus({ preventScroll: true });
+    // The first new row stands where the button stood. Chrome would hold on to what comes after the rows instead, and the visitor would be somewhere else.
+    window.scrollTo({ top: before, behavior: "instant" });
+  };
+
   return (
     <>
       {rows.slice(0, shown).map(({ row }, index) => (
@@ -46,11 +58,7 @@ export function RowsInParts({ rows, step, first, label, closing }: RowsInPartsPr
           <div className="mt-10">
             <Button
               variant="outline"
-              onClick={() => {
-                setStart(shown);
-                setShown(next);
-                requestAnimationFrame(() => added.current?.focus({ preventScroll: true }));
-              }}
+              onClick={showMore}
             >
               {label.replace("{more}", String(more))}
             </Button>

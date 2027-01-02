@@ -14,7 +14,7 @@ import { Radio } from "@/components/ui/choice";
 import { Notice, StatusLabel } from "@/components/ui/notice";
 import { ownerChangesIt, uploadLimits } from "@/features/media/rules";
 import { saveMediaAction } from "@/features/media/studio-actions";
-import { nounOf, shows } from "../words";
+import { mayBeReal, nounOf, shows } from "../words";
 import { FocusPoint } from "./focus-point";
 import { checkForm, detailsOf, formOf, sameForm, type EditedItem, type ItemForm, type ItemProblems } from "./item-doc";
 import { PictureView, TextsView } from "./item-view";
@@ -229,11 +229,11 @@ export function ItemEditor({ item, owner, canEdit, children }: ItemEditorProps) 
             <fieldset>
               <legend className="text-(length:--text-small) font-semibold">What does it show?</legend>
               {[true, false].map((visualization) => (
-                <Radio key={String(visualization)} name={kindName} checked={form.visualization === visualization} onChange={() => change({ visualization })}>
+                <Radio key={String(visualization)} name={kindName} checked={form.visualization === visualization} onChange={() => change({ visualization })} className="items-start">
                   {shows(item.kind, visualization)}
+                  {visualization ? null : <span className="type-caption block">{mayBeReal(item.kind)}</span>}
                 </Radio>
               ))}
-              <p className="type-caption">Choose the second only for a piece that was really made.</p>
             </fieldset>
           ) : null}
         </div>

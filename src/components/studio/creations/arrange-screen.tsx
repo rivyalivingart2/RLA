@@ -1,11 +1,14 @@
 import Link from "next/link";
 import { Breadcrumbs } from "@/components/studio/breadcrumbs";
+import { nouns } from "@/components/studio/content/content-doc";
 import { calendarDate } from "@/components/studio/format";
+import { HiddenOnHome } from "@/components/studio/home/hidden-on-home";
 import { StudioHeading } from "@/components/studio/studio-shell";
 import { buttonVariants } from "@/components/ui/button";
 import { getDb } from "@/db/client";
 import type { ConsentKind } from "@/features/content/records";
 import { listCreations } from "@/features/creations/studio";
+import { isHomeSectionShown } from "@/features/home/studio";
 import { listTestimonials } from "@/features/testimonials/studio";
 import type { Staff } from "@/lib/auth/session";
 import { ArrangeList, type ArrangedRow } from "./arrange-list";
@@ -33,16 +36,17 @@ async function publishedRows(kind: ConsentKind, owner: Staff): Promise<ArrangedR
 /** The page where the owner puts the published creations or testimonials in order. `owner` is who the page's own check let in. */
 export async function ArrangeScreen({ kind, owner }: { kind: ConsentKind; owner: Staff }) {
   const { list, title, home } = screens[kind];
-  const rows = await publishedRows(kind, owner);
+  const [rows, onHome] = await Promise.all([publishedRows(kind, owner), isHomeSectionShown(getDb(), owner, nouns[kind][1])]);
   return (
     <>
       <Breadcrumbs items={[{ label: list, href: listHref(kind) }, { label: "Order" }]} />
-      <StudioHeading title={title} note={`Only what is published is here. Every move is saved at once, and visitors see it. What you publish later stands at the top until you move it. ${home}`}>
+      <StudioHeading title={title} note={`Only what is published is here. Every move is saved at once, and visitors see it. What you publish later stands at the top until you move it.${onHome ? ` ${home}` : ""}`}>
         <Link href={listHref(kind)} className={buttonVariants({ variant: "outline" })}>
           Back to the list
         </Link>
       </StudioHeading>
-      {rows.length === 0 ? <p>Nothing is published yet, so there is nothing to put in order.</p> : <ArrangeList kind={kind} rows={rows} />}
+      {onHome ? null : <HiddenOnHome />}
+      {rows.length === 0 ? <p>Nothing is published yet, so there is nothing to put in order.</p> : <ArrangeList kind={kind} rows={rows} onHome={onHome} />}
     </>
   );
 }

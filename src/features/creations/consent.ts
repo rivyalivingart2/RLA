@@ -6,6 +6,7 @@
  */
 import { z } from "zod";
 import { contentLimits, line } from "../content/docs";
+import type { PrivacySentence } from "../content/privacy";
 
 export type Consent = {
   /** Where the words or photographs come from. */
@@ -17,6 +18,14 @@ export type Consent = {
 };
 
 export const consentLimits = { source: contentLimits.source, permission: 300 } as const;
+
+/** What the privacy page has to say before anything of a customer is shown, ready to be copied. The same words stand in the text that a new database starts with, db/seed/content/pages.json. */
+export const consentPrivacy: readonly PrivacySentence[] = [
+  {
+    heading: "What we collect and why",
+    text: "With your permission we may show your words, the name you agreed to and photographs of you or your piece on this website, and we keep a note of when and how you agreed. You can take that permission back at any time by writing to us. We then take them off the website and delete them.",
+  },
+];
 
 /** The three fields of a draft's schema. */
 export const consentShape = {

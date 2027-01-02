@@ -109,7 +109,7 @@ export const captionSchema = localizedSchema(uploadLimits.caption, "A caption")
   .nullish()
   .transform((text) => text ?? null);
 
-const chosenKind = z.boolean("Choose what it shows: a design visualization, or a real finished piece.");
+const chosenKind = z.boolean("Choose what it shows: a design visualization, or a real photograph or film.");
 
 export const startSchema = z.object({ kind: z.enum(["image", "video"]), name: textSchema().max(500), type: z.string().max(200), size: z.number().int().min(0) });
 export type StartUpload = z.input<typeof startSchema>;
@@ -121,7 +121,7 @@ export const finishSchema = z.object({
   uploadId: z.uuid(),
   alt: altSchema,
   caption: captionSchema,
-  /** True for a design visualization, false for a photograph or film of a real finished piece. There is no default: the person chooses. */
+  /** True for a design visualization, false for a real photograph or film: of a finished piece, the workshop or a customer. There is no default: the person chooses. */
   visualization: chosenKind,
   /** A video's own size in pixels. */
   width: measured,

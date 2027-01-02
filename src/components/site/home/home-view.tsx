@@ -2,7 +2,7 @@ import { Fragment, type ReactNode } from "react";
 import type { PostSummary } from "@/features/content/queries";
 import { homeCreations, type CreationSummary } from "@/features/creations/types";
 import { onHomePage } from "@/features/home/on-home-page";
-import { eachTexts, type HomeSection } from "@/features/home/sections";
+import { eachTexts, type HomeSection, type HomeSectionKey } from "@/features/home/sections";
 import type { InstagramPost } from "@/features/instagram/rules";
 import { homePicks } from "@/features/products/home";
 import type { Product } from "@/features/products/types";
@@ -20,8 +20,8 @@ import { Steps } from "./steps";
 import { Testimonials } from "./testimonials";
 
 type HomeViewProps = Omit<HomeSectionProps, "section"> & {
-  /** The sections to draw, in their order, with their words and pictures. */
-  sections: HomeSection[];
+  /** The sections to draw, in their order, with their words and pictures. The preview draws those that visitors do not see as well, with `visible: false`. */
+  sections: (HomeSection & { visible?: boolean })[];
   /** The whole catalogue, from which the pieces on the page are picked. */
   products: Product[];
   /** What the owner wrote about a collection in Studio, by its slug. */
@@ -48,11 +48,13 @@ type HomeViewProps = Omit<HomeSectionProps, "section"> & {
  * the same component and cannot drift apart.
  */
 export function HomeView({ sections, products, described, arrivals, posts, creations = [], testimonials = [], instagram, above, waiting, ...page }: HomeViewProps) {
+  // A hidden section changes nothing in the others: the preview shows them as visitors see them.
+  const seen = (key: HomeSectionKey) => sections.find((section) => section.key === key && section.visible !== false);
+  const lately = arrivals.length > 1 ? arrivals : [];
   // What stands in New arrivals is not picked for another place on the page, as long as there is something else.
-  const lately = arrivals.length > 1 && sections.some((section) => section.key === "arrivals") ? arrivals : [];
-  const { hero, collections, row, closing } = homePicks(products, lately);
+  const { hero, collections, row, closing } = homePicks(products, seen("arrivals") ? lately : []);
 
-  const slogan = creations.length > 0 ? sections.find((section) => section.key === "creations")?.texts : undefined;
+  const slogan = creations.length > 0 ? seen("creations")?.texts : undefined;
 
   const draw = (section: HomeSection): ReactNode => {
     const props = { section, ...page };

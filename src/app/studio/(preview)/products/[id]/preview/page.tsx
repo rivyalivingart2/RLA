@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { PictureMark, SitePicture, visualizationCaption } from "@/components/site/picture";
+import { galleryMark, PictureMark, SitePicture, visualizationCaption } from "@/components/site/picture";
 import { ProductView, similarPieces } from "@/components/site/product-view";
 import { dateTime } from "@/components/studio/format";
 import { previewLocale, PreviewFrame, PreviewSkeleton } from "@/components/studio/preview-frame";
@@ -123,7 +123,7 @@ function FramedGallery({ pictures, t }: { pictures: PreviewPicture[]; t: Diction
               sizes={index === 0 ? "(min-width: 1024px) 55vw, 92vw" : "(min-width: 1024px) 27vw, 45vw"}
               frame={4 / 5}
             />
-            {marked && picture.visualization ? <PictureMark>{t.common.visualization}</PictureMark> : null}
+            <PictureMark>{galleryMark(picture, marked, { visualization: t.common.visualization, finishedPiece: t.shop.finishedPiece })}</PictureMark>
           </div>
         ) : (
           <p key={index} className={cn(emptyFrame, tileShape(index, picture, pictures.length))}>

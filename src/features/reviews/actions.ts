@@ -5,6 +5,7 @@ import { getDb } from "@/db/client";
 import { preparePhoto } from "@/features/media/images";
 import { getCatalogueProduct } from "@/features/products/queries";
 import { defaultLocale, isLocale } from "@/i18n/config";
+import { logFailure } from "@/lib/log";
 import { addressFrom, countAttempt, visitorKey } from "@/lib/rate-limit";
 import { customerPhotosFit } from "@/lib/storage";
 import { storableText } from "@/lib/text";
@@ -41,7 +42,7 @@ export async function submitReview(formData: FormData): Promise<ReviewFormResult
     const room = photo ? await customerPhotosFit(db, photo.data.length) : false;
     await savePendingReview(db, product.id, checked.review, isLocale(raw.locale) ? raw.locale : defaultLocale, room && photo ? photo : undefined);
   } catch (error) {
-    console.error("Review could not be saved", error);
+    logFailure("A review could not be saved", error);
     return { formProblem: "unavailable" };
   }
   return { saved: true };

@@ -1,6 +1,6 @@
 # Manual browser checks
 
-Python scripts that drive Chrome through the site on the **throwaway local database**. They are part of the checks recorded in `docs/VISUAL_QA.md`; the checks of uploading, films, the focus point and deleting in the library, and those of the writing area, the home page's sections, the announcement, changed addresses and the two-editors warning, and those of creations, testimonials and Instagram posts, were made with scripts that are not kept here. They are run by hand, not by `npm test`, and they are a stopgap until proper Playwright tests are written in `tests/e2e`.
+Python scripts that drive Chrome through the site on the **throwaway local database**. They are part of the checks recorded in `docs/VISUAL_QA.md`; the checks of uploading, films, the focus point and deleting in the library, and those of the writing area, the home page's sections, the announcement, changed addresses and the two-editors warning, and those of a creation's uploads, film and large view, were made with scripts that are not kept here. They are run by hand, not by `npm test`, and they are a stopgap until proper Playwright tests are written in `tests/e2e`.
 
 They never touch Neon. Do not point them at the live site or the live database: they create orders, accounts and reviews.
 
@@ -20,9 +20,10 @@ Settings, all optional: `QA_CHROME` (path of Chrome), `QA_OUT` (folder for scree
 | Script | What it does | Needs |
 |---|---|---|
 | `flow_studio.py` | Creates the owner account, then goes through Studio: orders, notes, assigning, a staff account, reviews, publishing, settings, log out | A freshly started local database |
-| `widths_studio.py` | Every Studio screen at 360, 390, 768, 1024, 1440 and 1920 px: no sideways scroll, labels, one h1, no console errors | To run after `flow_studio.py` (it logs in as that owner) |
+| `flow_creations.py` | Creations, testimonials and Instagram posts: their pages, links and sections are not there while they are empty, come at the first visit after publishing, and go after hiding and deleting; nothing of a deleted one is left in the database. With the word `keep` it stops before deleting, so that the two `widths_*.py` scripts find a page of each | To run after `flow_studio.py`, with no creation and no testimonial yet |
+| `widths_studio.py` | Every Studio screen at 360, 390, 768, 1024, 1440 and 1920 px: no sideways scroll, labels, one h1, no console errors | To run after `flow_studio.py` (it logs in as that owner), and after `flow_creations.py keep` for the editors of a creation and a testimonial |
 | `fresh_after_change.py` | Edits a question and publishes a policy, and checks the public page shows it at the first visit | To run after `flow_studio.py` |
-| `widths_public.py` | Public pages at the six widths. Pass page names to check only some | Nothing |
+| `widths_public.py` | Public pages at the six widths. Pass page names to check only some | Nothing, or `flow_creations.py keep` for the pages of creations and testimonials |
 | `flow_order.py` | An order from the shop to the receipt, wrong answers, a fake picture, the hourly limit, a review | A freshly started local database, because it uses up the hourly order limit |
 
 To start again with an empty database: stop and restart `npm run db:local`, run `npm run db:setup`, and restart `next start`.

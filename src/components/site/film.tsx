@@ -3,6 +3,7 @@
 import { Play } from "lucide-react";
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { usePageLeft } from "@/components/use-page-left";
 import type { DrawnPicture } from "@/features/media/address";
 import { cn } from "@/lib/utils";
 import { SitePicture } from "./picture";
@@ -38,6 +39,8 @@ export function Film({ src, still, description, described = false, labels, sizes
   const player = useRef<HTMLVideoElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const open = state === "starting" || state === "playing";
+  // It waits where it was, for when the visitor comes back.
+  usePageLeft(() => player.current?.pause());
 
   const start = () => {
     // The player has to be there before the press is over: a browser lets a film begin with its sound only then.
@@ -54,7 +57,7 @@ export function Film({ src, still, description, described = false, labels, sizes
   };
 
   return (
-    <div className={cn("relative overflow-hidden", className)}>
+    <div className={cn("relative overflow-hidden", className, !still && "band-emerald")}>
       {/* The still stays until the first picture of the film is there. */}
       {still && state !== "playing" ? <SitePicture picture={still} alt="" sizes={sizes} frame={frame} priority={priority} /> : null}
       {open ? (

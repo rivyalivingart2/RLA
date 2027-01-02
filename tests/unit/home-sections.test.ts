@@ -23,7 +23,7 @@ import {
   type HomeSectionDoc,
   type HomeSectionKey,
 } from "../../src/features/home/sections";
-import { arrangeHome, listHomeSections, previewHomeSections, showHomeSection } from "../../src/features/home/studio";
+import { arrangeHome, isHomeSectionShown, listHomeSections, previewHomeSections, showHomeSection } from "../../src/features/home/studio";
 import { deleteMedia, getMedia, updateMedia } from "../../src/features/media/studio";
 import type { Staff } from "../../src/features/staff/store";
 import { locales } from "../../src/i18n/config";
@@ -45,7 +45,6 @@ async function studio() {
 
 const minute = (count: number) => new Date(Date.UTC(2027, 0, 5, 10, count));
 const nothing: HomeSectionDoc = { texts: {}, pictures: {} };
-const ready = homeSectionKeys.filter((key) => homeSectionDefs[key].ready);
 
 async function open(db: Database, staff: Staff, key: HomeSectionKey) {
   const record = await getStudioRecord(db, staff, "home", key);
@@ -65,7 +64,6 @@ test("the site's own words fit the limits of their own fields", () => {
     assert.deepEqual(changedSectionParts(key, nothing, doc), [], "a section that reads like the site's own has not changed");
     assert.deepEqual(onlyChangedWords(key, doc).texts, {}, "and nothing of it is kept");
   }
-  assert.deepEqual(ready, [...homeSectionKeys], "every section is built");
   assert.deepEqual(homeSectionKeys.filter((key) => !homeSectionDefs[key].canMove || !homeSectionDefs[key].canHide), ["hero"]);
 });
 
@@ -115,7 +113,7 @@ test("with nothing saved the home page reads exactly as the site's own texts, in
   for (const locale of locales) {
     const t = getDictionary(locale);
     const sections = await loadHomeSections(db, locale);
-    assert.deepEqual(sections.map(({ key }) => key), ready);
+    assert.deepEqual(sections.map(({ key }) => key), [...homeSectionKeys]);
     const texts = Object.fromEntries(sections.map(({ key, texts: words }) => [key, words]));
     assert.deepEqual(texts.hero, { eyebrow: t.site.slogan, heading: t.home.heroLead, accent: t.home.heroAccent, body: t.home.heroBody, shopButton: t.home.heroShop, talkButton: t.home.heroTalk });
     assert.deepEqual(texts.collections, { heading: t.home.collectionsTitle, button: t.home.seeCollection });
@@ -132,7 +130,7 @@ test("with nothing saved the home page reads exactly as the site's own texts, in
   // Rows that hold nothing change nothing.
   await listHomeSections(db, helper);
   await db.insert(homeSections).values([{ key: "steps", sortOrder: 50 }, { key: "an-old-section", sortOrder: 1 }]);
-  assert.deepEqual((await loadHomeSections(db, "en")).map(({ key }) => key), ready);
+  assert.deepEqual((await loadHomeSections(db, "en")).map(({ key }) => key), [...homeSectionKeys]);
 });
 
 test("words and pictures wait as a draft; the owner publishes them", async () => {
@@ -158,7 +156,7 @@ test("words and pictures wait as a draft; the owner publishes them", async () =>
   assert.deepEqual(waiting.draft?.doc, doc);
   assert.deepEqual(Object.keys(waiting.pictures), [id]);
   const preview = await previewHomeSections(db, helper, "hi");
-  assert.deepEqual(preview.map(({ key }) => key), ready);
+  assert.deepEqual(preview.map(({ key }) => key), [...homeSectionKeys]);
   assert.deepEqual([preview[0].texts.heading, preview[0].texts.accent, preview[0].pictures.wide?.alt, preview[0].hasDraft, preview[1].hasDraft], ["Your flowers,", "", "रेज़िन में माला", true, false]);
 
   assert.deepEqual(await publishRecord(db, owner, "home", "hero", 2, minute(3)), { ok: true, version: 3, changed: ["Heading", "Golden words", "Wide picture"] });
@@ -203,7 +201,7 @@ test("the owner moves and hides sections, and visitors see it at once", async ()
   assert.equal(await arrangeHome(db, owner, order.slice(1)), "unknown", "a section is missing");
   assert.equal(await arrangeHome(db, owner, [...order, "an-old-section"]), "unknown");
   assert.equal(await arrangeHome(db, owner, ["journal", "journal", ...order.slice(2)]), "unknown");
-  assert.deepEqual(await onSite(), ready);
+  assert.deepEqual(await onSite(), [...homeSectionKeys]);
 
   const draft = await saveRecordDraft(db, helper, "home", "steps", 1, { texts: { heading: { en: "New words" } }, pictures: {} });
   assert.ok(draft.ok);
@@ -214,8 +212,10 @@ test("the owner moves and hides sections, and visitors see it at once", async ()
 
   assert.equal(await showHomeSection(db, helper, "each", false), "forbidden");
   assert.equal(await showHomeSection(db, owner, "hero", false), "fixed");
+  assert.equal(await isHomeSectionShown(db, helper, "each"), true);
   assert.equal(await showHomeSection(db, owner, "each", false), "done");
   assert.equal(await showHomeSection(db, owner, "each", false), "same");
+  assert.deepEqual([await isHomeSectionShown(db, helper, "each"), await isHomeSectionShown(db, helper, "instagram"), await isHomeSectionShown(db, helper, "hero")], [false, true, true]);
   assert.deepEqual(await onSite(), ["hero", ...order.filter((key) => key !== "each")]);
   const each = await open(db, owner, "each");
   assert.deepEqual([each.status, each.version], ["hidden", 2], "hiding counts as one save, as for every record");

@@ -7,6 +7,7 @@ import { preparePhoto, type PreparedImage } from "@/features/media/images";
 import { getCatalogueProduct } from "@/features/products/queries";
 import { defaultLocale, isLocale, localePath } from "@/i18n/config";
 import { translationFiles } from "@/i18n/dictionaries";
+import { logFailure } from "@/lib/log";
 import { addressFrom, countAttempt, visitorKey } from "@/lib/rate-limit";
 import { customerPhotosFit } from "@/lib/storage";
 import { storableText } from "@/lib/text";
@@ -74,7 +75,7 @@ export async function submitOrder(formData: FormData): Promise<OrderFormResult> 
       photos,
     });
   } catch (error) {
-    console.error("Order could not be saved", error);
+    logFailure("An order could not be saved", error);
     return { formProblem: { kind: "unavailable" } };
   }
   redirect(localePath(locale, `/order/${orderCode}`));

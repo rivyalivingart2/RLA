@@ -19,6 +19,9 @@ import { cn } from "@/lib/utils";
 export const Dialog = RadixDialog.Root;
 export const DialogTrigger = RadixDialog.Trigger;
 export const DialogClose = RadixDialog.Close;
+/** What a `DialogScreen` is called, and what a screen reader says after that. A `DialogContent` brings its own. */
+export const DialogTitle = RadixDialog.Title;
+export const DialogDescription = RadixDialog.Description;
 
 const contentVariants = cva(
   [
@@ -80,6 +83,21 @@ export function DialogContent({ title, description, hideTitle = false, closeLabe
         {/* A little wider than what it holds: this box cuts off what passes its edge, and the focus ring of a field lies just outside the field. */}
         <div className="-mx-2 -mb-2 mt-2 min-h-0 flex-1 overflow-y-auto px-2 pb-2 pt-2">{children}</div>
       </RadixDialog.Content>
+    </RadixDialog.Portal>
+  );
+}
+
+/**
+ * A window over the whole screen, on the darkest ground of the site, for
+ * looking closely at one thing. It lays out nothing by itself: what stands in
+ * it brings a `DialogTitle` and a `DialogClose`.
+ */
+export function DialogScreen({ className, ...props }: ComponentProps<typeof RadixDialog.Content>) {
+  const fades = "duration-(--duration-component) data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=open]:fade-in-0 data-[state=closed]:fade-out-0";
+  return (
+    <RadixDialog.Portal>
+      <RadixDialog.Overlay className={cn("fixed inset-0 z-(--z-dialog) bg-background", fades)} />
+      <RadixDialog.Content className={cn("fixed inset-x-0 top-0 z-(--z-dialog) h-dvh text-foreground outline-none", fades, className)} {...props} />
     </RadixDialog.Portal>
   );
 }

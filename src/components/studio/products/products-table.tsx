@@ -405,7 +405,7 @@ export function ProductsTable({ rows, collections, canPublish }: ProductsTablePr
         usualOrder="Website order"
       />
       {found.some((row) => row.visualization) ? (
-        <p className="type-caption">{found.some((row) => row.visualization === false) ? "Some of these pictures are design visualizations, the others photos of real finished pieces." : "Product pictures are design visualizations."}</p>
+        <p className="type-caption">{found.some((row) => row.visualization === false) ? "Some of these pictures are design visualizations, the others real photographs." : "Product pictures are design visualizations."}</p>
       ) : null}
       {questionWindow}
     </div>

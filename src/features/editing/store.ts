@@ -7,8 +7,9 @@ import type { Staff } from "@/features/staff/store";
 import { revisionsShown, type Conflict, type DraftEnvelope, type RevisionRow, type RevisionSnapshot } from "./types";
 
 /*
- * The parts of "draft, preview, publish" that are the same for a product, a
- * page, an article, a question and a section of the home page. Each kind adds
+ * The parts of "draft, preview, publish" that are the same for everything
+ * that is edited with a draft: products, pages, articles, questions,
+ * creations, testimonials and the sections of the home page. Each kind adds
  * its own table and its own document (src/features/products/studio.ts,
  * src/features/content/records.ts).
  */

@@ -6,7 +6,7 @@ import { TextField, Translations } from "@/components/studio/editor/localized-fi
 import { Thumb, type EditorPicture } from "@/components/studio/editor/thumb";
 import { counted } from "@/components/studio/format";
 import { MediaPicker } from "@/components/studio/media/media-picker";
-import { shows } from "@/components/studio/media/words";
+import { realOnProduct, shows } from "@/components/studio/media/words";
 import { Sortable } from "@/components/studio/sortable";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -93,7 +93,7 @@ export const PicturesEditor = memo(function PicturesEditor({ id, images, onChang
     <Section
       id={id}
       title="Pictures"
-      note="The first picture is the main one. A design visualization says so on the product's page; a photo of a real finished piece does not. A description is kept with its picture in the library, so it changes wherever the picture is used."
+      note="The first picture is the main one. A design visualization says so on the product's page. A real photograph here must show this piece as it was made: a picture of the workshop or of a customer belongs elsewhere. A description is kept with its picture in the library, so it changes wherever the picture is used."
     >
       {listProblems
         .filter((problem) => shown.includes(problem))
@@ -161,7 +161,12 @@ function PictureCard({ image, index, picture, controls, problems, onChange, onRo
               <RemoveButton name={nameOf(image, index)} onClick={onRemove} />
             </div>
           </div>
-          {picture ? <p className="type-caption">{shows("image", picture.visualization)}</p> : null}
+          {picture ? (
+            <p className="type-caption">
+              {shows("image", picture.visualization)}
+              {picture.visualization ? null : `. On it visitors read "${realOnProduct}".`}
+            </p>
+          ) : null}
           {picture && !picture.src ? <Hint tone="warning">This picture cannot be shown yet, so visitors will not see it.</Hint> : null}
           {gone || !picture ? <Hint tone="warning">{gone ?? "This picture is no longer in the library. Remove it from the product."}</Hint> : null}
         </div>

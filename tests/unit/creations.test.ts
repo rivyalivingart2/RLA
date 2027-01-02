@@ -201,7 +201,7 @@ test("a creation is written by staff, published by the owner, and only then read
   assert.deepEqual([row.title, row.status, row.hasDraft, row.draftBy, row.completedOn, row.cover?.id, row.slug, row.version], ["Test entry one, longer", "draft", true, "Helper", "2026-12-20", photo, "test-entry-one", 2], "the list shows what the draft says");
 
   assert.deepEqual(await publishRecord(db, helper, "creation", first.id, 2), { ok: false, reason: "forbidden" });
-  assert.equal(await setRecordStatus(db, helper, "creation", [first.slug], "published"), "forbidden");
+  assert.equal(await setRecordStatus(db, helper, "creation", [first.id], "published"), "forbidden");
   assert.deepEqual(await publishRecord(db, owner, "creation", first.id, 1), { ok: false, reason: "conflict", version: 2, by: "Helper", at: minute(1).toISOString() });
   assert.deepEqual(await publishRecord(db, owner, "creation", first.id, 2, minute(3)), { ok: true, version: 3, changed: ["First published"] });
 
@@ -300,27 +300,27 @@ test("what visitors see as real cannot be called a visualization, and a hidden c
   assert.deepEqual(await updateMedia(db, owner, photo, { ...details, visualization: false }), { ok: true }, "its words can be changed");
 
   // While it is being marked somebody publishes it: the mark waits for that, and is then refused.
-  assert.ok((await setRecordStatus(db, owner, "creation", [slug], "draft")) !== "forbidden");
+  assert.ok((await setRecordStatus(db, owner, "creation", [id], "draft")) !== "forbidden");
   atTheLastMoment(async () => assert.ok((await publishRecord(db, owner, "creation", id, (await open(db, owner, id)).version)).ok));
   assert.equal((await updateMedia(db, owner, photo, { ...details, visualization: true })).ok, false);
   assert.equal(await isDrawing(), false);
 
   // Hidden, the picture may be marked. The creation then stays hidden until another one stands there.
   const other = await publish(db, owner, { title: { en: "Test entry two" }, pictures: [await add(db, owner)] });
-  const hidden = await setRecordStatus(db, owner, "creation", [slug, other.slug], "hidden");
+  const hidden = await setRecordStatus(db, owner, "creation", [id, other.id], "hidden");
   assert.ok(hidden !== "forbidden" && hidden.changed.length === 2);
   assert.equal((await loadLiveSections(db)).creations, false, "hiding the last one takes the whole section away");
   assert.equal((await loadCreation(db, slug)), undefined);
   assert.deepEqual(await updateMedia(db, owner, photo, { ...details, visualization: true }), { ok: true });
-  const again = await setRecordStatus(db, owner, "creation", [slug, other.slug], "shown");
+  const again = await setRecordStatus(db, owner, "creation", [id, other.id], "shown");
   assert.deepEqual(again, {
     changed: [{ id: other.id, slug: other.slug, title: "Test entry two" }],
-    refused: [{ slug, title: "Test entry one", problems: ["One of its pictures is called a design visualization in the library now. Take that picture out of it, then publish it."] }],
+    refused: [{ id, slug, title: "Test entry one", problems: ["One of its pictures is called a design visualization in the library now. Take that picture out of it, then publish it."] }],
   });
   assert.equal((await open(db, owner, id)).status, "hidden");
-  assert.deepEqual(await setRecordStatus(db, owner, "creation", [slug], "published"), {
+  assert.deepEqual(await setRecordStatus(db, owner, "creation", [id], "published"), {
     changed: [],
-    refused: [{ slug, title: "Test entry one", problems: ["Picture 1 is a design visualization. A creation shows photographs and films of finished pieces only, so take it out."] }],
+    refused: [{ id, slug, title: "Test entry one", problems: ["Picture 1 is a design visualization. A creation shows photographs and films of finished pieces only, so take it out."] }],
   });
   // Should the database ever say otherwise, the website still leaves it out.
   await db.update(creations).set({ status: "published" }).where(eq(creations.id, id));
@@ -358,7 +358,7 @@ test("a film can be one of the pictures, and the first only with a still", async
 test("the library knows where a creation uses a picture, and whether visitors were ever shown it", async () => {
   const { db, owner, helper } = await studio();
   const photo = await add(db, helper);
-  const { id, slug } = await createCreation(db, helper, { title: "Test entry one" });
+  const { id } = await createCreation(db, helper, { title: "Test entry one" });
   const uses = async () => (await getMedia(db, helper, photo))?.usedIn.map(({ type, label, href, draftOnly }) => [type, label, href, draftOnly]);
   const here = (label: string, draftOnly: boolean) => [["creation", label, `/studio/creations/${id}`, draftOnly]];
   assert.deepEqual(await uses(), []);
@@ -372,7 +372,7 @@ test("the library knows where a creation uses a picture, and whether visitors we
 
   // Hidden counts as published: one press shows it again, with whatever the library says by then.
   for (const status of ["hidden", "draft"] as const) {
-    assert.ok((await setRecordStatus(db, owner, "creation", [slug], status)) !== "forbidden");
+    assert.ok((await setRecordStatus(db, owner, "creation", [id], status)) !== "forbidden");
     assert.deepEqual(await uses(), here("Test entry, renamed", false), status);
     assert.deepEqual(await updateMedia(db, helper, photo, { alt: { en: "Never seen by the owner" }, caption: null, focalX: 50, focalY: 50 }), { ok: false, reason: "onWebsite" });
   }
@@ -460,9 +460,9 @@ test("several are published, hidden and returned to draft from the list, and the
   const made = await Promise.all(["one", "two", "three"].map((name) => createCreation(db, owner, { title: `Test entry ${name}` })));
   const [one, two, three] = made;
   for (const { id, slug } of [one, two]) assert.ok((await saveRecordDraft(db, owner, "creation", id, 1, { ...complete, title: { en: `Draft of ${slug}` }, slug, pictures: [photo] })).ok);
-  const slugs = made.map(({ slug }) => slug);
-  const seen = new Map([[one.slug, 2], [two.slug, 1], [three.slug, 1]]);
-  const result = await setRecordStatus(db, owner, "creation", slugs, "published", { seen, now: minute(5) });
+  const ids = made.map(({ id }) => id);
+  const seen = new Map([[one.id, 2], [two.id, 1], [three.id, 1]]);
+  const result = await setRecordStatus(db, owner, "creation", ids, "published", { seen, now: minute(5) });
   assert.ok(result !== "forbidden");
   assert.deepEqual(result.changed, [{ id: one.id, slug: one.slug, title: "Draft of test-entry-one" }]);
   assert.deepEqual(result.refused.map(({ slug, problems }) => [slug, problems[0]]), [
@@ -471,11 +471,53 @@ test("several are published, hidden and returned to draft from the list, and the
   ]);
   assert.deepEqual((await loadCreationList(db)).map((creation) => creation.slug), [one.slug]);
 
-  assert.deepEqual(await setRecordStatus(db, owner, "creation", slugs, "hidden"), { changed: made.map(({ id, slug }, index) => ({ id, slug, title: index === 0 ? "Draft of test-entry-one" : `Test entry ${["", "two", "three"][index]}` })), refused: [] });
+  assert.deepEqual(await setRecordStatus(db, owner, "creation", ids, "hidden"), { changed: made.map(({ id, slug }, index) => ({ id, slug, title: index === 0 ? "Draft of test-entry-one" : `Test entry ${["", "two", "three"][index]}` })), refused: [] });
   // Hidden and shown again it is the same one, and not a new one.
-  const back = await setRecordStatus(db, owner, "creation", slugs, "shown");
+  const back = await setRecordStatus(db, owner, "creation", ids, "shown");
   assert.deepEqual(back !== "forbidden" && back.changed.map(({ slug }) => slug), [one.slug], "what was never published does not come along");
   assert.equal((await loadCreation(db, one.slug))?.publishedAt, minute(5).toISOString());
+});
+
+test("a creation is hidden from a list that was opened before its address changed", async () => {
+  const { db, owner } = await studio();
+  const { id, version } = await publish(db, owner, { slug: "test-a", pictures: [await add(db, owner)] });
+  const seen = new Map([[id, version]]);
+  assert.ok((await change(db, owner, id, { slug: "test-b" })).ok);
+  const asked = await setRecordStatus(db, owner, "creation", [id], "published", { seen });
+  assert.deepEqual(asked, { changed: [], refused: [] }, "it is published already");
+  assert.deepEqual(await setRecordStatus(db, owner, "creation", [id], "hidden", { seen }), { changed: [{ id, slug: "test-b", title: "Test entry one" }], refused: [] });
+  assert.deepEqual(await loadCreationList(db), []);
+  assert.deepEqual(await setRecordStatus(db, owner, "creation", ["test-b"], "shown"), { changed: [], refused: [] }, "an address names none");
+});
+
+test("one draft that cannot be read does not close the list of the others", async () => {
+  const { db, owner, helper } = await studio();
+  await publish(db, owner, { pictures: [await add(db, owner)], featured: true });
+  const { id } = await createCreation(db, helper, { title: "Test entry two" });
+  const broken = { doc: { title: { en: "Test entry, broken" }, featured: "perhaps", completedOn: "one day", pictures: "none" }, savedBy: { id: helper.id, name: "Helper" }, savedAt: minute(1).toISOString() };
+  await db.update(creations).set({ draft: broken }).where(eq(creations.id, id));
+  const list = await listCreations(db, owner);
+  assert.equal(list.length, 2);
+  const line = list.find((row) => row.id === id);
+  assert.deepEqual([line?.title, line?.featured, line?.completedOn, line?.cover, line?.hasDraft], ["Test entry, broken", false, null, undefined, true]);
+  assert.equal(list.find((row) => row.id !== id)?.featured, true);
+});
+
+test("the list says so when the words of a picture changed after the draft was saved", async () => {
+  const { db, owner, helper } = await studio();
+  const [photo, other] = [await add(db, helper), await add(db, helper)];
+  const { id } = await createCreation(db, helper, { title: "Test entry one" });
+  assert.ok((await saveRecordDraft(db, helper, "creation", id, 1, { ...complete, pictures: [photo] }, minute(1))).ok);
+  const changed = async () => (await listCreations(db, owner)).find((row) => row.id === id)?.updatedAt;
+  const edited = (item: string, at: number) => db.insert(activityLog).values({ staffId: helper.id, staffName: helper.name, action: "media.edit", summary: "Changed the details of a library item: x", entityType: "media", entityId: item, createdAt: minute(at) });
+  await edited(photo, 0);
+  await edited(other, 9);
+  assert.deepEqual(await changed(), minute(1), "before the draft, or another picture");
+  await edited(photo, 5);
+  assert.deepEqual(await changed(), minute(5));
+  // Once it is published only the owner changes them, and every draft has a date of its own again.
+  assert.ok((await publishRecord(db, owner, "creation", id, 2, minute(7))).ok);
+  assert.deepEqual(await changed(), minute(7));
 });
 
 /* -------------------------------------------------------------------------- */

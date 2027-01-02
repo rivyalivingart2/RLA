@@ -132,7 +132,7 @@ test("no picture of the gallery stands beside an empty place, and one with a row
   const t = getDictionary("en");
   const asked = (...roles: ProductImage["role"][]) => {
     const images = roles.map((role, index): ProductImage => ({ ...centred, src: `/uploads/${id}/${index}.webp`, alt: "", role, visualization: true }));
-    const html = renderToStaticMarkup(createElement(ProductGallery, { images, productName: "Tray", labels: { ...t.product, ...t.common } }));
+    const html = renderToStaticMarkup(createElement(ProductGallery, { images, productName: "Tray", labels: { ...t.product, ...t.common, finishedPiece: t.shop.finishedPiece } }));
     return html.split("<button").slice(1).map((tile) => [/ (aspect-\S+?)[ "]/.exec(tile)?.[1], /sizes="[^"]* (\d+vw)"/.exec(tile)?.[1]]);
   };
   const tile = ["aspect-[4/5]", "75vw"];
@@ -148,25 +148,28 @@ test("no picture of the gallery stands beside an empty place, and one with a row
 /* "Design visualization"                                                      */
 /* -------------------------------------------------------------------------- */
 
-test("a design visualization says that it is one, and a photograph of a finished piece never does", () => {
+test("each picture of a product says what it is: a design visualization, or a photo of the real finished piece", () => {
   const t = getDictionary("en");
   const mark = t.common.visualization;
+  const real = t.shop.finishedPiece;
   const gallery = (...kinds: boolean[]) => {
     const images = kinds.map((visualization, index): ProductImage => ({ ...drawnUpload, src: `/uploads/${id}/${index}.webp`, alt: `Picture ${index}`, role: "gallery", visualization }));
-    const html = renderToStaticMarkup(createElement(ProductGallery, { images, productName: "Tray", labels: { ...t.product, ...t.common } }));
+    const html = renderToStaticMarkup(createElement(ProductGallery, { images, productName: "Tray", labels: { ...t.product, ...t.common, finishedPiece: t.shop.finishedPiece } }));
     return { tiles: html.split("<button").slice(1).map((tile) => tile.slice(0, tile.indexOf("</button>"))), html };
   };
 
   const all = gallery(true, true);
   assert.ok(all.html.includes(t.product.visualizationNote), "one note for all of them, as before");
-  assert.ok(all.tiles.every((tile) => !tile.includes(mark)));
+  assert.ok(all.tiles.every((tile) => !tile.includes(mark) && !tile.includes(real)));
 
   const none = gallery(false, false);
   assert.ok(!/visuali[sz]ation/i.test(none.html));
+  assert.ok(none.tiles.every((tile) => tile.includes(`>${real}</span>`)));
 
   const some = gallery(false, true, false);
-  assert.deepEqual(some.tiles.map((tile) => tile.includes(`>${mark}</span>`)), [false, true, false], "only the visualization carries the mark");
-  assert.deepEqual(some.tiles.map((tile) => /aria-label="[^"]*Design visualization"/.test(tile)), [false, true, false], "also for who cannot see it");
+  assert.deepEqual(some.tiles.map((tile) => tile.includes(`>${mark}</span>`)), [false, true, false]);
+  assert.deepEqual(some.tiles.map((tile) => tile.includes(`>${real}</span>`)), [true, false, true]);
+  assert.deepEqual(some.tiles.map((tile) => /aria-label="[^"]*\. ([^".]+)"/.exec(tile)?.[1]), [real, mark, real], "also for who cannot see it");
   assert.ok(some.html.includes(t.product.visualizationNoteMixed) && !some.html.includes(t.product.visualizationNote));
 
   assert.deepEqual(visualizationCaption([], t.product), { marked: false, note: undefined });

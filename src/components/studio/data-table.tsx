@@ -536,7 +536,7 @@ export function DataTable<Row extends RowData>({
                     {shown.map(({ column }) => (
                       <td
                         key={column.id}
-                        className={cn(bodyCell, column.wrap ? "min-w-48" : "whitespace-nowrap", column.align === "end" && "text-right", column.pinned && cn(stuck, pinnedEdge, selectable ? "left-11" : "left-0"))}
+                        className={cn(bodyCell, column.wrap ? "min-w-44 lg:min-w-48" : "whitespace-nowrap", column.align === "end" && "text-right", column.pinned && cn(stuck, pinnedEdge, selectable ? "left-11" : "left-0"))}
                       >
                         {column.cell(row.original)}
                       </td>

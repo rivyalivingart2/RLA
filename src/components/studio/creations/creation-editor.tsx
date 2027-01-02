@@ -107,8 +107,8 @@ export function CreationEditor({ creation, pictures, designs, left, today, revis
 
       <Section id={ids.details} title="Details">
         <DesignField value={work.productId} onChange={(productId) => set({ productId })} designs={designs} error={error("details", /\bdesign\b/)} />
-        <Field label="Finished on" optionalText="optional" hint="Visitors see the month and the year. A new creation takes its place in the gallery by this day, the latest first." error={error("details", /\bfinish date\b/)} className="sm:max-w-64">
-          <Input type="date" max={today} value={work.completedOn ?? ""} onChange={(event) => set({ completedOn: event.target.value || null })} />
+        <Field label="Finished on" optionalText="optional" hint="Visitors see the month and the year. Until you change the order yourself, the gallery shows the latest first by this day. After that a new creation starts at the top." error={error("details", /\bfinish date\b/)}>
+          <Input type="date" className="sm:max-w-64" max={today} value={work.completedOn ?? ""} onChange={(event) => set({ completedOn: event.target.value || null })} />
         </Field>
         <Checkbox checked={work.featured} onChange={(event) => set({ featured: event.target.checked })}>
           Featured

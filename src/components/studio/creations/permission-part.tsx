@@ -35,7 +35,7 @@ type PermissionPartProps = {
 export function PermissionPart({ id, what, value, onChange, shown, today }: PermissionPartProps) {
   const error = (about: RegExp) => shown.find((problem) => about.test(problem));
   return (
-    <Section id={id} title="Permission" note="Only for Studio: visitors never see this part. All three are needed before it can be published.">
+    <Section id={id} title="Permission" note={`Only for Studio: visitors never see this part. All three are needed before it can be published. If the customer takes the permission back, the owner deletes this ${what} for good, at the foot of this page: hiding it keeps everything about them here.`}>
       <TextField label="Source" hint={hints[what].source} value={value.source} error={error(/^(Write the|The) source\b/)} onChange={(source) => onChange({ source })} max={consentLimits.source} required />
       <TextField label="Permission" hint={hints[what].permission} value={value.permission} error={error(/^(Write the|The) permission\b/)} onChange={(permission) => onChange({ permission })} max={consentLimits.permission} rows={3} required />
       <div className="flex flex-wrap items-end gap-2">

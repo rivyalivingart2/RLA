@@ -105,7 +105,7 @@ test("the library says how much room it has, and what is kept for customers", ()
   assert.match(line(240), /Nearly full: .*240 of 250 MB/);
   assert.match(line(250), /There is no room left: .*Another 50 MB is kept for customers/);
   assert.match(line(299.5), /250 of 250 MB used.*Customers cannot send photos with their orders either/);
-  assert.deepEqual([shows("image", true), shows("image", false), shows("video", false)], ["Design visualization", "Photo of a real finished piece", "Film of a real finished piece"]);
+  assert.deepEqual([shows("image", true), shows("image", false), shows("video", false)], ["Design visualization", "Real photograph", "Real film"]);
 });
 
 test("one line under a list of pieces says what their pictures are, and only photographs of real pieces carry a mark", () => {

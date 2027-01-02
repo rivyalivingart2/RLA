@@ -5,7 +5,7 @@ import { getProducts } from "@/features/products/queries";
 import type { Product } from "@/features/products/types";
 import type { Locale } from "@/i18n/config";
 import { arrivalRules, loadHomeSections, loadLiveSections, loadNewArrivals, type LiveSections } from "./load";
-import { arrangedSections, homeSectionDefs, savedSectionDoc, sectionFromDoc, type HomeSection } from "./sections";
+import { arrangedSections, savedSectionDoc, sectionFromDoc, type HomeSection } from "./sections";
 
 /**
  * The sections of the home page in their order, with their words in one
@@ -22,9 +22,7 @@ export async function getHomeSections(locale: Locale): Promise<HomeSection[]> {
   cacheTag("pages");
 
   if (process.env.DATABASE_URL) return loadHomeSections(getDb(), locale);
-  return arrangedSections([])
-    .filter(({ key }) => homeSectionDefs[key].ready)
-    .map(({ key }) => sectionFromDoc(key, savedSectionDoc(key, {}), {}, locale));
+  return arrangedSections([]).map(({ key }) => sectionFromDoc(key, savedSectionDoc(key, {}), {}, locale));
 }
 
 /**

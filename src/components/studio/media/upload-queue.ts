@@ -34,7 +34,7 @@ export type UploadRow = {
   unseen?: boolean;
   /** The description, as typed. */
   alt: string;
-  /** True for a design visualization, false for a real finished piece. Null until the person chooses. */
+  /** True for a design visualization, false for a real photograph or film. Null until the person chooses. */
   visualization: boolean | null;
   /** "Add to the library" was pressed, so what is missing is pointed out. */
   asked: boolean;

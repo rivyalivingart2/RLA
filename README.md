@@ -96,7 +96,7 @@ npm run dev                  # http://localhost:3000
 │   │   ├── saved/                  Saved pieces, kept in the visitor's browser
 │   │   ├── content/                Journal, questions and pages. records.ts drafts, publishes and restores them, the home
 │   │   │                           page's sections, creations and testimonials; docs.ts has their limits and what stops publishing;
-│   │   │                           rich-doc.ts says what a written text may hold
+│   │   │                           rich-doc.ts says what a written text may hold; privacy.ts finds what the privacy page lacks
 │   │   ├── home/                   The home page's sections (sections.ts), their order, and the new arrivals
 │   │   ├── creations/              Finished pieces: limits and checks (doc.ts), the customer's permission (consent.ts),
 │   │   │                           how pictures of any shape hang in rows (wall.ts)
@@ -106,10 +106,11 @@ npm run dev                  # http://localhost:3000
 │   │   ├── reviews/                Product reviews: sending, approving, showing
 │   │   ├── staff/                  Studio accounts, login, sessions, password links, activity log
 │   │   └── settings/               Contact details and the announcement
-│   │                               (in each folder, studio.ts and studio-actions.ts are what Studio does)
+│   │                               (in each folder, studio.ts and studio-actions.ts are what Studio does; the actions
+│   │                               of creations and testimonials are in content/studio-actions.ts, with all that has a draft)
 │   ├── db/                         schema.ts (all tables), migrate.ts, seed.ts, client.ts
 │   ├── i18n/                       config.ts (languages), dictionaries/{en,hi,gu}.json (fixed text)
-│   ├── lib/                        Small shared helpers (login session, site settings, contrast);
+│   ├── lib/                        Small shared helpers (login session, site settings, contrast, log.ts for what fails);
 │   │                               storage/ is the only place that knows where files are kept
 │   └── proxy.ts                    Guards /studio and sends "/" to the visitor's language
 ├── public/
@@ -121,7 +122,7 @@ npm run dev                  # http://localhost:3000
 │   ├── seed/                       Starting catalogue and draft content, loaded by `npm run db:setup`
 │   └── legacy/                     Old-site exports (never committed)
 ├── tests/unit/                     Database, catalogue, languages, design tokens, orders, staff, Studio, media, content, creations,
-│                                   testimonials, Instagram
+│                                   testimonials, Instagram. tests/helpers/ stands in for Neon and for the server of Next.js
 ├── tests/e2e/manual/               Hand-run browser checks on the local database (see its README)
 ├── docs/                           PLAN.md, HOSTING.md, ORDER-FLOW.md, TOOLS.md, DESIGN_REFERENCES.md, VISUAL_QA.md
 ├── .claude/skills/                 Design and development skills (see SKILLS.md)
@@ -148,7 +149,7 @@ Everything below is done in Studio, without touching the code. Staff save drafts
 | The announcement above the menu, and the contact details | Settings | Saved at once. Owner only |
 | Menus, button labels and other fixed words | In the code: `src/i18n/dictionaries/` | The home page's own words start here, until they are changed in Studio |
 
-When a customer takes the permission back, the owner opens the creation or the testimonial and presses Delete. Its text, its history and every name in the activity log go with it, and nothing of it can be brought back. Its pictures stay in the library until they are deleted there as well: the list names those that are used nowhere any more.
+When a customer takes the permission back, the owner opens the creation or the testimonial and presses Delete. Its text, its history and every name in the activity log go with it, and nothing of it can be brought back. Its pictures stay in the library until they are deleted there as well: the list names those that are used nowhere any more. The library and its lines in the activity log keep what a picture's description and caption say, so no customer's name belongs in them.
 
 ## Where pictures and videos live
 

@@ -3,11 +3,9 @@
 import type { ReactNode } from "react";
 import { ConfirmDialog } from "@/components/studio/confirm-dialog";
 import { dateTime } from "@/components/studio/format";
+import { noticeLink } from "@/components/studio/notice-link";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
-
-/** The look of a link inside a notice: underlined, and tall enough for a finger. */
-export const noticeLink = "inline-flex min-h-11 items-center text-accent-strong underline underline-offset-4";
 
 type TwoEditorsNoticeProps = {
   /** What was saved, as in "saved this product": a product, a picture, a video. */

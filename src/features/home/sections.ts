@@ -52,8 +52,6 @@ export type HomeSectionDef = {
   pictures: readonly HomePictureField[];
   canHide: boolean;
   canMove: boolean;
-  /** False for a section that is planned but not built: it is in no list and on no page yet. */
-  ready: boolean;
 };
 
 const heading = { max: 80, required: true } as const;
@@ -81,12 +79,11 @@ export const homeSectionDefs: Record<HomeSectionKey, HomeSectionDef> = {
     ],
     canHide: false,
     canMove: false,
-    ready: true,
   },
   creations: {
     key: "creations",
     name: "New creations",
-    about: "Finished pieces with their photographs, the newest first. A creation marked Featured comes before the others. It shows by itself once a creation is published.",
+    about: "Three finished pieces with their photographs: those marked Featured first, then the others in the order of the gallery. It shows by itself once a creation is published.",
     texts: [
       { key: "heading", label: "Heading", ...heading, own: (t) => t.home.creationsLead },
       { key: "accent", ...golden, own: (t) => t.home.creationsAccent },
@@ -96,7 +93,6 @@ export const homeSectionDefs: Record<HomeSectionKey, HomeSectionDef> = {
     pictures: [],
     canHide: true,
     canMove: true,
-    ready: true,
   },
   collections: {
     key: "collections",
@@ -109,7 +105,6 @@ export const homeSectionDefs: Record<HomeSectionKey, HomeSectionDef> = {
     pictures: [],
     canHide: true,
     canMove: true,
-    ready: true,
   },
   arrivals: {
     key: "arrivals",
@@ -124,7 +119,6 @@ export const homeSectionDefs: Record<HomeSectionKey, HomeSectionDef> = {
     pictures: [],
     canHide: true,
     canMove: true,
-    ready: true,
   },
   each: {
     key: "each",
@@ -139,7 +133,6 @@ export const homeSectionDefs: Record<HomeSectionKey, HomeSectionDef> = {
     pictures: [],
     canHide: true,
     canMove: true,
-    ready: true,
   },
   steps: {
     key: "steps",
@@ -159,7 +152,6 @@ export const homeSectionDefs: Record<HomeSectionKey, HomeSectionDef> = {
     pictures: [],
     canHide: true,
     canMove: true,
-    ready: true,
   },
   custom: {
     key: "custom",
@@ -174,7 +166,6 @@ export const homeSectionDefs: Record<HomeSectionKey, HomeSectionDef> = {
     pictures: [{ key: "picture", label: "Picture", hint: "Without one, the site takes a piece of flower preservation that is not shown elsewhere on the page." }],
     canHide: true,
     canMove: true,
-    ready: true,
   },
   testimonials: {
     key: "testimonials",
@@ -189,7 +180,6 @@ export const homeSectionDefs: Record<HomeSectionKey, HomeSectionDef> = {
     pictures: [],
     canHide: true,
     canMove: true,
-    ready: true,
   },
   instagram: {
     key: "instagram",
@@ -204,7 +194,6 @@ export const homeSectionDefs: Record<HomeSectionKey, HomeSectionDef> = {
     pictures: [],
     canHide: true,
     canMove: true,
-    ready: true,
   },
   journal: {
     key: "journal",
@@ -219,7 +208,6 @@ export const homeSectionDefs: Record<HomeSectionKey, HomeSectionDef> = {
     pictures: [],
     canHide: true,
     canMove: true,
-    ready: true,
   },
 };
 

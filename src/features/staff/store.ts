@@ -3,6 +3,7 @@ import type { Db } from "@/db/client";
 import { activityLog, loginAttempts, staff, staffRequests, staffSessions, type StaffRole } from "@/db/schema";
 import { hashPassword, verifyPassword } from "@/lib/auth/passwords";
 import { hashToken, newToken } from "@/lib/auth/tokens";
+import { logFailure } from "@/lib/log";
 
 /** Section 11 of the plan. Times are in milliseconds. */
 export const sessionRules = {
@@ -181,6 +182,6 @@ export async function logActivity(db: Db, by: Staff, action: string, summary: st
   try {
     await db.insert(activityLog).values({ staffId: by.id, staffName: by.name, action, summary, entityType: entity?.type, entityId: entity?.id });
   } catch (error) {
-    console.error(`The activity line for ${action} could not be written`, error);
+    logFailure(`The activity line for ${action} could not be written`, error);
   }
 }

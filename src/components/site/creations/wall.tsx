@@ -26,6 +26,17 @@ export type Place = {
   sizes: string;
 };
 
+/**
+ * The rows of a grid with words beside a picture, which spans all five. What
+ * stands in the three in the middle is in the middle of the picture's height:
+ * the first and the last share the room that is left. Once the words need more
+ * than the picture there is none, and they begin level with it.
+ */
+export const centredRows = {
+  wide: "lg:grid-rows-[minmax(0,1fr)_auto_auto_auto_minmax(0,1fr)]",
+  tablet: "md:max-lg:grid-rows-[minmax(0,1fr)_auto_auto_auto_minmax(0,1fr)]",
+};
+
 /** The look of a picture's frame. It has the picture's own shape, and from a tablet up it grows a little, so that both ends of a row are level. */
 export const frameClass = "relative block w-full shrink-0 aspect-(--shape) overflow-hidden rounded-(--radius-image) border border-line bg-surface md:shrink md:grow";
 /** What a picture does under the cursor. The button or link around it has the class `group`. */
@@ -45,16 +56,18 @@ type WallGroupProps = {
   share?: Pick<Share, "wide" | "tablet">;
   /** The first of the page: on a phone its pictures stand under each other. */
   first?: boolean;
+  /** The places of films that are played where they hang. On a phone such a one has the whole width. */
+  films?: ReadonlySet<number>;
   draw: (place: Place) => ReactNode;
   className?: string;
 };
 
 /** One to three pictures that hang together. */
-function WallGroup({ group, shapes, share = { wide: 1, tablet: 1 }, first = false, draw, className }: WallGroupProps) {
+function WallGroup({ group, shapes, share = { wide: 1, tablet: 1 }, first = false, films, draw, className }: WallGroupProps) {
   const { kind, from, ratio, pair } = group;
   const [a = 1, b = 1] = shapes.slice(from, from + 2);
-  // Two upright ones stand side by side on a phone too.
-  const narrow = kind === "two" && !first && a < 1 && b < 1;
+  // Two upright photographs stand side by side on a phone too.
+  const narrow = kind === "two" && !first && a < 1 && b < 1 && !films?.has(from) && !films?.has(from + 1);
 
   const cell = (offset: number, part: number, phone: number, style: string, small = false) => {
     const shape = shapes[from + offset];
@@ -84,21 +97,26 @@ function WallGroup({ group, shapes, share = { wide: 1, tablet: 1 }, first = fals
   );
 }
 
-type WallRowProps = Pick<WallGroupProps, "shapes" | "draw"> & {
+type WallRowProps = Pick<WallGroupProps, "shapes" | "films" | "draw"> & {
   row: Row;
+  /** A line under the pictures of an open row, before the closing words. */
+  note?: ReactNode;
   /** The closing words. Only an open row draws them: they fill the rest of it. */
   closing: ReactNode;
 };
 
-/** One row of the wall. */
-export function WallRow({ row, shapes, draw, closing }: WallRowProps) {
+/** One row of the wall. The closing words of an open one stand beside its pictures from 1024 px, and under them below that. */
+export function WallRow({ row, shapes, films, draw, note, closing }: WallRowProps) {
   const width = row.open ? besideWords(row.ratio) : 1;
+  // A single upright picture would leave a third of a tablet empty, so the closing words stand beside it there too.
+  const beside = row.open && row.groups.length === 1 && row.ratio < 1;
   const groups = row.groups.map((group) => (
     <WallGroup
       key={group.from}
       group={group}
       shapes={shapes}
-      share={{ wide: (width * group.ratio) / row.ratio, tablet: 1 }}
+      films={films}
+      share={{ wide: (width * group.ratio) / row.ratio, tablet: beside ? 0.56 : 1 }}
       draw={draw}
       className="lg:min-w-0 lg:flex-[calc(var(--ratio)*10)_1_0]"
     />
@@ -107,10 +125,16 @@ export function WallRow({ row, shapes, draw, closing }: WallRowProps) {
   if (!row.open) return <div className={cn(line, "mt-7 lg:mt-8")}>{groups}</div>;
   return (
     <div
-      className="mt-7 flex flex-col gap-7 lg:mt-8 lg:grid lg:grid-cols-[min(66%,calc(var(--row)*var(--hang)))_minmax(0,1fr)] lg:gap-14 lg:[--hang:clamp(27rem,68svh,40rem)]"
+      className={cn(
+        "mt-7 flex flex-col gap-7 lg:mt-8 lg:grid lg:grid-cols-[min(66%,calc(var(--row)*var(--hang)))_minmax(0,1fr)] lg:gap-14 lg:[--hang:clamp(27rem,68svh,40rem)]",
+        beside && "md:max-lg:grid md:max-lg:grid-cols-[min(56%,calc(var(--row)*38rem))_minmax(0,1fr)] md:max-lg:gap-8",
+      )}
       style={{ "--row": row.ratio } as CSSProperties}
     >
-      <div className={line}>{groups}</div>
+      <div>
+        <div className={line}>{groups}</div>
+        {note}
+      </div>
       {closing}
     </div>
   );
@@ -126,10 +150,8 @@ type WordsBesideProps = {
   draw: (place: Place) => ReactNode;
   /** The heading and what belongs to it. */
   words: ReactNode;
-  /** What stands at the foot of the left side, and on a phone under the pictures. Without it the words have the whole side. */
+  /** What follows the words, such as a button. On a phone it stands under the pictures. */
   foot?: ReactNode;
-  /** The words and the foot stand together in the middle of the height, rather than at its two ends. */
-  middle?: boolean;
   /** How high the pictures hang: `gallery` on the page of the finished pieces, `section` as one section among others. */
   height?: "gallery" | "section";
 };
@@ -139,30 +161,35 @@ const heights = {
   section: "lg:[--hang:clamp(24rem,62svh,35rem)] md:max-lg:[--hang:34rem] md:max-lg:[--most:50%]",
 };
 
-/** Words at the left and the first pictures at the right, hung from the same line. On a tablet only where the pictures are upright; else, and on a phone, under each other. */
-export function WordsBeside({ group, shapes, draw, words, foot, middle = false, height = "gallery" }: WordsBesideProps) {
+/**
+ * Words at the left and the first pictures at the right. The words and what
+ * follows them stand together in the middle of the pictures' height, so no
+ * empty column is left between them. On a tablet side by side only where the
+ * pictures are upright; else, and on a phone, under each other.
+ */
+export function WordsBeside({ group, shapes, draw, words, foot, height = "gallery" }: WordsBesideProps) {
   const upright = group.ratio <= 1;
   return (
     <div
       className={cn(
-        "flex flex-col gap-7 lg:grid lg:grid-cols-[minmax(0,1fr)_min(66%,calc(var(--ratio)*var(--hang)))] lg:gap-x-14",
-        upright && "md:max-lg:grid md:max-lg:grid-cols-[minmax(0,1fr)_min(var(--most),calc(var(--ratio)*var(--hang)))] md:max-lg:gap-x-8",
-        middle ? "lg:grid-rows-[1fr_auto_1fr] lg:gap-y-6" : "lg:grid-rows-[auto_1fr] lg:gap-y-4",
-        upright && (middle ? "md:max-lg:grid-rows-[1fr_auto_1fr] md:max-lg:gap-y-6" : "md:max-lg:grid-rows-[auto_1fr] md:max-lg:gap-y-4"),
+        "flex flex-col gap-7 lg:grid lg:grid-cols-[minmax(0,1fr)_min(66%,calc(var(--ratio)*var(--hang)))] lg:gap-x-14 lg:gap-y-0",
+        upright && "md:max-lg:grid md:max-lg:grid-cols-[minmax(0,1fr)_min(var(--most),calc(var(--ratio)*var(--hang)))] md:max-lg:gap-x-8 md:max-lg:gap-y-0",
+        centredRows.wide,
+        upright && centredRows.tablet,
         heights[height],
       )}
       style={{ "--ratio": group.ratio } as CSSProperties}
     >
-      <div className={cn("@container reveal flex flex-col", middle && "lg:self-end", middle && upright && "md:self-end", !foot && "lg:row-span-2", !foot && upright && "md:row-span-2")}>{words}</div>
+      <div className={cn("@container reveal lg:row-start-2", upright && "md:row-start-2")}>{words}</div>
       <WallGroup
         group={group}
         shapes={shapes}
         share={{ wide: besideWords(group.ratio), tablet: upright ? Math.min(0.56, group.ratio * 0.86) : 1 }}
         first
         draw={draw}
-        className={cn("reveal lg:col-start-2 lg:row-start-1 lg:self-start", upright && "md:col-start-2 md:row-start-1 md:self-start", middle ? "lg:row-span-3" : "lg:row-span-2", upright && (middle ? "md:row-span-3" : "md:row-span-2"))}
+        className={cn("reveal lg:col-start-2 lg:row-[1/-1] lg:self-start", upright && "md:col-start-2 md:row-[1/-1] md:self-start")}
       />
-      {foot ? <div className={cn("lg:col-start-1 lg:row-start-2", upright && "md:col-start-1 md:row-start-2", middle ? "lg:self-start" : "lg:self-end", upright && (middle ? "md:self-start" : "md:self-end"))}>{foot}</div> : null}
+      {foot ? <div className={cn("lg:col-start-1 lg:row-start-3 lg:mt-6", upright && "md:col-start-1 md:row-start-3 md:mt-6")}>{foot}</div> : null}
     </div>
   );
 }

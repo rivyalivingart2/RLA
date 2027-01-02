@@ -10,7 +10,7 @@ This site has its own database and does not connect to the previous one. `npm ru
 |---|---|---|
 | `faqs.json` | 120 questions and answers in 12 topics | The previous website's repository (`docs/editorial-production/m9/batches`, commit `2c3c0531773b`) |
 | `journal.json` | 120 journal articles in the same 12 topics | Same place |
-| `pages.json` | Four policy pages: delivery, returns, privacy, terms | The previous website's `src/lib/operating-policies.ts`, with the privacy page corrected for this site (host, cookies, the contact map) |
+| `pages.json` | Four policy pages: delivery, returns, privacy, terms | The previous website's `src/lib/operating-policies.ts`, with the privacy page corrected for this site (host, cookies, the contact map, Instagram posts, and published words and photographs of customers). The last two are also in the code, for the owner to copy into a page that was loaded before them: `src/features/instagram/rules.ts` and `src/features/creations/consent.ts` |
 | | Three information pages: Our story (`about`), Process, Materials and care | The previous website's `src/lib/shop-editorial.ts`, word for word. Materials and care joins its Materials page and its Care page |
 | `settings.json` | Phone, email, WhatsApp number, Instagram link, address, visiting hours, reply time and map for the contact page | Given by the owner on 31 December 2026. The address is the one on the owner's Google Maps listing, read that day |
 

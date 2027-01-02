@@ -11,7 +11,7 @@ import { listHref } from "./consent-doc";
  * are the pictures that are used nowhere once it is deleted: the list names
  * them afterwards, and it says nothing of the customer.
  */
-export function consentActions<K extends ConsentKind>(kind: K, record: { id: string; slug: string }, left: LeftPicture[]): EditorActions<RecordDocs[K]> {
+export function consentActions<K extends ConsentKind>(kind: K, record: { id: string }, left: LeftPicture[]): EditorActions<RecordDocs[K]> {
   return {
     ...recordActions(kind, record),
     remove: async () => {

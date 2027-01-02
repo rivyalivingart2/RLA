@@ -14,7 +14,7 @@ import { uploadLimits } from "@/features/media/rules";
 import { loginEnded } from "@/lib/auth/constants";
 import { cn } from "@/lib/utils";
 import { heldNews, missingIn, type UploadQueue, type UploadRow } from "./upload-queue";
-import { filmsPlace, shows } from "./words";
+import { filmsPlace, mayBeReal, shows } from "./words";
 
 type UploadItemProps = {
   row: UploadRow;
@@ -168,12 +168,12 @@ function Progress({ row: { phase, percent, size }, crowded }: { row: UploadRow; 
 
 type ShowsProps = { id: string; film: boolean; value: boolean | null; error?: string; onChange: (visualization: boolean) => void };
 
-/** Whether the file is a design visualization or a real piece. Nothing is chosen at first, because only the person knows. */
+/** Whether the file is a design visualization or a real photograph. Nothing is chosen at first, because only the person knows. */
 function Shows({ id, film, value, error, onChange }: ShowsProps) {
   const kind = film ? "video" : "image";
   const choices = [
     { is: true, name: shows(kind, true), means: "Made on a computer. Visitors see these words with it." },
-    { is: false, name: shows(kind, false), means: "The piece exists and looks like this. Visitors are not told it is a design, so it must be true." },
+    { is: false, name: shows(kind, false), means: mayBeReal(kind) },
   ];
   return (
     <fieldset aria-describedby={error ? `${id}-shows` : undefined} className="min-w-0">

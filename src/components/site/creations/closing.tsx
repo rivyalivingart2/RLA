@@ -1,3 +1,4 @@
+import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { buttonVariants } from "@/components/ui/button";
@@ -5,10 +6,10 @@ import type { Dictionary } from "@/i18n/dictionaries";
 
 type Texts = { t: Dictionary; href: (path: string) => string };
 
-/** "Would you like one of your own?", in the size its place has room for. The golden words stay on one line. */
+/** "Would you like one of your own?", in the size of a section's heading wherever it stands: larger, it would be louder than the name of the piece. The golden words stay on one line. */
 function Question({ t }: { t: Dictionary }) {
   return (
-    <h2 className="max-w-[14ch] @min-[36rem]:text-(length:--text-display)">
+    <h2 className="max-w-[14ch]">
       {t.creations.closingLead} <span className="accent-words whitespace-nowrap">{t.creations.closingAccent}</span>
     </h2>
   );
@@ -19,11 +20,11 @@ type ClosingProps = Pick<Texts, "t"> & {
   children: ReactNode;
 };
 
-/** The closing words in the last row of the wall: the question at its top, the buttons at its foot. */
+/** The closing words in the last row of the wall: the question and the buttons together, in the middle beside the pictures. */
 export const ClosingInRow = ({ t, children }: ClosingProps) => (
-  <div className="@container flex flex-col gap-6">
+  <div className="flex flex-col justify-center gap-6">
     <Question t={t} />
-    <div className="lg:mt-auto">{children}</div>
+    <div>{children}</div>
   </div>
 );
 
@@ -52,7 +53,19 @@ export function OrderCall({ t, href }: Texts) {
   );
 }
 
-/** The same at the page of one piece: a chat about it, and the order form. Without a WhatsApp number the form is the main way. */
+/** The end of a short page of one piece. The buttons of `AskForOne` are still on the screen there, so this leads on to the designs. */
+export function ShopCall({ t, href }: Texts) {
+  return (
+    <>
+      <p className="mb-5 max-w-sm text-muted">{t.creations.closingDesigns}</p>
+      <Link href={href("/shop")} className={buttonVariants({ variant: "outline" })}>
+        {t.creations.shop} <ArrowRight className="nudge" aria-hidden="true" />
+      </Link>
+    </>
+  );
+}
+
+/** The way to one like it, at the page of one piece: a chat about it, and the order form. Without a WhatsApp number the form is the main way. */
 export function AskForOne({ t, href, whatsapp }: Texts & { whatsapp?: string }) {
   return (
     <div className="flex flex-wrap gap-3">

@@ -132,10 +132,11 @@ export async function setProductStatusAction(formData: FormData): Promise<Action
   const taxonomy = await listTaxonomy(getDb(), owner);
   const changed = await setProductStatus(getDb(), owner, ids, status);
   if (changed === "forbidden") return { error: "Only the owner can hide or show products." };
+  // Also when nothing was left to change: the answer to an earlier press may have been lost on the way.
+  updateTag("catalogue");
   if (changed.length === 0) {
     return { error: status === "hidden" ? "None of these products is published, so there was nothing to hide." : "None of these could be shown again. A product that was never published is published from its own page." };
   }
-  updateTag("catalogue");
   await logActivity(getDb(), owner, "product.status", `${status === "hidden" ? "Hidden from" : "Shown again on"} the website: ${namesOf(changed)}`, changed.length === 1 ? { type: "product", id: changed[0].id } : undefined);
   const skipped = changed.length < ids.length ? ` ${ids.length - changed.length} stayed as they were.` : "";
   if (status === "hidden") return { done: `${counted(changed.length)} now hidden from the website.${skipped}` };

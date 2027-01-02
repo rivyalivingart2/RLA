@@ -17,6 +17,11 @@ test("Hindi and Gujarati only translate texts that exist in English", () => {
   }
 });
 
+test("every word of the menu is translated, so that no menu is half English", () => {
+  const menu = Object.keys(translationFiles.en.nav).sort();
+  for (const language of ["hi", "gu"] as const) assert.deepEqual(Object.keys(translationFiles[language].nav).sort(), menu, language);
+});
+
 test("a text that is not translated yet is shown in English", () => {
   assert.equal(getDictionary("hi").nav.contact, "संपर्क");
   assert.equal(getDictionary("gu").nav.contact, "સંપર્ક");

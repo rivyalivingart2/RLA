@@ -150,7 +150,7 @@ export function UploadArea({ uploads, only, quiet = false, label = "Choose files
                 Mark the rest as design visualizations
               </Button>
               <Button variant="outline" size="sm" className="min-h-11" onClick={() => queue.markRest(false)}>
-                Mark the rest as real finished pieces
+                Mark the rest as real photographs{only ? "" : " and films"}
               </Button>
             </div>
           ) : null}

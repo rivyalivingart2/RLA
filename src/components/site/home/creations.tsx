@@ -12,8 +12,7 @@ type CreationsProps = HomeSectionProps & {
 
 /**
  * The newest finished pieces: one row of the wall, with the words at its left.
- * With a single piece the words stand in the middle beside it, and the button
- * leads to the piece itself.
+ * With a single piece the button leads to the piece itself.
  */
 export function Creations({ section: { texts }, pieces, t, href }: CreationsProps) {
   const alone = pieces.length === 1;
@@ -24,7 +23,6 @@ export function Creations({ section: { texts }, pieces, t, href }: CreationsProp
           pieces={pieces}
           href={href}
           t={t}
-          middle={alone}
           words={
             <>
               <h2 id="creations">

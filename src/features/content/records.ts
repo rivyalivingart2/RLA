@@ -16,6 +16,7 @@ import { slugify } from "@/features/products/types";
 import type { Staff } from "@/features/staff/store";
 import { changedTestimonialParts, testimonialDocSchema, testimonialPhotoProblems, testimonialProblems, type TestimonialDoc } from "@/features/testimonials/doc";
 import { languageName, locales } from "@/i18n/config";
+import { logFailure } from "@/lib/log";
 import { wasStopped } from "@/lib/storage";
 import {
   changedFaqParts,
@@ -503,6 +504,25 @@ async function withPictures<K extends RecordKind>(db: Db, kind: K, record: Store
   return { ...record, kind, draft, ...(record.draft !== null && !draft ? { unreadableDraft: true } : {}), pictures };
 }
 
+/** True in the database where the waiting draft of a creation or a testimonial holds the picture that a line of the activity log is about. */
+const draftHolds: Partial<Record<StatusKind, SQL>> = {
+  creation: sql`${creations.draft}->'doc'->'pictures' ? ${activityLog.entityId}`,
+  testimonial: sql`${testimonials.draft}->'doc'->>'photoId' = ${activityLog.entityId}`,
+};
+
+/**
+ * When a record changed last, for its list. Of a creation or a testimonial
+ * the words of its pictures count as well: they are the library's, staff may
+ * change them while nothing published shows them, and nothing else would tell
+ * the owner, who read the draft yesterday, that it reads otherwise today.
+ */
+function changedLast(kind: StatusKind): SQL<Date> {
+  const { table } = tableOf(kind);
+  const holds = draftHolds[kind];
+  const ofPictures = holds ? sql`(select max(${activityLog.createdAt}) from ${activityLog} where ${activityLog.entityType} = 'media' and ${activityLog.action} = 'media.edit' and ${holds})` : sql`null`;
+  return sql<Date>`greatest(${table.updatedAt}, ${ofPictures})`.mapWith(table.updatedAt);
+}
+
 /**
  * The columns that the list of any kind reads, and a way to one English text
  * of a waiting draft. The long texts stay in the database: a list of 120
@@ -520,7 +540,7 @@ export function listColumns(kind: StatusKind) {
       hasDraft: sql<boolean>`${table.draft} is not null`,
       draftBy: sql<string | null>`${table.draft}->'savedBy'->>'name'`,
       publishedAt: table.publishedAt,
-      updatedAt: table.updatedAt,
+      updatedAt: changedLast(kind),
     },
   };
 }
@@ -840,8 +860,10 @@ export async function publishRecord<K extends RecordKind>(db: Db, staff: Staff, 
   }
 }
 
-/** What became of the ticked records: the ones that changed, and those that could not be published, each with the reasons. Titles are in English; a testimonial goes by the customer's name, for the screen and never for the activity log. */
-export type StatusResult = { changed: { id: string; slug: string; title: string }[]; refused: { slug: string; title: string; problems: string[] }[] };
+/** One of them: its id, its address (the id again for a testimonial) and its title in English. A testimonial goes by the customer's name, for the screen and never for the activity log. */
+type Ticked = { id: string; slug: string; title: string };
+/** What became of the ticked records: the ones that changed, and those that could not be published, each with the reasons. */
+export type StatusResult = { changed: Ticked[]; refused: (Ticked & { problems: string[] })[] };
 
 const titleOf = (doc: RecordDocs[StatusKind]) => ("question" in doc ? doc.question.en : "authorName" in doc ? doc.authorName : doc.title.en);
 
@@ -854,7 +876,7 @@ export async function countRecords(db: Db, staff: Staff, kind: StatusKind): Prom
 type StatusOptions = {
   now?: Date;
   /**
-   * The version of each ticked record, by its `slug`, as the list showed it.
+   * The version of each ticked record, by its id, as the list showed it.
    * With it, a record that somebody has saved since is not published: the
    * owner has neither seen those words nor been asked about them. Without it
    * the records are published as they are now.
@@ -863,9 +885,11 @@ type StatusOptions = {
 };
 
 /**
- * Publishes, hides or returns to draft the ticked records of one kind, by
- * their addresses (a testimonial by its id, as in `slug`). Only the owner may.
- * Those that are in that state already are left alone.
+ * Publishes, hides or returns to draft the ticked records of one kind. Only
+ * the owner may. Those that are in that state already are left alone. They go
+ * by their ids, because an address may have changed since the list was opened:
+ * hiding is the quick way to take a customer's piece off the website, so it
+ * must never miss one unnoticed.
  *
  * However many are ticked, those without a saved draft change in one
  * statement. Publishing a record with a saved draft publishes that draft, as
@@ -877,12 +901,12 @@ type StatusOptions = {
  * testimonial whose picture was called a design visualization meanwhile stays
  * hidden and is named among the refused.
  */
-export async function setRecordStatus(db: Db, staff: Staff, kind: StatusKind, slugs: string[], status: ContentStatus | "shown", { now = new Date(), seen }: StatusOptions = {}): Promise<StatusResult | "forbidden"> {
+export async function setRecordStatus(db: Db, staff: Staff, kind: StatusKind, ids: string[], status: ContentStatus | "shown", { now = new Date(), seen }: StatusOptions = {}): Promise<StatusResult | "forbidden"> {
   if (staff.role !== "owner") return "forbidden";
-  const asked = slugs.filter((slug) => mayBeIn(kind, slug));
+  const asked = ids.filter(isUuid);
   if (asked.length === 0) return { changed: [], refused: [] };
   const { table, address } = tableOf(kind);
-  const ticked = inArray(address, asked);
+  const ticked = inArray(table.id, asked);
   const title = { page: sql<string>`${pages.title}->>'en'`, post: sql<string>`${blogPosts.title}->>'en'`, faq: sql<string>`${faqs.question}->>'en'`, creation: sql<string>`${creations.title}->>'en'`, testimonial: testimonials.authorName }[kind];
   const shape = { id: table.id, slug: sql<string>`${address}::text`, title };
 
@@ -897,13 +921,13 @@ export async function setRecordStatus(db: Db, staff: Staff, kind: StatusKind, sl
     if (!isReal) return { changed: await change, refused: [] };
     // Holds the pictures first, so that none of them is called a design visualization in the same moment.
     const [, changed, left] = await db.batch([db.execute(isReal.hold(ticked)), change, db.select(shape).from(table).where(and(ticked, hidden))]);
-    return { changed, refused: left.map(({ slug, title: name }) => ({ slug, title: name, problems: [isReal.problem] })) };
+    return { changed, refused: left.map((row) => ({ ...row, problems: [isReal.problem] })) };
   }
 
   const waiting = await readMany(db, kind, and(ticked, or(ne(table.status, "published"), sql`${table.draft} is not null`)));
   const nameOf = (record: Stored<StatusKind>) => titleOf(draftOf(kind, record)?.doc ?? record.published);
-  const refuse = (record: Stored<StatusKind>, problems: string[]) => ({ slug: record.slug, title: nameOf(record), problems });
-  const isUnseen = (record: Stored<StatusKind>) => seen !== undefined && seen.get(record.slug) !== record.version;
+  const refuse = (record: Stored<StatusKind>, problems: string[]) => ({ id: record.id, slug: record.slug, title: nameOf(record), problems });
+  const isUnseen = (record: Stored<StatusKind>) => seen !== undefined && seen.get(record.id) !== record.version;
   const refused = waiting.filter(isUnseen).map((record) => refuse(record, [savedSince]));
   const known = waiting.filter((record) => !isUnseen(record));
 
@@ -933,7 +957,7 @@ export async function setRecordStatus(db: Db, staff: Staff, kind: StatusKind, sl
   for (const record of known.filter((item) => !isPlain(item))) {
     const result = await publishRecord(db, staff, kind, record.id, record.version, now).catch((error: unknown) => {
       // What was published before this one is on the website by now, so the rest must still be told about it.
-      console.error(`The ${kind} ${record.slug} could not be published`, error);
+      logFailure(`The ${kind} ${record.id} could not be published`, error);
       return undefined;
     });
     if (result?.ok) changed.push({ id: record.id, slug: record.slug, title: nameOf(record) });
@@ -1079,7 +1103,7 @@ export async function logConsentRecord(db: Db, by: Staff, kind: ConsentKind, id:
       insert into ${activityLog} (staff_id, staff_name, action, summary, entity_type, entity_id)
       select ${by.id}::uuid, ${by.name}, ${action}, ${summary}, ${kind}, held.id::text from (select ${table.id} from ${table} where ${table.id} = ${id} for key share) as held`);
   } catch (error) {
-    console.error(`The activity line for ${action} could not be written`, error);
+    logFailure(`The activity line for ${action} could not be written`, error);
   }
 }
 

@@ -108,7 +108,7 @@ test("a picture chosen in the window is known as the server would describe it", 
   const film = asCreationPicture(media(4, { kind: "video", src: null, srcSet: undefined, videoSrc: "/uploads/4/video.webm" }));
   assert.deepEqual([film.picture, film.film], [null, { src: "/uploads/4/video.webm" }]);
   assert.equal(asThumb(film).src, null);
-  assert.equal(shows("video", false), "Film of a real finished piece");
+  assert.equal(shows("video", false), "Real film");
   assert.equal(asPhoto(media(1, { src: null })), undefined, "a photo that cannot be shown is none");
 });
 

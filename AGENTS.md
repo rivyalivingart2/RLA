@@ -28,6 +28,7 @@ One Next.js project: the public website under `src/app/[locale]/(site)` (address
 - Never put test orders or test data in the live database. Use the throwaway local database (`npm run db:local`, see `docs/ORDER-FLOW.md`), a Neon branch, or the in-memory test database.
 - Only one AI tool changes the code at a time. Work on a branch; a code change never deletes existing data, addresses, prices or images.
 - Secrets (passwords, connection strings, keys) never go in code, chat or GitHub.
+- Server code reports a failure with `logFailure()` from `src/lib/log.ts`, never `console.error`: a database error carries what was typed, such as a customer's name, into the host's log.
 - Out of scope: online payments, customer accounts, PDF quotations, newsletter, copying products or prices from other websites.
 - Order form, photo, privacy, Studio role and login rules are in sections 6, 7 and 11 of the plan. Validate every form and server action with Zod on the server.
 - Written content (journal, FAQs, policy and information pages) lives in the database and is edited in Studio. A draft is shown, marked as a draft, only while the site is private (`SITE_INDEXABLE` not `true`); once the site is open only published content is shown. The starting drafts are in `db/seed/content` and are loaded only where the database has nothing.

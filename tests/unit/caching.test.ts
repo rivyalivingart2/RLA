@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { globSync, readFileSync } from "node:fs";
 import { test } from "node:test";
+import { pictureTags } from "../../src/features/media/studio";
 
 /*
  * What the website keeps of the database it keeps for a day (docs/HOSTING.md,
@@ -23,6 +24,13 @@ test("everything that is kept for a day is cleared by a change in Studio", () =>
       for (const tag of tags) assert.ok(actions.some((action) => action.code.includes(`"${tag}"`)), `no action of Studio clears "${tag}"`);
     }
   }
+});
+
+test("a description or caption changed in the library is cleared wherever visitors read it", () => {
+  // The products and collections, the articles, the pages with the home page, the finished pieces, and the customers' photos.
+  assert.deepEqual([...pictureTags].sort(), ["catalogue", "creations", "journal", "pages", "testimonials"]);
+  const saves = actions.filter(({ code }) => code.includes("updateMedia(") && code.includes("for (const tag of pictureTags) updateTag(tag);"));
+  assert.equal(saves.length, 1);
 });
 
 test("a build never takes the answers of the database from the build before it", () => {

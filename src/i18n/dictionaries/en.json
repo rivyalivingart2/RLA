@@ -36,7 +36,8 @@
     "seeDetails": "See full details",
     "close": "Close",
     "previous": "Previous picture",
-    "next": "Next picture"
+    "next": "Next picture",
+    "place": "{number} of {total}"
   },
   "notFound": {
     "title": "Page not found",
@@ -136,7 +137,7 @@
   "product": {
     "breadcrumb": "Breadcrumb",
     "visualizationNote": "Design visualization, for reference only. Not a photograph of a completed customer project.",
-    "visualizationNoteMixed": "The marked pictures are design visualizations, for reference only. They are not photographs of a completed customer project.",
+    "visualizationNoteMixed": "Design visualizations are for reference only. They are not photographs of a completed customer project.",
     "reference": "Reference",
     "category": "Category",
     "material": "Material",
@@ -169,6 +170,7 @@
     "closingLead": "Would you like one",
     "closingAccent": "of your own?",
     "closingBody": "Tell us what you would like made or preserved.",
+    "closingDesigns": "Choose a design from the shop as your starting point. Each one is made to order.",
     "order": "Start a custom order",
     "shop": "See the shop",
     "finished": "Finished in {month}.",
