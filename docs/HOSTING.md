@@ -57,7 +57,7 @@ Neon's free plan allows 5 GB of network traffic a month for the whole project (N
 | `DATABASE_URL` | Connection string of the `rla-website` Neon project. Mark it secret. |
 | `NEXT_PUBLIC_SITE_URL` | The site's public address, no trailing slash. |
 | `WHATSAPP_NUMBER` | Shop WhatsApp number, digits with country code. |
-| `SESSION_SECRET` | Long random string for Studio logins (needed from phase 4). |
+| `SESSION_SECRET` | Long random string. It hides visitors' network addresses in the hourly limits, and seals what is searched for in Orders while it stands in the address. Changing it logs nobody out; old links with a search then show every order. |
 | `SITE_INDEXABLE` | Leave unset until launch. Set to `true` only when the owner opens the site to Google; until then every page is closed to search engines. |
 
 ## Deploy on Netlify

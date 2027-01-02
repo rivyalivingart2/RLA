@@ -45,8 +45,8 @@ export function CardFace({ card, handle, foot, copy = false, className }: FacePr
       </div>
       <div className="flex items-center justify-between gap-2">
         <span className="min-w-0 truncate text-(length:--text-small) text-muted">
-          <span className="sr-only">Assigned to </span>
-          {card.assignedName ?? "No one"}
+          {card.assignedName ? <span className="sr-only">Assigned to </span> : null}
+          {card.assignedName ?? "Not assigned"}
         </span>
         {foot}
       </div>
@@ -58,8 +58,8 @@ const handleLook = "grid size-11 shrink-0 place-items-center rounded-(--radius-b
 const Grip = () => <GripVertical aria-hidden="true" className="size-5" />;
 const footLook = "flex min-h-11 items-center px-2 text-(length:--text-small) whitespace-nowrap";
 
-/** The copy of a card that is being carried. */
-export const CarriedCard = ({ card }: { card: Card }) => (
+/** The copy of a card that is being carried. `to` is the name of the column it is over, unless that is its own. */
+export const CarriedCard = ({ card, to }: { card: Card; to?: string }) => (
   <CardFace
     copy
     card={card}
@@ -68,7 +68,7 @@ export const CarriedCard = ({ card }: { card: Card }) => (
         <Grip />
       </span>
     }
-    foot={<span className={cn(footLook, "font-semibold")}>Move to</span>}
+    foot={<span className={cn(footLook, "font-semibold", to && "text-accent-strong")}>{to ? `To ${to}` : "Move to"}</span>}
   />
 );
 
@@ -102,7 +102,7 @@ export function BoardCard({ card, sending, lifted, onHandleKey, onHandleBlur, on
     <li ref={setNodeRef} data-card={card.orderCode} aria-busy={sending || undefined} onMouseDown={onMouseDown} className={cn(sending ? "opacity-60" : "pointer-fine:cursor-grab", isDragging && "opacity-40")}>
       <CardFace
         card={card}
-        className={lifted ? "outline-2 outline-accent" : undefined}
+        className={lifted ? "outline-2 -outline-offset-2 outline-accent" : undefined}
         handle={
           // While the card cannot be moved the handle stays, so that the keyboard does not lose its place.
           <button

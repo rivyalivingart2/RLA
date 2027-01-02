@@ -65,8 +65,8 @@ export type OrderEvent = {
 
 export type ApprovalStanding = {
   item: ApprovalItem;
-  /** The approval that holds now: on which day (YYYY-MM-DD), how, and who wrote it down. Null while the item is not approved. */
-  approved: { on: string; how: ApprovalWay; by: string | null } | null;
+  /** The approval that holds now: on which day (YYYY-MM-DD), how, and who wrote it down. `startOn` is the day agreed for the start, if it was written down with the start date. Null while the item is not approved. */
+  approved: { on: string; how: ApprovalWay; by: string | null; startOn?: string } | null;
   /** Why an approval that was there no longer holds: the agreed price changed, or somebody opened the item again. */
   lapsed: "price" | "reopened" | null;
 };
@@ -85,8 +85,8 @@ export function approvalStanding(events: Pick<OrderEvent, "details" | "by" | "cr
   let approvedPrice: number | null = null;
   for (const { details, by } of [...events].sort((one, other) => one.createdAt.getTime() - other.createdAt.getTime())) {
     if (details?.kind === "approved") {
-      const { on, how } = details;
-      for (const item of details.items) if (standing.has(item)) standing.set(item, { item, approved: { on, how, by }, lapsed: null });
+      const { on, how, startOn } = details;
+      for (const item of details.items) if (standing.has(item)) standing.set(item, { item, approved: { on, how, by, ...(item === "startDate" && startOn ? { startOn } : {}) }, lapsed: null });
       if (details.items.includes("price")) approvedPrice = details.priceInr ?? null;
     } else if (details?.kind === "reopened") details.items.forEach((item) => lapse(item, "reopened"));
     else if (details?.kind === "price") lapse("price", "price");
@@ -98,6 +98,9 @@ export function approvalStanding(events: Pick<OrderEvent, "details" | "by" | "cr
 
 /** The items that are not approved, for `reasonNeeded`. */
 export const openItems = (standing: ApprovalStanding[]): ApprovalItem[] => standing.filter((line) => !line.approved).map((line) => line.item);
+
+/** The day agreed for the start of the work (YYYY-MM-DD), while the start date is approved. Null when it is not, or when the day was not written down. */
+export const agreedStart = (standing: ApprovalStanding[]): string | null => standing.find((line) => line.item === "startDate")?.approved?.startOn ?? null;
 
 /** "design, size and colours" */
 export function listItems(items: readonly ApprovalItem[]): string {
@@ -116,8 +119,12 @@ export function historyLine(event: Pick<OrderEvent, "type" | "fromStatus" | "toS
   const { details, reason, fromStatus, toStatus } = event;
   const line = (text: string) => ({ text, reason });
   switch (details?.kind) {
-    case "approved":
-      return line(`The customer approved the ${listItems(details.items)}, ${approvedHow[details.how]} on ${calendarDate(details.on)}${typeof details.priceInr === "number" ? ` (${rupees(details.priceInr)})` : ""}`);
+    case "approved": {
+      // Null is the price of the website, which stands on the same page and never changes.
+      const price = typeof details.priceInr === "number" ? rupees(details.priceInr) : details.priceInr === null ? "the price on the website" : "";
+      const what = [price, details.startOn ? `start on ${calendarDate(details.startOn)}` : ""].filter(Boolean).join(", ");
+      return line(`The customer approved the ${listItems(details.items)}, ${approvedHow[details.how]} on ${calendarDate(details.on)}${what ? ` (${what})` : ""}`);
+    }
     case "reopened":
       return line(`Not approved any more: ${listItems(details.items)}`);
     case "price":
@@ -133,7 +140,7 @@ export function historyLine(event: Pick<OrderEvent, "type" | "fromStatus" | "toS
   if (event.type === "status" && toStatus) {
     if (fromStatus) return line(`${orderStatusDisplay[fromStatus].label} to ${orderStatusDisplay[toStatus].label}`);
     if (order.source === "website") return line("Order received from the website");
-    return line(order.channel && order.channel !== "other" ? `Order added by hand. It came by ${order.channel === "visit" ? "a visit" : order.channel === "phone" ? "phone" : channelNames[order.channel]}` : "Order added by hand");
+    return line(order.channel && order.channel !== "other" ? `Order added by hand. It came ${order.channel === "visit" ? "with a visit" : `by ${order.channel === "phone" ? "phone" : channelNames[order.channel]}`}` : "Order added by hand");
   }
   // A line whose text stands in the reason itself, such as "Assigned to ...".
   return { text: reason ?? "Changed", reason: null };

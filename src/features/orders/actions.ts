@@ -9,7 +9,7 @@ import { translationFiles } from "@/i18n/dictionaries";
 import { logFailure } from "@/lib/log";
 import { addressFrom, countAttempt, visitorKey } from "@/lib/rate-limit";
 import { customerPhotosFit } from "@/lib/storage";
-import { storableText } from "@/lib/text";
+import { formTexts } from "@/lib/text";
 import { customOrderFields } from "./custom";
 import { photoBytes, readPhotos } from "./photos";
 import { saveOrder } from "./save";
@@ -29,8 +29,7 @@ export type OrderFormResult = {
  * On success the customer is taken to the receipt; otherwise what is wrong is returned.
  */
 export async function submitOrder(formData: FormData): Promise<OrderFormResult> {
-  const raw: Record<string, string> = {};
-  for (const [name, value] of formData.entries()) if (typeof value === "string") raw[name] = storableText(value);
+  const raw = formTexts(formData);
   const locale = isLocale(raw.locale) ? raw.locale : defaultLocale;
 
   // The piece: a published product, or a custom order when no product is named. It may have moved to another address while the form was open.

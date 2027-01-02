@@ -3,6 +3,7 @@
 import { closestCenter, DndContext, DragOverlay, MouseSensor, pointerWithin, rectIntersection, TouchSensor, useDroppable, useSensor, useSensors, type CollisionDetection, type DragEndEvent, type DragOverEvent, type DragStartEvent } from "@dnd-kit/core";
 import Link from "next/link";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { focusIsLost } from "@/components/studio/confirm-dialog";
 import { counted } from "@/components/studio/format";
 import { StatusLabel } from "@/components/ui/notice";
 import { usePageLeft } from "@/components/use-page-left";
@@ -27,6 +28,9 @@ const columnUnder: CollisionDetection = (args) => {
   if (under.length > 0) return under;
   return rectIntersection(args).length > 0 ? closestCenter(args) : [];
 };
+
+/** Animated, unless the person asked for less motion. */
+const gently = (): ScrollBehavior => (window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
 
 /** Near an edge the board scrolls on, slowly enough to let go over the next column of a phone. */
 const slowly = { threshold: { x: 0.15, y: 0.15 }, acceleration: 4 };
@@ -55,11 +59,13 @@ export function Board({ columns, sealed }: { columns: Column[]; /** The search t
   const [dragged, setDragged] = useState<Card | null>(null);
   const [lit, setLit] = useState<number | null>(null);
   const [lifted, setLifted] = useState<Lifted | null>(null);
-  const [inView, setInView] = useState(0);
+  const [inView, setInView] = useState<readonly number[]>([0]);
   const [said, setSaid] = useState({ count: 0, text: "" });
   const root = useRef<HTMLDivElement>(null);
   const strip = useRef<HTMLDivElement>(null);
   const goal = useRef<Goal | null>(null);
+  /** The card the keyboard put down last, until its move is answered. */
+  const putDownLast = useRef<{ code: string; column: number } | null>(null);
   const sensors = useSensors(useSensor(MouseSensor, { activationConstraint: { distance: 6 } }), useSensor(TouchSensor, { activationConstraint: { distance: 4 } }));
 
   const say = (text: string) => setSaid((before) => ({ count: before.count + 1, text }));
@@ -73,8 +79,7 @@ export function Board({ columns, sealed }: { columns: Column[]; /** The search t
     const { left, right } = column.getBoundingClientRect();
     const frame = strip.current.getBoundingClientRect();
     if (left >= frame.left && right <= frame.right) return;
-    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    strip.current.scrollTo({ left: column.offsetLeft - strip.current.offsetLeft, behavior: calm ? "auto" : "smooth" });
+    strip.current.scrollTo({ left: column.offsetLeft - strip.current.offsetLeft, behavior: gently() });
   };
 
   const reach = ({ button, code, next, column }: Goal) => {
@@ -87,7 +92,12 @@ export function Board({ columns, sealed }: { columns: Column[]; /** The search t
   };
   // After every drawing, because a card that changes its column takes the button that was pressed with it.
   useLayoutEffect(() => {
-    if (goal.current && !goal.current.afterWindow) reach(goal.current);
+    if (goal.current && !goal.current.afterWindow) return reach(goal.current);
+    const last = putDownLast.current;
+    if (!last || isSending(last.code) || reason.open) return;
+    // Its move is answered. When it was refused, the card is drawn anew in another column and its handle has lost the keyboard.
+    putDownLast.current = null;
+    if (focusIsLost()) reach({ button: "handle", afterWindow: false, ...last });
   });
   const onWindowClosed = () => {
     const { asked } = reason;
@@ -104,6 +114,7 @@ export function Board({ columns, sealed }: { columns: Column[]; /** The search t
     say(`Moving cancelled. It is back in ${nameOf(shown[lifted.from].status)}.`);
   };
   usePageLeft(() => {
+    putDownLast.current = null;
     setLifted(null);
     setSaid({ count: 0, text: "" });
   });
@@ -142,6 +153,7 @@ export function Board({ columns, sealed }: { columns: Column[]; /** The search t
     say(`Put down in ${name}.`);
     const afterWindow = move(card, shown[to].status);
     goal.current = { button: "handle", code: card.orderCode, column: to, afterWindow };
+    putDownLast.current = { code: card.orderCode, column: to };
   };
 
   /* ---- With the mouse or a finger ---- */
@@ -180,27 +192,48 @@ export function Board({ columns, sealed }: { columns: Column[]; /** The search t
     place?.querySelector("a")?.focus({ preventScroll: true });
   };
 
-  // Which column stands in view on a phone, for the links above the strip.
+  // Which columns stand in view, for the links above the strip: each of which at least half can be seen.
   useEffect(() => {
     const row = strip.current;
     if (!row) return;
     const look = () => {
-      const middle = row.scrollLeft + row.clientWidth / 2;
-      const found = [...row.children].findIndex((column) => column instanceof HTMLElement && column.offsetLeft - row.offsetLeft + column.offsetWidth > middle);
-      if (found >= 0) setInView(found);
+      const frame = row.getBoundingClientRect();
+      const found = [...row.children].flatMap((column, index) => {
+        const { left, right, width } = column.getBoundingClientRect();
+        return Math.min(right, frame.right) - Math.max(left, frame.left) >= width / 2 ? [index] : [];
+      });
+      setInView((before) => (before.join() === found.join() ? before : found));
     };
     row.addEventListener("scroll", look, { passive: true });
-    return () => row.removeEventListener("scroll", look);
+    // It also looks once at the start.
+    const watcher = new ResizeObserver(look);
+    watcher.observe(row);
+    return () => {
+      row.removeEventListener("scroll", look);
+      watcher.disconnect();
+    };
   }, []);
+
+  // A move that was not made puts its card back, and everything under it goes down: what has the keyboard must not end behind the note that says so.
+  useEffect(() => {
+    const at = document.activeElement;
+    if (note && at instanceof HTMLElement && strip.current?.contains(at)) at.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [note]);
+
+  /** The column a card is over just now. */
+  const over = lifted ? lifted.at : lit;
 
   return (
     <div ref={root} role="group" aria-label="Orders by status" tabIndex={-1} className="outline-none">
       <ColumnLinks
         columns={shown}
         inView={inView}
+        over={over}
         idOf={headingId}
         onGo={(index) => {
           scrollTo(index);
+          // The names stay in view far down the page, where a short column would show nothing.
+          if (strip.current && strip.current.getBoundingClientRect().top < 0) strip.current.scrollIntoView({ block: "start", behavior: gently() });
           headingOf(index)?.focus({ preventScroll: true });
         }}
       />
@@ -211,7 +244,11 @@ export function Board({ columns, sealed }: { columns: Column[]; /** The search t
         autoScroll={slowly}
         accessibility={{ announcements: silent, screenReaderInstructions: { draggable: instructions } }}
         onDragStart={onDragStart}
-        onDragOver={({ over }) => setLit(indexOf(over))}
+        onDragOver={(event) => {
+          const at = indexOf(event.over);
+          // Beside the board there is no column under it.
+          setLit(at < 0 ? null : at);
+        }}
         onDragEnd={onDragEnd}
         onDragCancel={() => {
           setDragged(null);
@@ -222,7 +259,11 @@ export function Board({ columns, sealed }: { columns: Column[]; /** The search t
         <div
           ref={strip}
           className={cn(
-            "-mx-1 mt-3 grid auto-cols-[calc(100%-2rem)] grid-flow-col gap-3 overflow-x-auto px-1 pb-2 scroll-px-1 sm:mt-4 sm:auto-cols-[17rem] 2xl:auto-cols-[minmax(0,1fr)]",
+            "-mx-1 mt-3 grid auto-cols-[calc(100%-2rem)] grid-flow-col gap-3 overflow-x-auto px-1 pb-2 scroll-px-1 sm:mt-4 sm:auto-cols-[17rem]",
+            // All five fit: nothing scrolls sideways here, so the heading of each column can stay at the top of the screen.
+            "2xl:auto-cols-[minmax(0,1fr)] 2xl:overflow-visible",
+            // Whatever the browser scrolls into view stops under the names of the columns, and above the note about the last move, not behind them.
+            "scroll-mt-18 [&_:is(a,button,li)]:scroll-mt-18 [&_:is(a,button,li)]:scroll-mb-52 sm:[&_:is(a,button,li)]:scroll-mb-36",
             !dragged && !lifted && "snap-x snap-proximity",
           )}
         >
@@ -233,7 +274,7 @@ export function Board({ columns, sealed }: { columns: Column[]; /** The search t
               headingId={headingId(column.status)}
               lit={lifted ? lifted.at === index && lifted.from !== index : lit === index}
               sealed={sealed}
-              carried={lifted && carried && lifted.at === index && lifted.from !== index ? <CarriedCard card={carried.card} /> : null}
+              carried={lifted && carried && lifted.at === index && lifted.from !== index ? <CarriedCard card={carried.card} to={nameOf(column.status)} /> : null}
               carriedTop={lifted?.top}
             >
               {column.cards.map((card) => (
@@ -251,7 +292,7 @@ export function Board({ columns, sealed }: { columns: Column[]; /** The search t
           ))}
         </div>
         <DragOverlay dropAnimation={null} style={{ zIndex: "var(--z-floating)" }}>
-          {dragged ? <CarriedCard card={dragged} /> : null}
+          {dragged ? <CarriedCard card={dragged} to={lit !== null && shown[lit].status !== dragged.status ? nameOf(shown[lit].status) : undefined} /> : null}
         </DragOverlay>
       </DndContext>
       <MoveNote
@@ -295,18 +336,23 @@ function BoardColumnView({ column: { status, cards, total }, headingId, lit, sea
       aria-labelledby={headingId}
       className={cn("relative flex min-h-48 snap-start flex-col rounded-(--radius-card) p-2 transition-colors duration-(--duration-micro)", lit ? "bg-surface-raised outline-2 -outline-offset-2 outline-accent" : "bg-surface/45")}
     >
-      <div className="flex items-baseline justify-between gap-2 px-2 pt-2 pb-3">
-        <h2 id={headingId} tabIndex={-1} className="type-studio-heading rounded-(--radius-button)">
-          <StatusLabel tone={orderStatusDisplay[status].tone} className="text-(length:--text-studio-heading) font-semibold">
-            {nameOf(status)}
-          </StatusLabel>
-        </h2>
-        <p className="text-muted tabular-nums">
-          {total.toLocaleString("en-IN")}
-          <span className="sr-only"> {total === 1 ? "order" : "orders"}</span>
-        </p>
+      {/* Where all five columns fit it stays at the top of the screen. The colour of the column lies over that of the page, so that no card shows through. */}
+      <div className="bg-background 2xl:sticky 2xl:top-0 2xl:z-(--z-header)">
+        <div className={cn("px-2 pt-2 pb-3 transition-colors duration-(--duration-micro)", lit ? "bg-surface-raised" : "bg-surface/45")}>
+          <div className="flex items-baseline justify-between gap-2">
+            <h2 id={headingId} tabIndex={-1} className="type-studio-heading rounded-(--radius-button)">
+              <StatusLabel tone={orderStatusDisplay[status].tone} className="text-(length:--text-studio-heading) font-semibold">
+                {nameOf(status)}
+              </StatusLabel>
+            </h2>
+            <p className="text-muted tabular-nums">
+              {total.toLocaleString("en-IN")}
+              <span className="sr-only"> {total === 1 ? "order" : "orders"}</span>
+            </p>
+          </div>
+          {status === "delivered" ? <p className="mt-1 text-(length:--text-small) text-muted">Closed in the last 30 days</p> : null}
+        </div>
       </div>
-      {status === "delivered" ? <p className="-mt-2 px-2 pb-3 text-(length:--text-small) text-muted">Closed in the last 30 days</p> : null}
       {cards.length === 0 ? <p className="px-2 py-1 text-(length:--text-small) text-muted">No orders here.</p> : null}
       <ul role="list" className="flex flex-col gap-2">
         {children}

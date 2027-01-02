@@ -25,6 +25,14 @@ export const isOpen = (status: OrderStatus): boolean => (openStatuses as readonl
 /** How an order that was added by hand came to the studio. */
 export const channelNames: Record<OrderChannel, string> = { whatsapp: "WhatsApp", phone: "Phone", visit: "A visit", instagram: "Instagram", other: "Another way" };
 
+/** How long the receipt on the website shows the customer's name, phone and address to whoever has the order ID. */
+const receiptDetailsFor = 24 * 60 * 60 * 1000;
+/** Until when it does. Null once it does not any more, and for an order added by hand, which has no receipt. */
+export function receiptOpenUntil({ source, createdAt }: { source: "website" | "manual"; createdAt: Date }, now: Date): Date | null {
+  const until = new Date(createdAt.getTime() + receiptDetailsFor);
+  return source === "website" && now <= until ? until : null;
+}
+
 /** The days before the date needed from which an order is marked. */
 export const dueSoonDays = 7;
 const day = 24 * 60 * 60 * 1000;

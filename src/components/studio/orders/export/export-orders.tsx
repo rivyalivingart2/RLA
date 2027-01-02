@@ -17,7 +17,7 @@ import { orderStatusDisplay } from "@/features/orders/status";
 import { exportCountAction } from "@/features/orders/studio-actions";
 import { loginEnded } from "@/lib/auth/constants";
 import { cn } from "@/lib/utils";
-import { fetchOrderFile, saveFile } from "./order-file";
+import { fetchOrderFile, onItsWay, saveFile } from "./order-file";
 
 type Filter = { from: string; to: string; status: string };
 type Count = Awaited<ReturnType<typeof exportCountAction>>;
@@ -85,8 +85,7 @@ function ExportForm({ status, onClose }: { status: string; onClose: () => void }
       const result = await fetchOrderFile({ ...filter, personal });
       if (!result.ok) return setAnswer({ error: result.error });
       saveFile(result.file, result.name);
-      const what = !fits?.ok ? "The file" : fits.total > fits.most ? `The file with the newest ${fits.most.toLocaleString("en-IN")} orders` : `The file with ${counted(fits.total, "order", "orders")}`;
-      setAnswer({ done: `${what} is on its way to your downloads.` });
+      setAnswer({ done: onItsWay(result) });
     });
   };
 
@@ -104,7 +103,7 @@ function ExportForm({ status, onClose }: { status: string; onClose: () => void }
       <Field label="Status">
         <Select value={filter.status} onChange={(event) => change({ status: event.target.value })}>
           <option value="">Every status</option>
-          <option value="open">Open (not delivered or cancelled)</option>
+          <option value="open">All open orders</option>
           {Object.entries(orderStatusDisplay).map(([value, { label }]) => (
             <option key={value} value={value}>
               {label}
@@ -117,7 +116,7 @@ function ExportForm({ status, onClose }: { status: string; onClose: () => void }
           With names, phones and addresses
           <span className="type-caption block">Without this tick the file also leaves out email addresses and everything customers wrote: their answers and notes.</span>
         </Checkbox>
-        {personal ? <p className="text-(length:--text-small) text-warning">The file then holds your customers&apos; private details. Delete it when you no longer need it: deleting a customer&apos;s data in Studio does not reach it.</p> : null}
+        {personal ? <p className="text-(length:--text-small) text-warning">The file then holds your customers&apos; private details. Delete it when you no longer need it: deleting a customer&apos;s data in Studio does not reach it.</p> : <p className="type-caption">Keep a file without them in the studio for a day as well: for 24 hours after a website order came in, its order ID opens the customer&apos;s receipt with name, phone and address.</p>}
       </div>
 
       <div role="status" className="min-h-5 text-(length:--text-small)">

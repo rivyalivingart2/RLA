@@ -10,6 +10,7 @@ import { orderStatusDisplay } from "@/features/orders/status";
 import { dueFollowUps, listOrders, studioCounts } from "@/features/orders/studio";
 import { finishFollowUpAction } from "@/features/orders/studio-actions";
 import { requireStaff } from "@/lib/auth/session";
+import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
@@ -29,7 +30,8 @@ export default async function StudioDashboardPage() {
   return (
     <>
       <StudioHeading title="Dashboard" note={staff.role === "owner" ? undefined : "You see the orders assigned to you."} />
-      <ul className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      {/* Staff have three of them: on a phone the last one takes the whole line. */}
+      <ul className={cn("grid grid-cols-2 gap-3 max-sm:*:last:odd:col-span-2", waiting.length === 3 ? "sm:grid-cols-3" : "xl:grid-cols-4")}>
         {waiting.map((item) => (
           <li key={item.label}>
             <Link href={item.href} className="card block p-4 transition-colors duration-(--duration-micro) hover:border-gold">
@@ -47,11 +49,12 @@ export default async function StudioDashboardPage() {
         ) : (
           <ul className="mt-2">
             {followUps.map((item) => (
-              <li key={item.noteId} className="flex flex-wrap items-center justify-between gap-3 border-b border-line py-3">
-                <Link href={`/studio/orders/${item.orderCode}`} className="min-w-0 hover:text-accent-strong">
-                  <span className="block">{item.body}</span>
+              <li key={item.noteId} className="flex flex-col items-start gap-3 border-b border-line py-3 sm:flex-row sm:items-center sm:gap-6">
+                <Link href={`/studio/orders/${item.orderCode}`} className="min-w-0 flex-1 hover:text-accent-strong">
+                  {/* A note may have 2,000 characters. All of it is on the order's own page. */}
+                  <span className="line-clamp-3 wrap-anywhere">{item.body}</span>
                   <span className="text-(length:--text-small) text-muted">
-                    {item.customerName}, {item.orderCode}, due {item.followUpOn ? calendarDate(item.followUpOn) : ""}
+                    {item.customerName}, {item.orderCode}, <span className="whitespace-nowrap">due {item.followUpOn ? calendarDate(item.followUpOn) : ""}</span>
                   </span>
                 </Link>
                 <ActionForm action={finishFollowUpAction} submit="Done" variant="outline" size="sm">
@@ -71,9 +74,9 @@ export default async function StudioDashboardPage() {
           <ul className="mt-2">
             {recent.slice(0, 10).map((order) => (
               <li key={order.orderCode}>
-                <Link href={`/studio/orders/${order.orderCode}`} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 border-b border-line py-3 hover:text-accent-strong">
+                <Link href={`/studio/orders/${order.orderCode}`} className="flex items-baseline justify-between gap-4 border-b border-line py-3 hover:text-accent-strong sm:items-center sm:gap-6">
                   <span className="min-w-0">
-                    <span className="block">
+                    <span className="block wrap-anywhere">
                       {order.customerName}, {order.productName}
                     </span>
                     <span className="text-(length:--text-small) text-muted">

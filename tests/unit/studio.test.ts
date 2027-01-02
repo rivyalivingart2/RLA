@@ -123,7 +123,7 @@ test("a review appears on the site only after the owner approves it", async () =
   const photo = await preparePhoto(await sharp({ create: { width: 200, height: 200, channels: 3, background: "#c9a879" } }).png().toBuffer());
   await savePendingReview(db, "DP001", checked.review, "en", photo ?? undefined);
   assert.equal((await studioCounts(db, owner, "2027-01-10")).pendingReviews, 1);
-  const [review] = await listReviews(db);
+  const [review] = (await listReviews(db, owner)).reviews;
   assert.ok(review.status === "pending" && review.hasPhoto && review.productName.en === "River Channel");
   assert.ok(await reviewPhotoFile(db, review.id));
 

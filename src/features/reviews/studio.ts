@@ -1,21 +1,34 @@
-import { desc, eq, sql } from "drizzle-orm";
+import { count, desc, eq, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { activityLog, products, reviews, type LocalizedText, type ReviewStatus } from "@/db/schema";
 import { isUuid } from "@/features/products/doc";
 import type { Staff } from "@/features/staff/store";
+import { pageOf } from "@/lib/pages";
 import { deleteFolder, readFile, wasStopped, type PrivateFile } from "@/lib/storage";
+import type { ReviewView } from "./list-view";
 
 export type StudioReview = { id: string; productId: string; productName: LocalizedText; rating: number; body: string; authorName: string; hasPhoto: boolean; status: ReviewStatus; createdAt: Date };
 
-/** Every review, newest first, for the Studio screen. */
-export async function listReviews(db: Db): Promise<StudioReview[]> {
+export const reviewsPerPage = 100;
+/** `counts` is how many reviews there are of each status, whatever is chosen, and `total` how many the choice leaves. `page` is the page that is shown: the last one when a later one was asked for. */
+export type ReviewPage = { reviews: StudioReview[]; counts: Record<ReviewStatus, number>; total: number; page: number; pages: number };
+
+/** One page of the reviews with the chosen status, or of all of them, newest first. Empty for anybody but the owner. */
+export async function listReviews(db: Db, staff: Staff, { status = "", page = 1 }: Partial<ReviewView> = {}): Promise<ReviewPage> {
+  const counts: ReviewPage["counts"] = { pending: 0, approved: 0, hidden: 0 };
+  if (staff.role !== "owner") return { reviews: [], counts, total: 0, page: 1, pages: 1 };
+  for (const row of await db.select({ status: reviews.status, total: count() }).from(reviews).groupBy(reviews.status)) counts[row.status] = row.total;
+  const total = status ? counts[status] : counts.pending + counts.approved + counts.hidden;
+  const { skip, ...at } = pageOf(total, page, reviewsPerPage);
   const rows = await db
     .select({ id: reviews.id, productId: reviews.productId, productName: products.name, rating: reviews.rating, body: reviews.body, authorName: reviews.authorName, photoKey: reviews.photoKey, status: reviews.status, createdAt: reviews.createdAt })
     .from(reviews)
     .innerJoin(products, eq(products.id, reviews.productId))
-    .orderBy(desc(reviews.createdAt))
-    .limit(300);
-  return rows.map(({ photoKey, ...row }) => ({ ...row, hasPhoto: Boolean(photoKey) }));
+    .where(status ? eq(reviews.status, status) : undefined)
+    .orderBy(desc(reviews.createdAt), desc(reviews.id))
+    .limit(reviewsPerPage)
+    .offset(skip);
+  return { ...at, total, counts, reviews: rows.map(({ photoKey, ...row }) => ({ ...row, hasPhoto: Boolean(photoKey) })) };
 }
 
 /** Approves or hides a review. Only the owner may. Approval records who approved and when. */

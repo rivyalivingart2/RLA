@@ -3,8 +3,8 @@ import type { Staff } from "@/features/staff/store";
 import { getStudioRecord } from "./records";
 import { plainText } from "./rich-doc";
 
-/** A sentence the privacy page needs, and the heading of the page it belongs under. */
-export type PrivacySentence = { heading: string; text: string };
+/** A sentence the privacy page needs, and the heading of the page it belongs under. `instead`: it takes the place of the paragraph that begins with the same words. */
+export type PrivacySentence = { heading: string; text: string; instead?: boolean };
 
 /**
  * Whether the privacy page still says nothing of something the website does:

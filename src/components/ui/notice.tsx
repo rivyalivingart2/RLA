@@ -14,7 +14,7 @@ export type Tone = keyof typeof tones;
 type NoticeProps = {
   tone: Tone;
   /** What happened, in a few words. */
-  title: string;
+  title: ReactNode;
   /** What to do next. */
   children?: ReactNode;
   className?: string;

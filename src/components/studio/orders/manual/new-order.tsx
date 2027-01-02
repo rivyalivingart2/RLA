@@ -17,13 +17,13 @@ import { Input, Select, Textarea } from "@/components/ui/input";
 import { Notice } from "@/components/ui/notice";
 import { usePageLeft } from "@/components/use-page-left";
 import { rupees } from "@/features/orders/agreed";
-import { checkManualOrder, customPieceInWords, manualLimits } from "@/features/orders/manual";
+import { checkManualOrder, customPieceInWords, manualLimits, manualNotCertain } from "@/features/orders/manual";
 import { answerName, orderLimits, variantField } from "@/features/orders/schema";
 import { channelNames } from "@/features/orders/status";
 import { createManualOrderAction, manualPieceAction, type FieldState, type ManualPiece } from "@/features/orders/studio-actions";
 import type { CatalogueField } from "@/features/products/types";
 import { loginEnded } from "@/lib/auth/constants";
-import { customFirst, priceRead, problemList, questionsNow, type Piece } from "./manual-doc";
+import { customFirst, onceFor, priceRead, problemList, questionsNow, type Piece } from "./manual-doc";
 import { letGo, PhotosField, type AddedPhoto } from "./photos-field";
 import { PieceField } from "./piece-field";
 import { QuestionField } from "./question-field";
@@ -34,6 +34,8 @@ type NewOrderProps = {
   customFields: CatalogueField[];
   /** The date in India. */
   today: string;
+  /** A one-time id, made by the server for this visit. It becomes the id of the order. */
+  orderId: string;
 };
 
 /**
@@ -53,6 +55,7 @@ export function NewOrder(props: NewOrderProps) {
     <OrderForm
       key={round}
       {...props}
+      orderId={onceFor(props.orderId, round)}
       onSaved={() => {
         saved.current = true;
       }}
@@ -61,14 +64,15 @@ export function NewOrder(props: NewOrderProps) {
 }
 
 const lookBelow = "Some fields need another look. Each one is marked below.";
-const notCertain = "It is not certain that this order was saved. Look at the top of the order list before you send it again. What you typed is still here.";
 const noPiece = "Choose the piece. If it is not in the shop, choose \"Something else\" above and describe it.";
 
 /** What is known of the chosen piece: its sizes and questions come from the server once it is chosen. */
 type Asked = { state: "loading" | "missing" } | { state: "here"; piece: ManualPiece };
 
-function OrderForm({ pieces, customFields, today, onSaved }: NewOrderProps & { onSaved: () => void }) {
+function OrderForm({ pieces, customFields, today, orderId, onSaved }: NewOrderProps & { onSaved: () => void }) {
   const id = useId();
+  /** Kept from the first drawing on: a later visit brings another one, but this form may have been sent with this one already. */
+  const [once] = useState(orderId);
   /** What was typed, by the field's name. Answers are kept for each piece apart, so that going back to a piece brings them back. */
   const [typed, setTyped] = useState<Record<string, string>>({});
   const [custom, setCustom] = useState(false);
@@ -156,7 +160,7 @@ function OrderForm({ pieces, customFields, today, onSaved }: NewOrderProps & { o
       try {
         refuse(await createManualOrderAction(data));
       } catch (error) {
-        if (!sentElsewhere(error)) return refuse({ error: notCertain });
+        if (!sentElsewhere(error)) return refuse({ error: manualNotCertain });
         // The order's page is on its way.
         setSaved(true);
         onSaved();
@@ -194,11 +198,6 @@ function OrderForm({ pieces, customFields, today, onSaved }: NewOrderProps & { o
         {answer.error ? (
           <Notice tone="error" title={answer.error}>
             {answer.error === loginEnded ? <LoginLink /> : null}
-            {answer.error.startsWith("It is not certain") ? (
-              <a href="/studio/orders" target="_blank" rel="noopener" className={noticeLink}>
-                Open the order list in a new tab
-              </a>
-            ) : null}
             {wrong.length > 0 ? (
               <ul role="list" className="flex flex-wrap gap-x-5">
                 {wrong.map(({ name, label, text }) => (
@@ -223,7 +222,7 @@ function OrderForm({ pieces, customFields, today, onSaved }: NewOrderProps & { o
           <Field label="Name" error={problems.name} required>
             <Input {...field("name")} maxLength={100} autoComplete="off" autoCapitalize="words" />
           </Field>
-          <Field label="Phone" hint="An Indian number needs no +91." error={problems.phone} required>
+          <Field label="Phone" hint="An Indian number needs no +91. Read it back to the customer: it cannot be changed later." error={problems.phone} required>
             <Input {...field("phone")} type="tel" maxLength={24} autoComplete="off" />
           </Field>
           <Field label="Email" optionalText="optional" error={problems.email}>
@@ -250,6 +249,7 @@ function OrderForm({ pieces, customFields, today, onSaved }: NewOrderProps & { o
         </Section>
 
         <Section id={`${id}-piece`} title="The piece">
+          <input type="hidden" name="orderId" value={once} />
           <input type="hidden" name="product" value={custom ? "" : (piece?.product ?? "")} />
           <fieldset>
             <legend className="text-(length:--text-small) font-semibold">What was ordered?</legend>
@@ -349,8 +349,13 @@ function OrderForm({ pieces, customFields, today, onSaved }: NewOrderProps & { o
         </Section>
       </div>
 
+      <p className="type-caption mb-3">
+        Read the name and the phone number back to the customer before you save. After that this order cannot be edited: only the price, the approvals and a missing address can still be filled in. Anything else goes into a note on the order&rsquo;s page.
+      </p>
+
       <StickyBar className="sticky bottom-0 z-(--z-raised) -mx-1 flex flex-wrap items-center gap-3 bg-background/95 px-1 py-3 backdrop-blur-sm">
-        <Button type="submit" aria-disabled={busy || reading || undefined} aria-busy={busy || undefined}>
+        {/* No submit button: with one, Enter in a field or Go on a phone's keyboard would save the order half filled in, and it cannot be edited afterwards. */}
+        <Button onClick={() => form.current?.requestSubmit()} aria-disabled={busy || reading || undefined} aria-busy={busy || undefined}>
           {busy ? <LoaderCircle aria-hidden="true" className="animate-spin" /> : null}
           {busy ? "Saving the order…" : "Save the order"}
         </Button>

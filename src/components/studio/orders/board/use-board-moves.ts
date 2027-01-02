@@ -25,6 +25,8 @@ export function useBoardMoves(columns: Column[]) {
   /** The move the window for the reason is about. It stays while the window fades out, `asking` says whether it is open. */
   const [asked, setAsked] = useState<AskedMove | null>(null);
   const [asking, setAsking] = useState(false);
+  /** What the open window said when no answer came: the order may have moved all the same, so closing the window cannot pass for "nothing happened". */
+  const doubt = useRef<string | null>(null);
   /** The same for the answers that come in later. */
   const windowOpen = useRef(false);
   const openOrClose = (open: boolean) => {
@@ -46,6 +48,7 @@ export function useBoardMoves(columns: Column[]) {
 
   const openWindow = (move: AskedMove) => {
     put(move.orderCode, { to: move.to, now: "asking" });
+    doubt.current = null;
     setAsked(move);
     openOrClose(true);
   };
@@ -54,6 +57,8 @@ export function useBoardMoves(columns: Column[]) {
     if (!asked) return;
     put(asked.orderCode, { to: asked.from, now: "answered" });
     openOrClose(false);
+    if (doubt.current) say({ tone: "error", code: asked.orderCode, text: doubt.current, offer: { kind: "reload" } });
+    doubt.current = null;
   };
   // A window that stood open when the page was left must not stand there when the person comes back. What was said of the last move may not be true any more by then.
   usePageLeft(() => {
@@ -92,6 +97,7 @@ export function useBoardMoves(columns: Column[]) {
       return null;
     }
     if (inWindow) {
+      if (answer.why === "uncertain") doubt.current = answer.error;
       put(code, { to, now: "asking" });
       return answer.error;
     }

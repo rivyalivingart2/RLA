@@ -70,11 +70,16 @@ export type ApprovalWay = (typeof approvalWays)[number];
 /**
  * What a line of an order's history is about, where its type alone does not
  * say it. Nothing here names the customer. Prices are whole rupees for the
- * whole order; `on` is YYYY-MM-DD.
+ * whole order; `on` and `startOn` are YYYY-MM-DD.
  */
 export type OrderEventDetails =
-  /** `priceInr` is the agreed price the customer said yes to, or null for the price the website showed. Only when the price is among the items. */
-  | { kind: "approved"; items: ApprovalItem[]; how: ApprovalWay; on: string; priceInr?: number | null }
+  /**
+   * `priceInr` is the agreed price the customer said yes to, or null for the
+   * price the website showed: only when the price is among the items.
+   * `startOn` is the day on which the work is to begin: only with the start
+   * date, and only when the day was written down.
+   */
+  | { kind: "approved"; items: ApprovalItem[]; how: ApprovalWay; on: string; priceInr?: number | null; startOn?: string }
   /** An approval that no longer holds. */
   | { kind: "reopened"; items: ApprovalItem[] }
   | { kind: "price"; from: number | null; to: number | null }

@@ -16,8 +16,8 @@ import type { Locale } from "../../src/i18n/config";
 const replaced = new Set(["next/cache", "next/navigation", "next/root-params", "server-only", "@/lib/auth/session", "@/db/client"]);
 registerHooks({ resolve: (specifier, context, next) => next(replaced.has(specifier) && context.parentURL !== import.meta.url ? import.meta.url : specifier, context) });
 
-/** Who asks, in which language and database, and what came of it: the cached parts of the website that were cleared. */
-export const request: { db?: Db; staff?: Staff; locale: Locale; cleared: string[] } = { locale: "en", cleared: [] };
+/** Who asks, in which language and database, and what came of it: the cached parts of the website that were cleared, and whether the pages that the browser keeps were (`refresh`). */
+export const request: { db?: Db; staff?: Staff; locale: Locale; cleared: string[]; refreshed: boolean } = { locale: "en", cleared: [], refreshed: false };
 
 /** What Next.js throws to leave a page or an action. `to` is the address it leads to, or "404". */
 class Leaves extends Error {
@@ -29,6 +29,7 @@ class Leaves extends Error {
 /** Runs an action or a page: what it answered, what it cleared, and the address it led to instead ("404" for "not found"). */
 export async function run<Answer>(task: () => Promise<Answer>): Promise<{ answer?: Answer; cleared: string[]; to?: string }> {
   request.cleared = [];
+  request.refreshed = false;
   try {
     return { answer: await task(), cleared: request.cleared };
   } catch (error) {
@@ -40,7 +41,7 @@ export async function run<Answer>(task: () => Promise<Answer>): Promise<{ answer
 /* What the code of the site imports instead. The rest of Next.js is as it is. */
 export * from "next/navigation";
 export const updateTag = (tag: string) => void request.cleared.push(tag);
-export const refresh = () => {};
+export const refresh = () => void (request.refreshed = true);
 export const cacheLife = () => {};
 export const cacheTag = () => {};
 export function redirect(address: string): never {

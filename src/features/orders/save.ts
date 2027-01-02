@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { count, eq } from "drizzle-orm";
+import { and, count, eq, isNull } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { orderEvents, orderPhotos, orders, type OrderAnswer, type OrderStatus } from "@/db/schema";
+import { activityLog, orderEvents, orderPhotos, orders, type OrderAnswer, type OrderStatus } from "@/db/schema";
 import type { PreparedImage } from "@/features/media/images";
 import type { Staff } from "@/features/staff/store";
 import type { Locale } from "@/i18n/config";
@@ -9,6 +9,7 @@ import { storeFile } from "@/lib/storage";
 import { isOrderCode, newOrderCode } from "./code";
 import type { ManualOrder } from "./manual";
 import type { OrderDetails } from "./schema";
+import { receiptOpenUntil } from "./status";
 
 export type NewOrder = OrderDetails & {
   /** Empty for a custom order. */
@@ -23,8 +24,8 @@ export type NewOrder = OrderDetails & {
   photos: PreparedImage[];
 };
 
-/** What an order added by hand has beside the rest. `by` is the owner who added it. */
-export type AddedByHand = Pick<ManualOrder, "channel" | "consentNote" | "agreedPriceInr"> & { by: Staff };
+/** What an order added by hand has beside the rest. `by` is the owner who added it. `id` is the one-time id its form carries (a UUID): it becomes the id of the order, so the same form can never add a second one. */
+export type AddedByHand = Pick<ManualOrder, "channel" | "consentNote" | "agreedPriceInr"> & { by: Staff; id?: string };
 
 /**
  * Saves an order, its reference photos and its first history line together:
@@ -34,14 +35,31 @@ export async function saveOrder(db: Db, order: NewOrder, now = new Date()): Prom
   return save(db, order, now);
 }
 
-/** Saves an order the owner adds by hand, in the same way. Nothing for anybody else: only the owner may. */
+/** Saves an order the owner adds by hand, in the same way, together with its line in the activity log. Nothing for anybody else: only the owner may. */
 export async function saveManualOrder(db: Db, order: Omit<NewOrder, "priceInr">, { by, ...added }: AddedByHand, now = new Date()): Promise<string | undefined> {
   // The price of the website was not shown to this customer, so it is not kept as if it had been.
   return by.role === "owner" ? save(db, { ...order, priceInr: null }, now, { by, ...added }) : undefined;
 }
 
+/**
+ * What the one-time id of a form already stands for: the order this owner
+ * added with it, when the answer of the database was lost at the first try.
+ * `other` when it is the id of any other order. Null when it is not used yet.
+ */
+export async function savedBefore(db: Db, owner: Staff, id: string): Promise<{ orderCode: string } | "other" | null> {
+  const [order] = await db
+    .select({ orderCode: orders.orderCode, source: orders.source, addedBy: orderEvents.staffId })
+    .from(orders)
+    // The first line of the history says who added it.
+    .leftJoin(orderEvents, and(eq(orderEvents.orderId, orders.id), eq(orderEvents.type, "status"), isNull(orderEvents.fromStatus)))
+    .where(eq(orders.id, id))
+    .limit(1);
+  if (!order) return null;
+  return order.source === "manual" && order.addedBy === owner.id ? { orderCode: order.orderCode } : "other";
+}
+
 async function save(db: Db, order: NewOrder, now: Date, added?: AddedByHand): Promise<string> {
-  const id = randomUUID();
+  const id = added?.id ?? randomUUID();
   const orderCode = newOrderCode();
   const files = order.photos.map((photo) => ({ key: `orders/${id}/${randomUUID()}.webp`, contentType: photo.contentType, data: photo.data }));
 
@@ -72,6 +90,8 @@ async function save(db: Db, order: NewOrder, now: Date, added?: AddedByHand): Pr
       updatedAt: now,
     }),
     db.insert(orderEvents).values({ orderId: id, type: "status", toStatus: "new", staffId: added?.by.id, createdAt: now }),
+    // Written here and not after the order, because nobody would write it once the answer of the database is lost.
+    ...(added ? [db.insert(activityLog).values({ staffId: added.by.id, staffName: added.by.name, action: "order.create", summary: `Added order ${orderCode} by hand`, entityType: "order", entityId: orderCode, createdAt: now })] : []),
     // A moment later than the order itself, so that the history reads in this order.
     ...(added?.agreedPriceInr ? [db.insert(orderEvents).values({ orderId: id, type: "data", details: { kind: "price", from: null, to: added.agreedPriceInr }, staffId: added.by.id, createdAt: new Date(now.getTime() + 1) })] : []),
     ...files.map((file) => storeFile(db, file)),
@@ -102,9 +122,6 @@ export type OrderReceipt = {
   detailsShown: boolean;
 };
 
-/** How long a receipt shows the customer's own details. */
-const receiptDetailsFor = 24 * 60 * 60 * 1000;
-
 /**
  * The saved order behind a receipt page, or nothing when the ID is unknown. An
  * order added by hand has no receipt: nobody was given its address, and what
@@ -131,6 +148,6 @@ export async function getOrderReceipt(db: Db, orderCode: string, now = new Date(
     addressLines: [order.addressLine1, order.addressLine2, `${order.city}, ${order.state} ${order.pincode}`],
     photoCount: photos?.total ?? 0,
     createdAt: order.createdAt,
-    detailsShown: now.getTime() - order.createdAt.getTime() <= receiptDetailsFor,
+    detailsShown: receiptOpenUntil(order, now) !== null,
   };
 }

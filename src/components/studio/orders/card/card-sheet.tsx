@@ -5,6 +5,8 @@ type CardSheetProps = {
   card: OrderCard;
   /** With the customer's name, phone and address, for the parcel. */
   personal: boolean;
+  /** With the studio's own notes, where what changed since the order came in is written down. */
+  studioNotes?: boolean;
   /** The reference photos to draw, by their database ids. */
   photos: string[];
   /** Told when a photo is there, or could not be fetched. */
@@ -16,7 +18,7 @@ type CardSheetProps = {
  * it looks is in order-card.css. Without `personal` it names nobody, except
  * where the customer wrote a name in an answer.
  */
-export function CardSheet({ card, personal, photos, onPhoto }: CardSheetProps) {
+export function CardSheet({ card, personal, studioNotes = false, photos, onPhoto }: CardSheetProps) {
   const { orderCode, picture, customer } = card;
   return (
     <article className="order-card" aria-label={`Order card ${orderCode}`}>
@@ -53,9 +55,25 @@ export function CardSheet({ card, personal, photos, onPhoto }: CardSheetProps) {
                 <strong>Not approved yet:</strong> {card.notApproved}
               </p>
             ) : null}
+            {card.starts ? <p>{card.starts}</p> : null}
           </div>
         </div>
       </div>
+
+      {/* Before what the customer asked for, because a note may change it. */}
+      {studioNotes && card.studioNotes.length > 0 ? (
+        <section>
+          <h2>Notes of the studio, the newest first</h2>
+          <ul className="order-card-studio">
+            {card.studioNotes.map(({ body, by }, index) => (
+              <li key={index}>
+                <p className="order-card-notes">{body}</p>
+                <p className="order-card-small">{by}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       {card.answers.length > 0 ? (
         <section>
@@ -78,18 +96,21 @@ export function CardSheet({ card, personal, photos, onPhoto }: CardSheetProps) {
         </section>
       ) : null}
 
-      <section className="order-card-lines">
-        <h2>Workshop notes</h2>
-        {Array.from({ length: 6 }, (_, line) => (
-          <div key={line} aria-hidden="true" />
-        ))}
-      </section>
-      <ul className="order-card-signs">
-        {["Started on", "Made by", "Finished on", "Checked by"].map((sign) => (
-          <li key={sign}>{sign}</li>
-        ))}
-      </ul>
-      <p className="order-card-small order-card-stood">{card.stood}</p>
+      {/* All that is written by hand is in one piece, so that no sheet holds only the lines to sign. Five lines, so that an order with eight answers and two lines of notes still fits on one sheet of A4. */}
+      <div className="order-card-hand">
+        <section className="order-card-lines">
+          <h2>Workshop notes</h2>
+          {Array.from({ length: 5 }, (_, line) => (
+            <div key={line} aria-hidden="true" />
+          ))}
+        </section>
+        <ul className="order-card-signs">
+          {["Started on", "Made by", "Finished on", "Checked by"].map((sign) => (
+            <li key={sign}>{sign}</li>
+          ))}
+        </ul>
+        <p className="order-card-small order-card-stood">{card.stood}</p>
+      </div>
 
       {personal ? (
         <section className="order-card-parcel">
@@ -104,7 +125,9 @@ export function CardSheet({ card, personal, photos, onPhoto }: CardSheetProps) {
 
       {photos.length > 0 ? (
         <section className="order-card-photos">
-          <h2>Reference photos from the customer, {orderCode}</h2>
+          <h2>
+            Reference photos from the customer, <span className="whitespace-nowrap">{orderCode}</span>
+          </h2>
           <ul>
             {photos.map((id) => (
               <li key={id}>

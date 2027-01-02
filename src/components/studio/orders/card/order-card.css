@@ -107,19 +107,25 @@
   white-space: pre-line;
 }
 
-.order-card-lines {
+.order-card-studio > li {
+  padding-block: 1.5mm;
+  border-bottom: 0.5pt solid var(--print-ink);
+}
+
+/* The lines to write on, the lines to sign and when the card was made go to the next sheet together. */
+.order-card-hand {
+  margin-top: 6mm;
   break-inside: avoid;
 }
 .order-card-lines > div {
-  height: 9mm;
+  height: 8mm;
   border-bottom: 0.5pt solid var(--print-ink);
 }
 .order-card-signs {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 10mm 5mm;
-  margin-top: 12mm;
-  break-inside: avoid;
+  margin-top: 10mm;
   font-size: 9.5pt;
 }
 .order-card-signs > li {
@@ -127,7 +133,7 @@
   border-top: 0.5pt solid var(--print-ink);
 }
 .order-card-stood {
-  margin-top: 6mm;
+  margin-top: 4mm;
 }
 
 /* To be cut off along the dashed line and put on the parcel. */
@@ -202,7 +208,8 @@
   .order-card h2 {
     font-size: 9.5pt;
   }
-  .order-card > section {
+  .order-card > section,
+  .order-card-hand {
     margin-top: 4.5mm;
   }
   .order-card-needed,
@@ -222,9 +229,6 @@
   .order-card dt,
   .order-card-signs {
     font-size: 8.5pt;
-  }
-  .order-card-lines > div {
-    height: 8mm;
   }
   .order-card-lines > div:nth-of-type(n + 4) {
     display: none;

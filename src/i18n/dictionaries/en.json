@@ -359,6 +359,7 @@
     },
     "receipt": {
       "title": "Your order is saved",
+      "tab": "Your order",
       "id": "Order ID",
       "next": "One more step: send it to us on WhatsApp",
       "nextBody": "The button opens WhatsApp with your order written out. Press Send there. We reply on WhatsApp with the price and timing.",

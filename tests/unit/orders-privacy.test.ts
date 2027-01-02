@@ -7,11 +7,14 @@ import { neonExecutor } from "../../src/db/neon-executor";
 import { seedProductsIfEmpty } from "../../src/db/seed";
 import snapshot from "../../db/seed/catalogue.json" with { type: "json" };
 import { historyLine } from "../../src/features/orders/agreed";
-import { deletedOrder, deleteOrderData, deleteTicked, findCustomer, listDue, readCustomerSearch } from "../../src/features/orders/privacy";
+import { exportOrders } from "../../src/features/orders/export";
+import { deletedOrder, deleteOrderData, deleteTicked, findCustomer, listDue, orderKept, readCustomerSearch } from "../../src/features/orders/privacy";
 import { getOrderReceipt, saveManualOrder } from "../../src/features/orders/save";
-import { addOrderNote, assignOrder, changeOrderStatus, getOrder, liftHold, recordApproval, setAgreedPrice, setHold } from "../../src/features/orders/studio";
+import { addOrderNote, assignOrder, changeOrderStatus, completeAddress, getOrder, liftHold, recordApproval, setAgreedPrice, setHold } from "../../src/features/orders/studio";
 import { loadApprovedReviews, savePendingReview } from "../../src/features/reviews/store";
-import { deleteReview, listReviews, reviewPhotoFile, setReviewStatus } from "../../src/features/reviews/studio";
+import { readReviewView, reviewsHref } from "../../src/features/reviews/list-view";
+import { deleteReview, listReviews, reviewPhotoFile, reviewsPerPage, setReviewStatus } from "../../src/features/reviews/studio";
+import { activityHref, activityPerPage, listActivity, readActivityView } from "../../src/features/staff/activity";
 import type { Staff } from "../../src/features/staff/store";
 import { url } from "../helpers/neon-database";
 import { request, run } from "../helpers/next-server";
@@ -65,6 +68,30 @@ test("photos are due 90 days after closing and the order 12 months after it, in 
   assert.deepEqual(await listDue(db, helper, on("2030-01-01")), { due: [], held: [], more: false }, "only the owner sees what is due");
 });
 
+test("an order that was taken up again counts from its last closing, and 29 February counts to the end of the next February", async () => {
+  const { db, owner, helper } = await orderStudio();
+  const deliver = async (productName: string, ...days: string[]) => {
+    const { code } = await placeOrder(db, { productName }, on("2028-01-01"));
+    for (const [index, day] of days.entries()) {
+      if (index > 0) await changeOrderStatus(db, owner, code, "making", why, { now: on(day) });
+      assert.equal(await changeOrderStatus(db, owner, code, "delivered", why, { now: on(day) }), "done");
+    }
+    return code;
+  };
+  const leap = await deliver("Leap day", "2028-02-29");
+  const again = await deliver("Twice", "2028-05-01", "2029-06-02");
+  assert.deepEqual(await dueOn(db, owner, "2029-02-28"), []);
+  assert.deepEqual(await dueOn(db, owner, "2029-03-01"), ["Leap day: order (order, kept until 2029-02-28)"]);
+  assert.ok(!(await dueOn(db, owner, "2030-06-02") as string[]).some((line) => line.startsWith("Twice")), "the first delivery does not count");
+  assert.ok((await dueOn(db, owner, "2030-06-03") as string[]).includes("Twice: order (order, kept until 2030-06-02)"));
+
+  // The order's own page says the same day.
+  assert.deepEqual([await orderKept(db, owner, leap), await orderKept(db, owner, again)], ["2029-02-28", "2030-06-02"]);
+  const open = await placeOrder(db);
+  assert.equal(await orderKept(db, owner, open.code), null, "an open order has no last day");
+  assert.equal(await orderKept(db, helper, leap), null);
+});
+
 test("an inquiry that never became an order is due 90 days after the last contact, whatever that was", async () => {
   const { db, owner } = await orderStudio();
   const place = async (productName: string) => {
@@ -93,6 +120,40 @@ test("an inquiry that never became an order is due 90 days after the last contac
   assert.ok((await dueOn(db, owner, "2027-01-11") as string[]).includes("Once confirmed: order (order, kept until 2027-01-10)"));
   const [line] = (await listDue(db, owner, on("2026-05-03"))).due;
   assert.deepEqual([line.productName, line.lastContactOn, line.notes, line.photos], ["Quiet", "2026-01-10", 1, 0]);
+});
+
+test("the studio's own tidying is no contact with the customer, and everything that was settled with them is", async () => {
+  const { db, owner, helper } = await orderStudio();
+  const address = { addressLine1: "2 Test Road", addressLine2: "", city: "Surat", state: "Gujarat", pincode: "395007" };
+  const approval = { items: ["size" as const], how: "phone" as const, on: "2026-01-02", seenPrice: null };
+  const noAddress = testOrder({ addressLine1: "", city: "", state: "", pincode: "" });
+  const later = on("2026-02-01");
+  /** What each step is called, whether it counts as a contact, and how it is done on 1 February. */
+  const steps: [string, boolean, (code: string) => Promise<unknown>][] = [
+    ["nothing", false, async () => {}],
+    ["hold", false, (code) => setHold(db, owner, code, "A test hold", later)],
+    ["hold lifted", false, async (code) => {
+      await setHold(db, owner, code, "A test hold", later);
+      await liftHold(db, owner, code, why, "A test hold", later);
+    }],
+    ["assignment", false, (code) => assignOrder(db, owner, code, helper.id, { now: later })],
+    ["status", true, async (code) => {
+      await changeOrderStatus(db, owner, code, "new", why, { now: on("2026-01-20") });
+      await changeOrderStatus(db, owner, code, "cancelled", why, { now: later });
+    }],
+    ["price", true, (code) => setAgreedPrice(db, owner, code, 5000, null, later)],
+    ["approval", true, (code) => recordApproval(db, owner, code, approval, later)],
+    ["address", true, (code) => completeAddress(db, owner, code, address, later)],
+  ];
+  for (const [name, counts, step] of steps) {
+    const code = (await saveManualOrder(db, { ...noAddress, productName: name }, { by: owner, channel: "phone", consentNote: "Agreed in the test", agreedPriceInr: null }, on("2026-01-01")))!;
+    await changeOrderStatus(db, owner, code, "cancelled", why, { now: on("2026-01-10") });
+    await step(code);
+    // 10 January and 90 days are 10 April, 1 February and 90 days are 2 May.
+    assert.equal(await orderKept(db, owner, code), counts ? "2026-05-02" : "2026-04-10", name);
+  }
+  const { due, held } = await listDue(db, owner, on("2026-04-11"));
+  assert.deepEqual([due.map((line) => line.productName).sort(), held.map((line) => line.productName)], [["assignment", "hold lifted", "nothing"], ["hold"]]);
 });
 
 test("deleting the photos is no contact with the customer, so the inquiry itself stays due when it was", async () => {
@@ -131,14 +192,13 @@ test("an open order, a hold, a note or a second person between the list and the 
   await setHold(db, owner, code, "A test hold", now);
   await stays(await remove(id), "held");
   await stays(await deleteOrderData(db, owner, id, "photos", { by: "request", askedOn: "2026-06-01" }, now), "held");
-  assert.deepEqual(await dueOn(db, owner, "2026-09-01"), { due: [], held: ["Tray: order (inquiry, kept until 2026-08-30)"] }, "the page says what the hold stops");
-  await liftHold(db, owner, code, why, "A test hold", on("2026-01-11"));
-  await db.delete(orderEvents).where(sql`${orderEvents.details}->>'kind' = 'hold'`);
+  assert.deepEqual(await dueOn(db, owner, "2026-06-01"), { due: [], held: ["Tray: order (inquiry, kept until 2026-04-10)"] }, "the page says what the hold stops");
+  await liftHold(db, owner, code, why, "A test hold", now);
 
   // Or it happens in the very moment between the last look and the deletion.
-  meanwhile("for update", () => setHold(db, owner, code, "A test hold", on("2026-01-12")));
+  meanwhile("for update", () => setHold(db, owner, code, "A test hold", now));
   await stays(await remove(id), "held");
-  await liftHold(db, owner, code, why, "A test hold", on("2026-01-13"));
+  await liftHold(db, owner, code, why, "A test hold", now);
   meanwhile("for update", () => changeOrderStatus(db, owner, code, "new", why, { now }));
   await stays(await remove(id), "open");
   await stays(await remove(id), "open");
@@ -234,7 +294,8 @@ test("after a deletion no table holds anything of the customer, and the line in 
   assert.equal(await db.$count(storedFiles), 1);
   assert.equal(await getOrderReceipt(db, website), undefined);
   assert.equal(await getOrder(db, owner, website), undefined);
-  assert.equal((await deletedOrder(db, owner, website))?.by, "Owner");
+  const gone = await deletedOrder(db, owner, website);
+  assert.deepEqual([gone?.by, gone?.summary], ["Owner", `Deleted all data of order ${website}: the customer asked for it on 1 January 2027`]);
   assert.equal(await deletedOrder(db, helper, website), undefined);
   assert.equal(await deletedOrder(db, owner, stays.code), undefined);
 });
@@ -265,6 +326,7 @@ test("a customer is found by a phone number written in any way, by email or by o
   assert.deepEqual(readCustomerSearch("+44 20 7946 0958"), { by: "phone", end: "2079460958" });
   assert.deepEqual(readCustomerSearch(" One@Example.com "), { by: "email", email: "one@example.com" });
   assert.deepEqual(readCustomerSearch("rla-7kq4m-x2pdb"), { by: "code", code: "RLA-7KQ4M-X2PDB" });
+  assert.deepEqual(readCustomerSearch("one\0@example.com"), { by: "email", email: "one@example.com" }, "what Postgres refuses is left out");
   for (const typed of ["", "90000", "Test Customer One", "%", "one@", "RLA-7KQ4M"]) assert.equal(readCustomerSearch(typed), undefined, `${typed} would find other people too`);
 });
 
@@ -285,7 +347,7 @@ test("the search shows every order of the person, what would go, and what stops 
     [
       [open.code, true, "open", null, 0, null],
       [closed.code, true, null, "2027-01-10", 1, null],
-      [held.code, false, "held", "2026-04-11", 0, "A test hold"],
+      [held.code, false, "held", "2026-04-10", 0, "A test hold"],
       [third.code, false, "open", null, 0, null],
     ],
     "also the orders with the same email address, and those with that one's number",
@@ -361,7 +423,7 @@ test("the owner deletes a hidden review for good, with its photo, and no other",
   const [{ id: productId }] = await db.select({ id: products.id }).from(products).limit(1);
   const photo = await testPhoto("#a1b2c3");
   for (const name of ["Zzname Test Customer", "Test Customer Two"]) await savePendingReview(db, productId, { rating: 5, name, body: `Words of ${name}` }, "en", photo);
-  const review = (await listReviews(db)).find((one) => one.authorName.startsWith("Zzname"))!;
+  const review = (await listReviews(db, owner)).reviews.find((one) => one.authorName.startsWith("Zzname"))!;
   const { deleteReviewAction, setReviewStatusAction } = await import("../../src/features/reviews/studio-actions");
   Object.assign(request, { db, staff: owner });
 
@@ -386,7 +448,7 @@ test("the owner deletes a hidden review for good, with its photo, and no other",
   assert.deepEqual(line, { summary: "Deleted a hidden review for good", entityId: review.id });
 
   // A lost answer promises nothing, and the website is made anew in any case.
-  const [other] = await listReviews(db);
+  const [other] = (await listReviews(db, owner)).reviews;
   await setReviewStatus(db, owner, other.id, "hidden");
   loseConnection("for update", { arrives: true });
   let lost;
@@ -394,6 +456,57 @@ test("the owner deletes a hidden review for good, with its photo, and no other",
   assert.deepEqual(lost, { answer: { error: "It is not certain that this review was deleted. Reload the page to see whether it is still there." }, cleared: ["reviews"] });
   assert.ok(!told.includes("Test Customer"), told);
   assert.equal(await db.$count(reviews), 0);
+});
+
+test("the reviews come in pages of 100, all of them or those of one status, and only for the owner", async () => {
+  const { db, owner, helper } = await orderStudio();
+  await seedProductsIfEmpty(neonExecutor(url), snapshot);
+  await db.execute(sql`
+    insert into ${reviews} (product_id, rating, body, author_name, status, created_at)
+    select 'DP001', 5, 'Test words ' || n, 'Test Customer ' || n, case when n <= 3 then 'hidden' when n % 2 = 0 then 'approved' else 'pending' end, '2027-01-01T00:00:00Z'::timestamptz + n * interval '1 minute'
+    from generate_series(1, 305) as n`);
+  const first = await listReviews(db, owner);
+  assert.deepEqual([first.total, first.pages, first.reviews.length, first.reviews[0].body], [305, 4, reviewsPerPage, "Test words 305"]);
+  assert.deepEqual(first.counts, { pending: 151, approved: 151, hidden: 3 });
+  const last = await listReviews(db, owner, { page: 9 });
+  assert.deepEqual([last.page, last.reviews.at(-1)?.body], [4, "Test words 1"], "the oldest can be reached");
+  const hidden = await listReviews(db, owner, { status: "hidden" });
+  assert.deepEqual([hidden.total, hidden.pages, hidden.reviews.map((review) => review.body)], [3, 1, ["Test words 3", "Test words 2", "Test words 1"]]);
+  assert.deepEqual(hidden.counts, first.counts, "the other numbers stay beside the choice");
+  assert.deepEqual((await listReviews(db, helper)).reviews, []);
+
+  // The choice is kept in the address.
+  for (const view of [{ status: "", page: 1 }, { status: "hidden", page: 1 }, { status: "pending", page: 2 }] as const) assert.deepEqual(readReviewView(Object.fromEntries(new URL(reviewsHref(view), "http://localhost").searchParams)), view);
+  assert.equal(reviewsHref(), "/studio/reviews");
+  assert.deepEqual(readReviewView({ status: "lost", page: "-3" }), { status: "", page: 1 });
+});
+
+/* -------------------------------------------------------------------------- */
+/* The activity log                                                            */
+/* -------------------------------------------------------------------------- */
+
+test("exports and deletions are found in the activity log among any number of other lines, and lead to the order", async () => {
+  const { db, owner, helper } = await orderStudio();
+  const { code, id } = await placeOrder(db, {}, on("2026-01-01"));
+  await changeOrderStatus(db, owner, code, "cancelled", why, { now: on("2026-01-10") });
+  await deleteOrderData(db, owner, id, "order", { by: "request", askedOn: "2026-01-11" }, on("2026-01-12"));
+  const made = await exportOrders(db, owner, { from: "", to: "", status: "", personal: true }, on("2026-01-13"));
+  assert.ok(!made.ok, "there is no order left to export");
+  await placeOrder(db);
+  assert.ok((await exportOrders(db, owner, { from: "", to: "", status: "", personal: true }, on("2026-01-13"))).ok);
+  await db.execute(sql`insert into ${activityLog} (staff_name, action, summary, entity_type, entity_id, created_at) select 'Helper', 'page.draft', 'Saved a draft ' || n, 'page', 'about', '2026-02-01T00:00:00Z'::timestamptz + n * interval '1 minute' from generate_series(1, 250) as n`);
+
+  const all = await listActivity(db, owner, { only: "", page: 1 });
+  assert.deepEqual([all.total, all.pages, all.lines.length, all.lines[0].summary, all.lines[0].href], [252, 3, activityPerPage, "Saved a draft 250", null]);
+  assert.equal((await listActivity(db, owner, { only: "", page: 3 })).lines.at(-1)?.href, `/studio/orders/${code}`);
+  const data = await listActivity(db, owner, { only: "data", page: 1 });
+  assert.deepEqual(data.lines.map((line) => [line.summary, line.staffName, line.href]), [
+    ["Exported 1 order (all dates, every status) with names, phones and addresses", "Owner", null],
+    [`Deleted all data of order ${code}: the customer asked for it on 11 January 2026`, "Owner", `/studio/orders/${code}`],
+  ]);
+  assert.deepEqual(await listActivity(db, helper, { only: "", page: 1 }), { lines: [], total: 0, page: 1, pages: 1 });
+  for (const view of [{ only: "", page: 1 }, { only: "data", page: 2 }] as const) assert.deepEqual(readActivityView(Object.fromEntries(new URL(activityHref(view), "http://localhost").searchParams)), view);
+  assert.deepEqual(readActivityView({ only: "x", page: ["2"] }), { only: "", page: 1 });
 });
 
 test("a deleted order leaves the log readable, also after the person who deleted it is gone", async () => {

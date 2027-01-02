@@ -18,8 +18,9 @@ import { siteConfig } from "@/lib/site-config";
 
 type Props = PageProps<"/[locale]/order/[orderId]">;
 
+/** The same title whatever the page finds: once an order's data is deleted, its old address must not go on saying that it is saved. */
 export async function generateMetadata(): Promise<Metadata> {
-  return { title: (await getText()).t.order.receipt.title, robots: { index: false, follow: false } };
+  return { title: (await getText()).t.order.receipt.tab, robots: { index: false, follow: false } };
 }
 
 /** The receipt a customer lands on after ordering. Its address holds the order ID, which cannot be guessed. */

@@ -47,7 +47,7 @@ export function dueRow(line: DueLine, today: string): DueRow {
 /** How long things are kept, in the words of the privacy page. */
 export const keptLong = [
   `Reference photos go ${keptFor.photosDays} days after an order was delivered or cancelled.`,
-  `An inquiry that never became an order goes ${keptFor.inquiryDays} days after the last contact.`,
+  `An inquiry that never became an order goes ${keptFor.inquiryDays} days after the last contact: the latest of closing it, a note, and a change of its status, price, approvals or address. A hold, assigning it and deleting its photos do not count.`,
   `Any other order goes ${keptFor.orderMonths} months after it was delivered or cancelled.`,
   "An open order is never due. When an inquiry came to nothing, cancel it: its time starts then.",
 ];

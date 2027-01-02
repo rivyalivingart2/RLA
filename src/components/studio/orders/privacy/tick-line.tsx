@@ -50,7 +50,8 @@ export function LineText({ tone = "plain", children }: { tone?: "plain" | "quiet
 export function DeleteButton({ label, count, deleting, onPress }: { label: string; count: number; deleting: boolean; onPress: () => void }) {
   const off = count === 0 || deleting;
   return (
-    <Button variant="danger" size="sm" className="min-h-11" aria-disabled={off || undefined} aria-busy={deleting || undefined} onClick={off ? undefined : onPress}>
+    // Less dim than other buttons that are off, because its words say what to do first.
+    <Button variant="danger" size="sm" className="min-h-11 aria-disabled:opacity-75" aria-disabled={off || undefined} aria-busy={deleting || undefined} onClick={off ? undefined : onPress}>
       {deleting ? <LoaderCircle aria-hidden="true" className="animate-spin" /> : null}
       {deleting ? "Deleting…" : count === 0 ? "Tick an order first" : label}
     </Button>

@@ -1,7 +1,7 @@
 "use client";
 
 import { LoaderCircle } from "lucide-react";
-import { useState, useTransition, type FormEvent, type ReactElement, type ReactNode } from "react";
+import { useEffect, useRef, useState, useTransition, type FormEvent, type ReactElement, type ReactNode } from "react";
 import { focusIsLost } from "@/components/studio/confirm-dialog";
 import { sentElsewhere } from "@/components/studio/sent-elsewhere";
 import { useWindow } from "@/components/studio/use-window";
@@ -69,12 +69,29 @@ type WindowFormProps = Omit<FormWindowProps, "trigger" | "title" | "description"
 
 function WindowForm({ orderCode, action, submit, danger = false, onDone, pending, start, onClose, children }: WindowFormProps) {
   const [state, setState] = useState<FieldState>({});
+  /** The name of the first wrong field of each refusal. A new array every time, so that the same field is focused again. */
+  const [wrong, setWrong] = useState<readonly string[]>([]);
+  const [refused, setRefused] = useState(false);
+  const fields = useRef<HTMLFormElement>(null);
+
+  // After the drawing, because a field may come only with the answer that asks for it.
+  useEffect(() => {
+    if (wrong.length > 0) fields.current?.querySelector<HTMLElement>(`[name="${wrong[0]}"]`)?.focus();
+  }, [wrong]);
+
+  /** The sentence of a field goes as soon as the field is changed. */
+  const settle = ({ target }: FormEvent<HTMLFormElement>) => {
+    const name = "name" in target ? String(target.name) : "";
+    const gone = state.problems?.[name];
+    if (!gone) return;
+    const left = Object.entries(state.problems ?? {}).filter(([other]) => other !== name);
+    setState(left.length > 0 ? { ...state, error: state.error === gone ? left[0][1] : state.error, problems: Object.fromEntries(left) } : {});
+  };
 
   const send = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (pending) return;
-    const form = event.currentTarget;
-    const data = new FormData(form);
+    const data = new FormData(event.currentTarget);
     setState({});
     start(async () => {
       let answer: FieldState;
@@ -90,18 +107,20 @@ function WindowForm({ orderCode, action, submit, danger = false, onDone, pending
         return;
       }
       setState(answer);
-      const [wrong] = Object.keys(answer.problems ?? {});
-      if (wrong) form.querySelector<HTMLElement>(`[name="${wrong}"]`)?.focus();
+      setRefused(answer.error !== undefined);
+      setWrong(Object.keys(answer.problems ?? {}).slice(0, 1));
     });
   };
 
-  const refusal = state.error ? <Refused error={state.error} /> : null;
+  // A sentence about one field stands at that field, and is not said twice.
+  const refusal = state.error && !Object.values(state.problems ?? {}).includes(state.error) ? <Refused error={state.error} /> : null;
   return (
-    <form onSubmit={send} noValidate className="flex flex-col gap-4">
+    // "dialog": sending it leaves nothing on the page behind, so a note that is being written there needs no question (LeaveGuard).
+    <form ref={fields} method="dialog" onSubmit={send} onChange={settle} noValidate className="flex flex-col gap-4">
       <input type="hidden" name="orderCode" value={orderCode} />
       {/* About single fields: above them, because the sentence points below. Anything else stands by the button that was pressed. */}
       {state.problems ? refusal : null}
-      {typeof children === "function" ? children({ problems: state.problems ?? {}, refused: state.error !== undefined }) : children}
+      {typeof children === "function" ? children({ problems: state.problems ?? {}, refused }) : children}
       {state.problems ? null : refusal}
       <div className="flex flex-wrap gap-3 max-sm:*:grow">
         <Button variant="outline" size="sm" className="min-h-11" aria-disabled={pending || undefined} onClick={pending ? undefined : onClose}>

@@ -7,7 +7,6 @@ import { dateTime } from "@/components/studio/format";
 import { ordersHref } from "@/components/studio/orders/list/address";
 import { getDb } from "@/db/client";
 import { approvalItems, approvalWays, orderStatuses, type ApprovalItem, type OrderStatus } from "@/db/schema";
-import { textSchema } from "@/features/products/doc";
 import { getCatalogueProduct } from "@/features/products/queries";
 import type { CatalogueField, CatalogueVariant } from "@/features/products/types";
 import type { ActionState } from "@/features/staff/actions";
@@ -17,13 +16,13 @@ import { loginEnded } from "@/lib/auth/constants";
 import { requireOwner, requireStaff } from "@/lib/auth/session";
 import { logFailure } from "@/lib/log";
 import { customerPhotosFit } from "@/lib/storage";
-import { storableText } from "@/lib/text";
+import { formText, formTexts } from "@/lib/text";
 import { listItems, readRupees, rupees } from "./agreed";
 import { customOrderFields } from "./custom";
 import { countForExport, exportFilterSchema, exportMost } from "./export";
-import { checkAddress, checkManualOrder, manualQuestions, priceProblem } from "./manual";
+import { checkAddress, checkManualOrder, manualNotCertain, manualQuestions, priceProblem } from "./manual";
 import { photoBytes, readPhotos } from "./photos";
-import { saveManualOrder } from "./save";
+import { saveManualOrder, savedBefore } from "./save";
 import { todayInIndia } from "./schema";
 import { sealSearch } from "./search";
 import { orderStatusDisplay, reasonLength } from "./status";
@@ -57,11 +56,22 @@ const notFound = "That order could not be found. Its data may have been deleted,
 const changedMeanwhile = "Somebody else changed this order after you opened it, so nothing was saved. Reload the page to see it as it is now.";
 const notCertain = "It is not certain that this went through. Reload the page to see how it stands now.";
 
-/** A written reason, as a form sends it. */
-const reasonText = (asked: string) => textSchema().min(reasonLength.min, asked).max(reasonLength.max, `A reason may be up to ${reasonLength.max} characters.`);
+/** What is wrong with single fields of a form, in sentences, by the field's name. */
+export type FieldState = ActionState & { problems?: Record<string, string> };
+
+/** A text, as a form sends it. */
+const typedText = () => z.string().overwrite(formText).trim();
+/** A written reason. */
+const reasonText = (asked: string) => typedText().min(reasonLength.min, asked).max(reasonLength.max, `A reason may be up to ${reasonLength.max} characters.`);
 /** Says `cannotBeSent` wherever a schema has no wording of its own, so none of Zod's technical messages reaches the screen. */
 const otherwise = { error: () => cannotBeSent };
 const firstProblem = (error: z.ZodError) => error.issues[0]?.message ?? cannotBeSent;
+/** What is wrong with a form of a window: the first sentence, and each sentence again by the name of the field it is about, so that the window can mark it. */
+function refused(error: z.ZodError): FieldState {
+  const problems: Record<string, string> = {};
+  for (const { path, message } of error.issues) if (message !== cannotBeSent) problems[String(path[0])] ??= message;
+  return { error: firstProblem(error), ...(Object.keys(problems).length > 0 ? { problems } : {}) };
+}
 
 /** Runs a change. Undefined when the answer of the database was lost: the change may be made all the same. */
 async function attempt<T>(change: () => Promise<T>): Promise<T | undefined> {
@@ -111,7 +121,7 @@ export async function searchOrdersAction(formData: FormData): Promise<void> {
  */
 export type MoveAnswer = { ok: true; status: OrderStatus; message: string } | { ok: false; why: "reason" | "approval" | "moved" | "gone" | "uncertain" | "login" | "request"; error: string; status?: OrderStatus; open?: ApprovalItem[] };
 
-const moveSchema = z.object({ orderCode, from: z.enum(orderStatuses).optional(), to: z.enum(orderStatuses), reason: textSchema().max(reasonLength.max).default("") });
+const moveSchema = z.object({ orderCode, from: z.enum(orderStatuses).optional(), to: z.enum(orderStatuses), reason: typedText().max(reasonLength.max).default("") });
 
 async function move(input: z.input<typeof moveSchema>): Promise<MoveAnswer> {
   const staff = await requireStaff({ stay: true });
@@ -148,11 +158,12 @@ export async function moveOrderAction(input: { orderCode: string; from: OrderSta
   return move(input);
 }
 
-/** Changes the status from the order's own page. The form sends `orderCode`, `status`, `reason`, and `from`, the status the page showed. */
-export async function changeStatusAction(formData: FormData): Promise<ActionState> {
+/** Changes the status from the order's own page. The form sends `orderCode`, `status`, `reason`, and `from`, the status the page showed. A missing reason is a problem of its field. */
+export async function changeStatusAction(formData: FormData): Promise<FieldState> {
   const { status, from, ...rest } = Object.fromEntries(formData) as Record<string, string>;
   const answer = await move({ ...(rest as { orderCode: string; reason?: string }), to: status as OrderStatus, from: (from || undefined) as OrderStatus | undefined });
-  return answer.ok ? { done: answer.message } : { error: answer.error };
+  if (answer.ok) return { done: answer.message };
+  return { error: answer.error, ...(answer.why === "reason" || answer.why === "approval" ? { problems: { reason: answer.error } } : {}) };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -162,14 +173,14 @@ export async function changeStatusAction(formData: FormData): Promise<ActionStat
 const seenPrice = z.union([z.literal("").transform(() => null), z.string().regex(/^\d{1,10}$/).transform(Number)]);
 
 /** Writes down the price agreed for the whole order. The form sends `orderCode`, `price` as it was typed (empty takes it out), and `seen`, the agreed price the page showed in digits, or empty. */
-export async function setAgreedPriceAction(formData: FormData): Promise<ActionState> {
+export async function setAgreedPriceAction(formData: FormData): Promise<FieldState> {
   const staff = await requireStaff({ stay: true });
   if (!staff) return { error: loginEnded };
   const parsed = z.object({ orderCode, price: z.string().max(40, priceProblem), seen: seenPrice }).safeParse(Object.fromEntries(formData), otherwise);
-  if (!parsed.success) return { error: firstProblem(parsed.error) };
+  if (!parsed.success) return refused(parsed.error);
   const { orderCode: code, seen } = parsed.data;
   const price = readRupees(parsed.data.price);
-  if (price === undefined) return { error: priceProblem };
+  if (price === undefined) return { error: priceProblem, problems: { price: priceProblem } };
   const error = refusal(await attempt(() => setAgreedPrice(getDb(), staff, code, price, seen)), price === null ? "There is no agreed price to take out." : "That is the agreed price already.");
   if (error) return { error };
   await logOrder(staff, code, "price", price === null ? `Took the agreed price out of order ${code}` : `Wrote down the agreed price of order ${code}`);
@@ -177,46 +188,51 @@ export async function setAgreedPriceAction(formData: FormData): Promise<ActionSt
   return { done: price === null ? "The agreed price is taken out." : `Saved: ${rupees(price)} for the whole order. This price needs the customer's approval, also if an earlier one was approved.` };
 }
 
+const wrongStart = "Choose the day on which the work is to begin, or leave it empty.";
 const ticked = z.array(z.enum(approvalItems)).min(1, "Tick at least one item first.").max(approvalItems.length);
 
 /**
  * Writes down what the customer approved. The form sends `orderCode`, an
  * `item` for each tick, `how` (whatsapp, phone, inPerson), `on` (the day,
- * YYYY-MM-DD) and `seen`, the agreed price the page showed in digits, or empty.
+ * YYYY-MM-DD), `seen`, the agreed price the page showed in digits, or empty,
+ * and with the start date, if it is known, `startOn`: the day on which the
+ * work is to begin.
  */
-export async function recordApprovalAction(formData: FormData): Promise<ActionState> {
+export async function recordApprovalAction(formData: FormData): Promise<FieldState> {
   const staff = await requireStaff({ stay: true });
   if (!staff) return { error: loginEnded };
   const parsed = z
     .object({
       orderCode,
-      items: ticked,
+      item: ticked,
       how: z.enum(approvalWays, "Choose how the customer approved."),
       on: z.iso.date("Choose the day on which the customer approved.").refine((on) => on <= todayInIndia() && on >= "2020-01-01", "Choose the day on which the customer approved: today or an earlier one."),
+      // A mistyped year would stand in the history for good.
+      startOn: z.union([z.literal(""), z.iso.date(wrongStart).refine((day) => day >= "2020-01-01" && Number(day.slice(0, 4)) <= Number(todayInIndia().slice(0, 4)) + 5, wrongStart)]).default(""),
       seen: seenPrice,
     })
-    .safeParse({ ...Object.fromEntries(formData), items: formData.getAll("item") }, otherwise);
-  if (!parsed.success) return { error: firstProblem(parsed.error) };
-  const { orderCode: code, items, how, on, seen } = parsed.data;
-  const result = await attempt(() => recordApproval(getDb(), staff, code, { items, how, on, seenPrice: seen }));
+    .safeParse({ ...Object.fromEntries(formData), item: formData.getAll("item") }, otherwise);
+  if (!parsed.success) return refused(parsed.error);
+  const { orderCode: code, item: items, how, on, startOn, seen } = parsed.data;
+  const result = await attempt(() => recordApproval(getDb(), staff, code, { items, how, on, seenPrice: seen, startOn: startOn || undefined }));
   if (result === "noPrice") return { error: "There is no price to approve yet. Write down the agreed price first, or take the tick off Price." };
   if (result === "changed") return { error: "The agreed price was changed after you opened this page, so nothing was saved. Reload the page and ask the customer about the price that stands there now." };
-  const error = refusal(result, "");
-  if (error) return { error };
-  await logOrder(staff, code, "approval", `Recorded the customer's approval for order ${code}: ${listItems(items)}`);
+  if (!Array.isArray(result)) return { error: refusal(result, "This is recorded already. Reload the page to see it.") };
+  await logOrder(staff, code, "approval", `Recorded the customer's approval for order ${code}: ${listItems(result)}`);
   refresh();
-  return { done: `Recorded: ${listItems(items)}.` };
+  const before = items.filter((item) => !result.includes(item));
+  return { done: `Recorded: ${listItems(result)}.${before.length > 0 ? ` Approved already, and left as it was: ${listItems(before)}.` : ""}` };
 }
 
 /** Opens approved items again. The form sends `orderCode`, an `item` for each tick, and `reason`. */
-export async function reopenApprovalAction(formData: FormData): Promise<ActionState> {
+export async function reopenApprovalAction(formData: FormData): Promise<FieldState> {
   const staff = await requireStaff({ stay: true });
   if (!staff) return { error: loginEnded };
   const parsed = z
-    .object({ orderCode, items: ticked, reason: reasonText("Write a short reason why this is not approved any more.") })
-    .safeParse({ ...Object.fromEntries(formData), items: formData.getAll("item") }, otherwise);
-  if (!parsed.success) return { error: firstProblem(parsed.error) };
-  const { orderCode: code, items, reason } = parsed.data;
+    .object({ orderCode, item: ticked, reason: reasonText("Write a short reason why this is not approved any more.") })
+    .safeParse({ ...Object.fromEntries(formData), item: formData.getAll("item") }, otherwise);
+  if (!parsed.success) return refused(parsed.error);
+  const { orderCode: code, item: items, reason } = parsed.data;
   const error = refusal(await attempt(() => reopenApproval(getDb(), staff, code, items, reason)), "None of these is approved, so there was nothing to open again.");
   if (error) return { error };
   await logOrder(staff, code, "approval", `Took back a recorded approval of order ${code}: ${listItems(items)}`);
@@ -229,17 +245,17 @@ export async function reopenApprovalAction(formData: FormData): Promise<ActionSt
 /* -------------------------------------------------------------------------- */
 
 /** Adds a staff note. The form sends `orderCode`, `body` and, if wanted, `followUpOn` (YYYY-MM-DD). */
-export async function addNoteAction(formData: FormData): Promise<ActionState> {
+export async function addNoteAction(formData: FormData): Promise<FieldState> {
   const staff = await requireStaff({ stay: true });
   if (!staff) return { error: loginEnded };
   const parsed = z
     .object({
       orderCode,
-      body: textSchema().min(1, "Write the note first.").max(2000, "A note may be up to 2,000 characters."),
-      followUpOn: z.union([z.literal(""), z.iso.date()], "Choose the day to follow up on from the calendar.").refine((day) => !day || day >= todayInIndia(), "Choose today or a later date to follow up on.").default(""),
+      body: typedText().min(1, "Write the note first.").max(2000, "A note may be up to 2,000 characters."),
+      followUpOn: z.union([z.literal(""), z.iso.date("Choose the day to follow up on from the calendar.")]).refine((day) => !day || day >= todayInIndia(), "Choose today or a later date to follow up on.").default(""),
     })
     .safeParse(Object.fromEntries(formData), otherwise);
-  if (!parsed.success) return { error: firstProblem(parsed.error) };
+  if (!parsed.success) return refused(parsed.error);
   const added = await attempt(() => addOrderNote(getDb(), staff, parsed.data.orderCode, parsed.data.body, parsed.data.followUpOn || undefined));
   if (!added) return { error: added === undefined ? notCertain : notFound };
   refresh();
@@ -275,11 +291,11 @@ export async function assignAction(formData: FormData): Promise<ActionState> {
 }
 
 /** Puts an order on hold, so that nothing of it is deleted. Only the owner may. The form sends `orderCode` and `reason`. */
-export async function setHoldAction(formData: FormData): Promise<ActionState> {
+export async function setHoldAction(formData: FormData): Promise<FieldState> {
   const owner = await requireOwner({ stay: true });
   if (!owner) return { error: loginEnded };
   const parsed = z.object({ orderCode, reason: reasonText("Write a short reason for the hold.") }).safeParse(Object.fromEntries(formData), otherwise);
-  if (!parsed.success) return { error: firstProblem(parsed.error) };
+  if (!parsed.success) return refused(parsed.error);
   const { orderCode: code, reason } = parsed.data;
   const result = await attempt(() => setHold(getDb(), owner, code, reason));
   const error = result === "changed" ? "This order is on hold already. Reload the page to see why." : refusal(result, "");
@@ -290,11 +306,11 @@ export async function setHoldAction(formData: FormData): Promise<ActionState> {
 }
 
 /** Lifts a hold. Only the owner may. The form sends `orderCode`, `reason`, and `seen`, the reason of the hold as the page showed it. */
-export async function liftHoldAction(formData: FormData): Promise<ActionState> {
+export async function liftHoldAction(formData: FormData): Promise<FieldState> {
   const owner = await requireOwner({ stay: true });
   if (!owner) return { error: loginEnded };
   const parsed = z.object({ orderCode, reason: reasonText("Write a short reason why the hold is lifted."), seen: z.string().max(2 * reasonLength.max) }).safeParse(Object.fromEntries(formData), otherwise);
-  if (!parsed.success) return { error: firstProblem(parsed.error) };
+  if (!parsed.success) return refused(parsed.error);
   const { orderCode: code, reason, seen } = parsed.data;
   const error = refusal(await attempt(() => liftHold(getDb(), owner, code, reason, seen)), "This order is not on hold any more.");
   if (error) return { error };
@@ -303,18 +319,13 @@ export async function liftHoldAction(formData: FormData): Promise<ActionState> {
   return { done: "The hold is lifted. The order's data is deleted by the usual rules again." };
 }
 
-/** What is wrong with single fields of a form, in sentences, by the field's name. */
-export type FieldState = ActionState & { problems?: Record<string, string> };
 const lookBelow = "Some fields need another look. Each one is marked below.";
-
-/** The text fields of a form, without what the database cannot keep. */
-const typedIn = (formData: FormData) => Object.fromEntries([...formData].flatMap(([name, value]) => (typeof value === "string" ? [[name, storableText(value)]] : []))) as Record<string, string>;
 
 /** Fills in the address of an order that was added by hand without one. Only the owner may, and only once. The form sends `orderCode`, `addressLine1`, `addressLine2`, `city`, `state` and `pincode`. */
 export async function completeAddressAction(formData: FormData): Promise<FieldState> {
   const owner = await requireOwner({ stay: true });
   if (!owner) return { error: loginEnded };
-  const raw = typedIn(formData);
+  const raw = formTexts(formData);
   const code = orderCode.safeParse(raw.orderCode);
   if (!code.success) return { error: cannotBeSent };
   const checked = checkAddress(raw, todayInIndia());
@@ -347,15 +358,31 @@ async function pieceOf(slug: string): Promise<ManualPiece | null> {
   return product ? { id: product.id, product: product.slug, name: product.name.en, fields: manualQuestions(product.fields), variants: product.variants } : null;
 }
 
+/** Opens the page of an order that was just added. */
+function openAdded(code: string, query = ""): never {
+  // So that the list and the board the browser kept do not lack the new order.
+  refresh();
+  redirect(`/studio/orders/${code}${query}`);
+}
+
 /**
  * Saves an order that came by WhatsApp, phone or a visit, and opens its page.
  * Only the owner may. The names of the form's fields are in manual.ts. Nothing
- * is sent to the customer.
+ * is sent to the customer. A form that is sent again after its answer was lost
+ * opens the order that it saved the first time, with `?saved=before` in the
+ * address, for the page to say so.
  */
 export async function createManualOrderAction(formData: FormData): Promise<FieldState> {
   const owner = await requireOwner({ stay: true });
   if (!owner) return { error: loginEnded };
-  const raw = typedIn(formData);
+  const raw = formTexts(formData);
+  const once = z.uuid().safeParse(raw.orderId);
+  if (!once.success) return { error: cannotBeSent };
+  // Asked first, so that nothing is checked, and no photo is stored, for an order that is there.
+  const before = await attempt(() => savedBefore(getDb(), owner, once.data));
+  if (before === undefined) return { error: manualNotCertain };
+  if (before === "other") return { error: cannotBeSent };
+  if (before) return openAdded(before.orderCode, "?saved=before");
   const piece = await pieceOf(raw.product ?? "");
   if (!piece) return { error: "This piece is not in the shop any more. Choose another, or describe it as a custom piece." };
   const checked = checkManualOrder(raw, { custom: !piece.id, fields: piece.fields, variants: piece.variants }, todayInIndia());
@@ -371,13 +398,12 @@ export async function createManualOrderAction(formData: FormData): Promise<Field
   const variant = piece.variants.find((item) => item.id === order.variantId);
   const saved = await attempt(async () => {
     if (photos.length > 0 && !(await customerPhotosFit(getDb(), photoBytes(photos)))) return "full" as const;
-    const code = await saveManualOrder(getDb(), { ...order, productId: piece.id, productName: piece.name, variantName: variant?.name.en, locale: "en", photos }, { by: owner, channel, consentNote, agreedPriceInr });
+    const code = await saveManualOrder(getDb(), { ...order, productId: piece.id, productName: piece.name, variantName: variant?.name.en, locale: "en", photos }, { by: owner, id: once.data, channel, consentNote, agreedPriceInr });
     return code && { code };
   });
   if (saved === "full") return { error: "There is no room left for these photos: all files together have reached 300 MB. Take the photos out to save the order, or delete files that are not needed any more." };
-  if (!saved) return { error: "It is not certain that this order was saved. Look at the top of the order list before you send it again. What you typed is still here." };
-  await logOrder(owner, saved.code, "create", `Added order ${saved.code} by hand`);
-  redirect(`/studio/orders/${saved.code}`);
+  if (!saved) return { error: manualNotCertain };
+  return openAdded(saved.code);
 }
 
 /* -------------------------------------------------------------------------- */

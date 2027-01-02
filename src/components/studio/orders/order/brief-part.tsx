@@ -9,6 +9,7 @@ export function BriefPart({ byHand, rows, photos }: { byHand: boolean; rows: [qu
       <h2 id={id} className="type-studio-heading">
         {byHand ? "What the customer asked for" : "What the customer sent"}
       </h2>
+      {byHand ? <p className="type-caption mt-1">This cannot be edited. Was the name or the phone number typed in wrongly? Cancel this order and add it again. Write any other change in a note.</p> : null}
       <dl className="mt-1">
         {rows.map(([question, answer], index) => (
           <div key={`${index} ${question}`} className="grid gap-x-6 gap-y-0.5 border-b border-line py-2.5 sm:grid-cols-[13rem_minmax(0,1fr)]">

@@ -18,6 +18,8 @@ import {
 } from "@/db/schema";
 import { mediaPicture, type DrawnPicture } from "@/features/media/address";
 import type { Staff } from "@/features/staff/store";
+import { logFailure } from "@/lib/log";
+import { pageOf } from "@/lib/pages";
 import { readFile, type PrivateFile } from "@/lib/storage";
 import { storableText } from "@/lib/text";
 import { approvalStanding, openItems, type ApprovalStanding, type OrderEvent } from "./agreed";
@@ -45,8 +47,6 @@ export type OrderListItem = {
   assignedName: string | null;
   /** `manual` is shown as "Added by hand". */
   source: "website" | "manual";
-  /** True while the owner has put the order on hold, so that nothing of it is deleted. */
-  held: boolean;
 };
 
 export type OrderFilter = { status?: OrderStatus | "open"; search?: string };
@@ -54,14 +54,29 @@ export type OrderFilter = { status?: OrderStatus | "open"; search?: string };
 /** The orders a person may see that the search and the filter leave. */
 function matching(staff: Staff, { status, search: typed }: OrderFilter): SQL | undefined {
   const search = typed?.trim();
-  // The digits as they are kept, without the 0 that some people write in front of a number.
-  const digits = search?.replace(/\D/g, "").replace(/^0+/, "") ?? "";
   const like = `%${search?.replace(/[%_\\]/g, "\\$&")}%`;
+  // The digits as they were typed, which may be the last ones of a number, and without the 0 that some people write in front of a whole one.
+  const digits = search?.replace(/\D/g, "") ?? "";
+  const phones = [...new Set([digits, digits.replace(/^0+/, "")])].filter((part) => part.length >= 4);
   return and(
     visibleTo(staff),
     status === "open" ? inArray(orders.status, [...openStatuses]) : status ? eq(orders.status, status) : undefined,
-    search ? or(ilike(orders.orderCode, like), ilike(orders.customerName, like), ilike(orders.productName, like), digits.length >= 4 ? ilike(orders.phone, `%${digits}%`) : undefined) : undefined,
+    search ? or(ilike(orders.orderCode, like), ilike(orders.customerName, like), ilike(orders.productName, like), ...phones.map((part) => ilike(orders.phone, `%${part}%`))) : undefined,
   );
+}
+
+/**
+ * Runs a reading that may have a customer's name or phone number among its
+ * values, because somebody searched for it. Next.js writes the error of a page
+ * into the host's log with every value in it, so only a plain one goes on.
+ */
+async function reading<T>(read: () => Promise<T>): Promise<T> {
+  try {
+    return await read();
+  } catch (error) {
+    logFailure("The orders could not be read", error);
+    throw new Error("The orders could not be read");
+  }
 }
 
 const listed = (db: Db, where: SQL | undefined) =>
@@ -79,7 +94,6 @@ const listed = (db: Db, where: SQL | undefined) =>
       createdAt: orders.createdAt,
       assignedName: staffTable.name,
       source: orders.source,
-      held: sql<boolean>`${orders.holdReason} is not null`,
     })
     .from(orders)
     .leftJoin(staffTable, eq(staffTable.id, orders.assignedTo))
@@ -88,7 +102,7 @@ const listed = (db: Db, where: SQL | undefined) =>
 
 /** The newest orders, at most 200, for a short list such as the dashboard's. The order list itself is `listOrderPage`. */
 export async function listOrders(db: Db, staff: Staff, filter: OrderFilter = {}): Promise<OrderListItem[]> {
-  return listed(db, matching(staff, filter)).limit(200);
+  return reading(() => listed(db, matching(staff, filter)).limit(200));
 }
 
 export const ordersPerPage = 100;
@@ -97,12 +111,13 @@ export type OrderPage = { orders: OrderListItem[]; total: number; page: number; 
 
 /** One page of the order list, newest first. */
 export async function listOrderPage(db: Db, staff: Staff, { page = 1, ...filter }: OrderFilter & { page?: number } = {}): Promise<OrderPage> {
-  const where = matching(staff, filter);
-  const total = await db.$count(orders, where);
-  const pages = Math.max(1, Math.ceil(total / ordersPerPage));
-  const shown = Math.min(Math.max(1, Math.trunc(page) || 1), pages);
-  const rows = total === 0 ? [] : await listed(db, where).limit(ordersPerPage).offset((shown - 1) * ordersPerPage);
-  return { orders: rows, total, page: shown, pages };
+  return reading(async () => {
+    const where = matching(staff, filter);
+    const total = await db.$count(orders, where);
+    const { skip, ...at } = pageOf(total, page, ordersPerPage);
+    const rows = total === 0 ? [] : await listed(db, where).limit(ordersPerPage).offset(skip);
+    return { orders: rows, total, ...at };
+  });
 }
 
 /* -------------------------------------------------------------------------- */
@@ -165,7 +180,7 @@ export async function getBoard(db: Db, staff: Staff, { search }: Pick<OrderFilte
     .leftJoin(staffTable, eq(staffTable.id, orders.assignedTo))
     .where(and(matching(staff, { search }), or(inArray(orders.status, [...openStatuses]), and(eq(orders.status, "delivered"), gte(orders.closedAt, closedSince)))))
     .as("cards");
-  const rows = await db.select().from(cards).where(lte(cards.place, cardsPerColumn)).orderBy(cards.place);
+  const rows = await reading(() => db.select().from(cards).where(lte(cards.place, cardsPerColumn)).orderBy(cards.place));
   const events = await approvalEvents(db, rows.filter((row) => row.status !== "delivered").map((row) => row.id));
   return orderSteps.map((status) => {
     const inColumn = rows.filter((row) => row.status === status);
@@ -400,25 +415,33 @@ export async function setAgreedPrice(db: Db, staff: Staff, orderCode: string, pr
   return done ? "done" : stopped(db, staff, orderCode);
 }
 
-/** What the customer approved, how, and on which day (YYYY-MM-DD). `seenPrice` is the agreed price the screen showed: the customer approves that price and no other. */
-export type NewApproval = { items: ApprovalItem[]; how: ApprovalWay; on: string; seenPrice: number | null };
+/** What the customer approved, how, and on which day (YYYY-MM-DD). `seenPrice` is the agreed price the screen showed: the customer approves that price and no other. `startOn` is the day agreed for the start of the work, if it is known; it counts only with the start date. */
+export type NewApproval = { items: ApprovalItem[]; how: ApprovalWay; on: string; seenPrice: number | null; startOn?: string };
 
 /**
- * Writes down that the customer approved something. `noPrice`: the price was
- * ticked, but there is none yet, neither agreed nor from the website.
- * `changed`: the price was ticked and is another one by now.
+ * Writes down that the customer approved something, and answers with the items
+ * that were written down. What is approved already stays as the first person
+ * wrote it, and is left out of the answer; `same` when nothing else is left.
+ * `noPrice`: the price was ticked, but there is none yet, neither agreed nor
+ * from the website. `changed`: the price was ticked and is another one by now,
+ * or somebody recorded or took back an approval in this very moment.
  */
-export async function recordApproval(db: Db, staff: Staff, orderCode: string, { items, how, on, seenPrice }: NewApproval, now = new Date()): Promise<"done" | "noPrice" | "changed" | "unknown"> {
+export async function recordApproval(db: Db, staff: Staff, orderCode: string, { items, how, on, seenPrice, startOn }: NewApproval, now = new Date()): Promise<ApprovalItem[] | "same" | "noPrice" | "changed" | "unknown"> {
   const order = await read(db, staff, orderCode);
   if (!order) return "unknown";
-  const withPrice = items.includes("price");
-  if (withPrice && order.agreedPriceInr !== seenPrice) return "changed";
+  if (items.includes("price") && order.agreedPriceInr !== seenPrice) return "changed";
+  const events = (await approvalEvents(db, [order.id])).get(order.id) ?? [];
+  const open = openItems(approvalStanding(events, order.agreedPriceInr));
+  const fresh = [...new Set(items)].filter((item) => open.includes(item));
+  if (fresh.length === 0) return "same";
+  const withPrice = fresh.includes("price");
   if (withPrice && seenPrice === null && order.priceInr === null) return "noPrice";
-  const details = { kind: "approved" as const, items: [...new Set(items)], how, on, ...(withPrice ? { priceInr: seenPrice } : {}) };
+  const details = { kind: "approved" as const, items: fresh, how, on, ...(withPrice ? { priceInr: seenPrice } : {}), ...(startOn && fresh.includes("startDate") ? { startOn } : {}) };
   const done = await whileStill(db, and(ofOrder(staff, order.id), withPrice ? priceIs(seenPrice) : undefined), [
+    stopUnless(db, sameApprovals(order.id, events.length)),
     db.insert(orderEvents).values({ orderId: order.id, type: "approval", details, staffId: staff.id, createdAt: now }),
   ]);
-  return done ? "done" : stopped(db, staff, orderCode);
+  return done ? fresh : stopped(db, staff, orderCode);
 }
 
 /** Opens approved items again, with a written reason: for a wrong tick, or when the customer changed their mind. `same` when none of them is approved. */
@@ -515,15 +538,16 @@ export async function addOrderNote(db: Db, staff: Staff, orderCode: string, body
   return whileStill(db, ofOrder(staff, order.id), [db.insert(orderNotes).values({ orderId: order.id, staffId: staff.id, body: storableText(body).trim(), followUpOn: followUpOn || null })]);
 }
 
+/** Marks a follow-up as done. The first press counts: a second one changes nothing. False when there is no such note, or its order is not this person's any more. */
 export async function finishFollowUp(db: Db, staff: Staff, noteId: string, now = new Date()): Promise<boolean> {
   const [note] = await db
-    .select({ id: orderNotes.id })
+    .select({ orderId: orderNotes.orderId })
     .from(orderNotes)
     .innerJoin(orders, eq(orders.id, orderNotes.orderId))
     .where(and(eq(orderNotes.id, noteId), visibleTo(staff)))
     .limit(1);
   if (!note) return false;
-  return (await db.update(orderNotes).set({ followUpDoneAt: now }).where(eq(orderNotes.id, noteId)).returning({ id: orderNotes.id })).length > 0;
+  return whileStill(db, ofOrder(staff, note.orderId), [db.update(orderNotes).set({ followUpDoneAt: now }).where(and(eq(orderNotes.id, noteId), isNull(orderNotes.followUpDoneAt)))]);
 }
 
 /* -------------------------------------------------------------------------- */

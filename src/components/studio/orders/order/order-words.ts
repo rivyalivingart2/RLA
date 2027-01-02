@@ -38,7 +38,8 @@ export const approvalLines = (standing: ApprovalStanding[], today: string): Appr
     item,
     name: approvalNames[item],
     approved: approved !== null,
-    text: approved ? `Approved ${shortDay(approved.on, today)}, ${approvedHow[approved.how]}` : lapsed ? notYet[lapsed] : "Not yet",
+    // With the start date the day itself comes first: that is what the customer agreed to.
+    text: approved ? `${approved.startOn ? `${shortDay(approved.startOn, today)}. ` : ""}Approved ${shortDay(approved.on, today)}, ${approvedHow[approved.how]}` : lapsed ? notYet[lapsed] : "Not yet",
   }));
 
 /** What the windows about the price and the approval need to know. */

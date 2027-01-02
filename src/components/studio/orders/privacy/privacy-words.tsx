@@ -46,22 +46,50 @@ export function finishBy(askedOn: string): string {
   return calendarDate(last.toISOString().slice(0, 10));
 }
 
-/** The order IDs in a sentence, none of them broken over two lines: "A, B and C". */
-const named = (codes: string[]): ReactNode =>
-  codes.map((code, index) => (
-    <span key={code}>
-      {index === 0 ? null : index === codes.length - 1 ? " and " : ", "}
-      <span className="whitespace-nowrap">{code}</span>
+/** Said of an order that cannot go yet. Nothing else would remember the request until it can. */
+export const noteTheRequest = "Until then, write the request in a note on the order's own page, with a follow-up date, so that it is not forgotten.";
+
+/** What was searched for, first; then what has only the same phone or email. Each newest first, as the search brings them. */
+export const directFirst = (lines: CustomerLine[]): CustomerLine[] => [...lines].sort((one, other) => Number(other.direct) - Number(one.direct));
+
+const sameName = (name: string) => name.trim().replace(/\s+/g, " ").toLowerCase();
+
+/** What to say beside a tick while it is not sure that the order belongs to the person who asked. Families order with one phone. Null when there is no doubt. */
+export function lookAtTheName(line: CustomerLine, lines: CustomerLine[]): string | null {
+  if (!line.direct) return "Found by the same phone or email. Look at the name before you tick it.";
+  return new Set(lines.map((other) => sameName(other.customerName))).size > 1 ? "These orders carry more than one name. Look at the name before you tick it." : null;
+}
+
+/** What is wrong with the day of a request, or undefined. The server looks again by the same rule (deleteOnRequestAction): a year that was mistyped would stand in the log for good. */
+export function askedOnProblem(askedOn: string, today: string): string | undefined {
+  if (!askedOn) return "Choose the day on which the customer asked.";
+  return askedOn > today || askedOn < yearBefore(today) ? "Choose today, or a day within the last year." : undefined;
+}
+/** The same day a year earlier, YYYY-MM-DD. */
+export const yearBefore = (day: string): string => `${Number(day.slice(0, 4)) - 1}${day.slice(4)}`;
+
+/** An order as the question names it. The name and the piece are there for the eye: an ID alone does not show that the wrong customer is ticked. */
+export type Ticked = { orderCode: string; customer: string; piece: string; photos: number };
+
+/** A sentence of the server, none of its order IDs broken over two lines. */
+export const withWholeIds = (text: string): ReactNode => text.split(/(RLA-\w{5}-\w{5})/).map((part, index) => (index % 2 === 1 ? <span key={index} className="whitespace-nowrap">{part}</span> : part));
+
+/** The orders in a sentence, no ID broken over two lines: "A (Test Customer One, Name Plate), B (...) and C (...)". */
+const named = (orders: Ticked[]): ReactNode =>
+  orders.map(({ orderCode, customer, piece }, index) => (
+    <span key={orderCode}>
+      {index === 0 ? null : index === orders.length - 1 ? " and " : ", "}
+      <span className="whitespace-nowrap">{orderCode}</span> ({customer}, {piece})
     </span>
   ));
 
 /**
- * The question before a deletion: which orders, what goes of them, and what the
- * activity log keeps. `askedOn` is the day on which the customer asked.
+ * The question before a deletion: which orders of whom, what goes of them, and
+ * what the activity log keeps. `askedOn` is the day on which the customer asked.
  */
-export function deletionQuestion(what: "order" | "photos", ticked: { orderCode: string; photos: number }[], askedOn?: string): Question {
+export function deletionQuestion(what: "order" | "photos", ticked: Ticked[], askedOn?: string): Question {
   const one = ticked.length === 1;
-  const codes = named(ticked.map((order) => order.orderCode));
+  const codes = named(ticked);
   const asked = askedOn ? ` The customer asked for it on ${calendarDate(askedOn)}.` : "";
   const photos = ticked.reduce((sum, order) => sum + order.photos, 0);
   if (what === "photos") {

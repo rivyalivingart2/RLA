@@ -93,7 +93,8 @@ function ReasonForm({ words, field, onKeep, onSend, sending, onSending }: Reason
   };
 
   return (
-    <form onSubmit={send} noValidate className="flex flex-col gap-4">
+    // "dialog", as in FormWindow: a note that is being written on the page behind stays as it is.
+    <form method="dialog" onSubmit={send} noValidate className="flex flex-col gap-4">
       <Field label="Reason" hint={words.hint} error={short ? `Write a short reason, at least ${reasonLength.min} characters.` : undefined} required>
         <Textarea ref={field} rows={2} maxLength={reasonLength.max} onChange={() => setShort(false)} />
       </Field>

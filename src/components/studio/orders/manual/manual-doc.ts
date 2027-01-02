@@ -11,6 +11,13 @@ import type { CatalogueField } from "@/features/products/types";
 /** A piece of the shop to choose from. `id` is its reference, such as DP001, `product` the address part the server knows it by, and `price` what the website says it costs. */
 export type Piece = { id: string; product: string; name: string; price: string };
 
+/**
+ * The one-time id of a form, by which it can never add its order twice. The
+ * page brings one along. Each further empty form of the same visit gets the
+ * one after it (`round` counts them), because the first may be used by then.
+ */
+export const onceFor = (orderId: string, round: number): string => orderId.slice(0, -4) + ((parseInt(orderId.slice(-4), 16) + round) % 0x10000).toString(16).padStart(4, "0");
+
 /** The questions as Studio asks them: a custom piece is described first, in plainer words than the website uses for a visitor. What is saved are the website's own questions. */
 const studioWords: Record<string, string> = { [customPieceInWords]: "Describe the piece", kind: "Kind of piece" };
 export const customFirst = (fields: CatalogueField[]): CatalogueField[] => [...fields].sort((a, b) => Number(b.key === customPieceInWords) - Number(a.key === customPieceInWords));

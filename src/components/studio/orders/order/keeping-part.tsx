@@ -40,9 +40,11 @@ export function KeepingPart({ orderCode, holdReason, text }: { orderCode: string
                 submit="Put on hold"
                 onDone={onDone}
               >
-                <Field label="Reason" hint={`For example a complaint, a repair, or a legal question. ${kept}`} required>
-                  <Textarea name="reason" rows={2} maxLength={reasonLength.max} />
-                </Field>
+                {({ problems }) => (
+                  <Field label="Reason" hint={`For example a complaint, a repair, or a legal question. ${kept}`} error={problems.reason} required>
+                    <Textarea name="reason" rows={2} maxLength={reasonLength.max} />
+                  </Field>
+                )}
               </FormWindow>
             ) : (
               <FormWindow
@@ -59,10 +61,14 @@ export function KeepingPart({ orderCode, holdReason, text }: { orderCode: string
                 submit="Lift the hold"
                 onDone={onDone}
               >
-                <input type="hidden" name="seen" value={holdReason} />
-                <Field label="Reason" hint={kept} required>
-                  <Textarea name="reason" rows={2} maxLength={reasonLength.max} />
-                </Field>
+                {({ problems }) => (
+                  <>
+                    <input type="hidden" name="seen" value={holdReason} />
+                    <Field label="Reason" hint={kept} error={problems.reason} required>
+                      <Textarea name="reason" rows={2} maxLength={reasonLength.max} />
+                    </Field>
+                  </>
+                )}
               </FormWindow>
             )}
             <Link href={`/studio/orders/privacy?order=${orderCode}`} className={textButton}>

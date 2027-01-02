@@ -7,6 +7,7 @@ import type { Staff } from "@/features/staff/store";
 import { logFailure } from "@/lib/log";
 import { fromThisSite } from "@/lib/same-site";
 import { storableText } from "@/lib/text";
+import { exportHeaders } from "./export-headers";
 import { todayInIndia } from "./schema";
 import { channelNames, openStatuses, orderStatusDisplay } from "./status";
 import { addressLinesOf } from "./studio";
@@ -115,29 +116,32 @@ const number = (value: number) => value.toLocaleString("en-IN");
  * Makes the file. First it is settled which orders are in it, then the line is
  * written into the activity log, and only then is the file handed out, order
  * by order. An order whose data is deleted while the file is on its way is
- * left out. Nothing (`empty`) when the choice leaves no order. Throws when the
- * line could not be written: then there is no file either.
+ * left out. Nothing (`empty`) when the choice leaves no order. `rows` is how
+ * many orders the file begins with, `total` how many the choice leaves: more
+ * than `rows` when the file holds only the newest. Throws when the line could
+ * not be written: then there is no file either.
  */
 export async function exportOrders(
   db: Db,
   staff: Staff,
   filter: ExportFilter & { personal: boolean },
   now = new Date(),
-): Promise<{ ok: true; name: string; rows: number; cut: boolean; body: ReadableStream<Uint8Array> } | { ok: false; reason: "forbidden" | "empty" }> {
+): Promise<{ ok: true; name: string; rows: number; total: number; body: ReadableStream<Uint8Array> } | { ok: false; reason: "forbidden" | "empty" }> {
   if (staff.role !== "owner") return { ok: false, reason: "forbidden" };
-  const [total, found] = await Promise.all([
+  const [counted, found] = await Promise.all([
     countForExport(db, staff, filter),
     db.select({ id: orders.id }).from(orders).where(chosen(filter)).orderBy(desc(orders.createdAt), desc(orders.id)).limit(exportMost),
   ]);
   if (found.length === 0) return { ok: false, reason: "empty" };
   const rows = found.length;
-  const cut = total > rows;
+  // An order that came in between the two questions is not counted as missing from a file that is not full.
+  const total = rows < exportMost ? rows : Math.max(counted, rows);
   // The file is a copy of customers' data that nobody can take back, so without this line there is none.
   await db.insert(activityLog).values({
     staffId: staff.id,
     staffName: staff.name,
     action: "order.export",
-    summary: `Exported ${cut ? `the newest ${number(rows)} of ${number(total)} orders` : rows === 1 ? "1 order" : `${number(rows)} orders`} (${inWords(filter)}) ${filter.personal ? "with" : "without"} names, phones and addresses`,
+    summary: `Exported ${total > rows ? `the newest ${number(rows)} of ${number(total)} orders` : rows === 1 ? "1 order" : `${number(rows)} orders`} (${inWords(filter)}) ${filter.personal ? "with" : "without"} names, phones and addresses`,
     entityType: "order",
     createdAt: now,
   });
@@ -175,7 +179,7 @@ export async function exportOrders(
     },
   };
   // 0: nothing is read before what came before it is on its way, as the browser may be gone by then.
-  return { ok: true, name: `rivya-orders-${todayInIndia(now)}.csv`, rows, cut, body: new ReadableStream(source, { highWaterMark: 0 }) };
+  return { ok: true, name: `rivya-orders-${todayInIndia(now)}.csv`, rows, total, body: new ReadableStream(source, { highWaterMark: 0 }) };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -189,9 +193,10 @@ export const refuseExport = (status: number, error: string) => Response.json({ o
 /**
  * Answers a request for the file: a form with `from`, `to`, `status` and
  * `personal` ("yes"), sent by a page of this site. The caller has checked the
- * login. Answers the file, or a status and a sentence: 403 for anybody but the
- * owner and for another site, 400 for a choice that cannot be read, 404 when
- * there is no such order, 503 when the database or the activity log failed.
+ * login. Answers the file with its two numbers (`exportHeaders`), or a status
+ * and a sentence: 403 for anybody but the owner and for another site, 400 for a
+ * choice that cannot be read, 404 when there is no such order, 503 when the
+ * database or the activity log failed.
  */
 export async function answerExport(db: Db, staff: Staff, request: Request, now = new Date()): Promise<Response> {
   if (staff.role !== "owner") return refuseExport(403, "Only the owner can download the orders.");
@@ -209,7 +214,7 @@ export async function answerExport(db: Db, staff: Staff, request: Request, now =
     const file = await exportOrders(db, staff, { ...filter, personal: personal === "yes" }, now);
     if (!file.ok) return file.reason === "empty" ? refuseExport(404, "No order came in within these dates and with this status, so there is nothing to download.") : refuseExport(403, "Only the owner can download the orders.");
     return new Response(file.body, {
-      headers: { ...noStore, "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="${file.name}"`, "X-Content-Type-Options": "nosniff" },
+      headers: { ...noStore, "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="${file.name}"`, [exportHeaders.rows]: String(file.rows), [exportHeaders.total]: String(file.total), "X-Content-Type-Options": "nosniff" },
     });
   } catch (error) {
     logFailure("The orders could not be exported", error);

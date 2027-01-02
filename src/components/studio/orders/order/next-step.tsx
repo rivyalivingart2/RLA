@@ -15,8 +15,10 @@ import { listItems } from "@/features/orders/agreed";
 import { orderStatusDisplay, orderSteps, reasonLength, reasonNeeded } from "@/features/orders/status";
 import { assignAction, changeStatusAction } from "@/features/orders/studio-actions";
 import { loginEnded } from "@/lib/auth/constants";
-import { ApprovalWindow } from "./approval-windows";
+import { cn } from "@/lib/utils";
+import { ApprovalWindow, PriceWindow } from "./approval-windows";
 import { FormWindow } from "./form-window";
+import { priceIsKnown, reasonHint } from "./next-words";
 import type { Agreement } from "./order-words";
 import { usePartSaid } from "./page-said";
 import { ReasonWindow } from "./reason-window";
@@ -49,17 +51,22 @@ export function NextStep({ status, since, open, agreement, assigned, people }: N
   const { orderCode } = agreement;
   const next = nextSteps[status];
   const waits = status === "confirmed" && open.length > 0;
+  /** Most pieces are "Price on request": without a price the approval cannot be completed, so the way to write it down stands beside it. */
+  const noPrice = waits && !priceIsKnown(agreement);
   const id = useId();
   const { said, say, heading } = usePartSaid();
   const [problem, setProblem] = useState<{ error: string; reload: boolean } | null>(null);
   const [sending, setSending] = useState(false);
   const [asked, setAsked] = useState<AskedMove | null>(null);
   const [asking, setAsking] = useState(false);
+  /** What the window for the reason said when no answer came: the order may have moved all the same. */
+  const [doubt, setDoubt] = useState<string | null>(null);
   /** The button of the next step. It gets the keyboard back from the window for the reason. */
   const button = useRef<HTMLButtonElement>(null);
 
   usePageLeft(() => {
     setProblem(null);
+    setDoubt(null);
     setAsking(false);
   });
 
@@ -78,8 +85,11 @@ export function NextStep({ status, since, open, agreement, assigned, people }: N
       setAsked({ orderCode, from: status, to, why: "approval", open: result.open ?? [] });
       setAsking(true);
       return null;
-    } else if (reason !== undefined && result.why !== "moved" && result.why !== "gone") return result.error;
-    else setProblem({ error: result.error, reload: result.why === "uncertain" || result.why === "gone" });
+    } else if (reason !== undefined && result.why !== "moved" && result.why !== "gone") {
+      if (result.why === "uncertain") setDoubt(result.error);
+      return result.error;
+    } else setProblem({ error: result.error, reload: result.why === "uncertain" || result.why === "gone" });
+    setDoubt(null);
     setAsking(false);
     return null;
   };
@@ -108,13 +118,15 @@ export function NextStep({ status, since, open, agreement, assigned, people }: N
             </StatusLabel>{" "}
             <span className="font-normal text-muted">{since}</span>
           </h2>
-          <p className="flex flex-wrap items-center gap-x-2 text-muted">
+          {/* Its button is as tall as a finger needs. That room is not to be seen as an empty line. */}
+          <p className={cn("flex flex-wrap items-center gap-x-2 text-muted", people && "-mb-2")}>
             {assigned.name ? `Assigned to ${assigned.name}.` : "Assigned to no one."}
             {people ? <AssignWindow orderCode={orderCode} assigned={assigned} people={people} onDone={onDone} /> : null}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {waits ? <ApprovalWindow of={agreement} onDone={onDone} trigger={<Button size="sm" className="min-h-11">Record an approval</Button>} /> : null}
+          {noPrice ? <PriceWindow of={agreement} onDone={onDone} trigger={<Button variant="outline" size="sm" className="min-h-11">Write down the price</Button>} /> : null}
           {next ? (
             <Button ref={button} variant={waits ? "outline" : "primary"} size="sm" className="min-h-11" aria-disabled={sending || undefined} aria-busy={sending || undefined} onClick={go}>
               {sending ? <LoaderCircle aria-hidden="true" className="animate-spin" /> : null}
@@ -136,7 +148,11 @@ export function NextStep({ status, since, open, agreement, assigned, people }: N
       <ReasonWindow
         asked={asked}
         open={asking}
-        onKeep={() => setAsking(false)}
+        onKeep={() => {
+          setAsking(false);
+          if (doubt) setProblem({ error: doubt, reload: true });
+          setDoubt(null);
+        }}
         onSend={(reason) => (asked ? send(asked.to, reason) : Promise.resolve(null))}
         onClosed={() => {
           if (focusIsLost()) (button.current ?? heading.current)?.focus({ preventScroll: true });
@@ -182,7 +198,8 @@ function StatusWindow({ orderCode, status, open, onDone }: { orderCode: string; 
   return (
     <FormWindow
       trigger={
-        <Button variant="ghost" size="sm" className="min-h-11">
+        // The only button of a closed order: on a phone its word stands in line with what is above it.
+        <Button variant="ghost" size="sm" className="min-h-11 first:max-sm:-ml-4">
           Other status
         </Button>
       }
@@ -193,19 +210,12 @@ function StatusWindow({ orderCode, status, open, onDone }: { orderCode: string; 
       submit="Change the status"
       onDone={onDone}
     >
-      {({ refused }) => <StatusFields status={status} open={open} refused={refused} />}
+      {({ problems, refused }) => <StatusFields status={status} open={open} problem={problems.reason} refused={refused} />}
     </FormWindow>
   );
 }
 
-const reasonHints = {
-  back: "Needed because the order moves back. For example: moved by mistake.",
-  cancel: "Needed because the order is cancelled. The website does not tell the customer.",
-  reopen: "Needed because a cancelled order is taken up again.",
-  approval: "Needed because the customer has not approved everything yet:",
-} as const;
-
-function StatusFields({ status, open, refused }: { status: OrderStatus; open: ApprovalItem[]; refused: boolean }) {
+function StatusFields({ status, open, problem, refused }: { status: OrderStatus; open: ApprovalItem[]; /** What is wrong with the reason. */ problem?: string; refused: boolean }) {
   const [to, setTo] = useState<OrderStatus | null>(null);
   const why = to && reasonNeeded(status, to, open);
   return (
@@ -223,7 +233,7 @@ function StatusFields({ status, open, refused }: { status: OrderStatus; open: Ap
       </fieldset>
       {/* The server may know of a reason that this page does not: then the field is there once it has said so. */}
       {why || refused ? (
-        <Field label="Reason" hint={why ? [reasonHints[why], why === "approval" && `${listItems(open)}.`, "It is kept in the history."].filter(Boolean).join(" ") : "It is kept in the history."} required={Boolean(why)}>
+        <Field label="Reason" hint={to && why ? reasonHint(why, to, open) : "It is kept in the history."} error={problem} required={Boolean(why || problem)}>
           <Textarea name="reason" rows={2} maxLength={reasonLength.max} />
         </Field>
       ) : null}

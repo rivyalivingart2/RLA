@@ -12,7 +12,7 @@ What happens when a customer orders, and where the code for each step lives.
 | 6 | The customer lands on the receipt page | `src/app/[locale]/(site)/order/[orderId]/` | Done |
 | 7 | A button opens WhatsApp with the full order typed in, addressed to the shop's number; another copies the same text | `src/features/orders/whatsapp.ts` | Done, tested |
 | 8 | The order appears in Studio with its photos, a status, notes and a history. The owner sees every order; staff see the ones assigned to them | `src/app/studio/(panel)/orders/`, `src/features/orders/studio.ts`; photos are served only to logged-in staff by `src/app/studio/files/` | Done, tested on the local database; the first version is deployed to the private site |
-| 9 | Studio takes it from there: the board, the agreed price, the customer's approval, the order card, and at the end deleting the customer's data | See "What Studio does with an order" below | Done on the branch, not deployed |
+| 9 | Studio takes it from there: the board, the agreed price, the customer's approval, the order card, and at the end deleting the customer's data | See "What Studio does with an order" below | Done; tried on the throwaway local database |
 
 The rules for each field are in section 6 of `docs/PLAN.md` and live in one place in the code: `orderLimits` and `checkOrder` in `src/features/orders/schema.ts`.
 
@@ -23,7 +23,7 @@ The rules for each field are in section 6 of `docs/PLAN.md` and live in one plac
 - **Photos.** The browser makes each photo smaller before sending, because hosts refuse requests much above 4 MB. The server never trusts that: it checks and shrinks every photo itself. Customers' photos and the library's uploads share 300 MB. Uploads to the library stop at 250 MB, so that the last 50 MB stay free for customers.
 - **Attempts.** At most 6 orders an hour from one visitor. The visitor is counted by a hash of their network address mixed with a secret, never by the address itself.
 - **Order ID.** `RLA-` and ten random characters, for example `RLA-7KQ4M-X2PDB`.
-- **Receipt.** Its address holds the order ID. For 24 hours it shows what the customer sent; after that only the piece and the status. It is never listed by search engines and never cached.
+- **Receipt.** Its address holds the order ID. For 24 hours it shows what the customer sent; after that only the piece and the status. It is never listed by search engines and never cached. A known choice: on the day a website order came in, whoever has its ID can open the receipt with the name, phone and address. The ID stands large on the order card and in every export, also in those "without names", so neither should leave the studio on that day.
 - **A long order.** Some phones cut a very long chat link. Above 1,500 characters the link carries a short message (order ID, piece, name, phone); the full text is in Studio and on the Copy button.
 
 ## What the WhatsApp message contains
@@ -41,18 +41,18 @@ So Studio is the complete record, and WhatsApp is the alert. Sending the message
 
 ## What Studio does with an order
 
-Everything here is on the order's own page or on **Orders**, and nothing of it ever changes what the customer sent.
+Everything here is on the order's own page or on **Orders**, and nothing of it changes what the customer wrote.
 
 | What | How it works | Code |
 |---|---|---|
-| List and board | The same orders, 100 on a page or as a board with a column for each step (New, Confirmed, Making, Shipped, and Delivered for 30 days). A card is moved with the mouse, with a finger by its handle, with the keyboard, or with its button "Move to". What was searched for stands in the address only in a form that nobody else can read, because it is often a name or a phone number | `src/components/studio/orders/list`, `board`; `search.ts` |
+| List and board | The same orders, 100 on a page or as a board with a column for each step (New, Confirmed, Making, Shipped, and Delivered for 30 days). A card is moved with the mouse, with a finger by its handle, with the keyboard, or with its button "Move to". The search also finds the last four digits of a phone number. What was searched for stands in the address only in a form that nobody else can read, because it is often a name or a phone number | `src/components/studio/orders/list`, `board`; `search.ts` |
 | A written reason | Needed to cancel an order, to take a cancelled one up again, to move one back, and to start (or pass over) Making while the customer has not approved everything | `reasonNeeded` in `status.ts` |
-| Two people at once | Every change says what the person saw. When somebody else changed it since, nothing happens, and the second person is told who it was | `guard.ts` |
+| Two people at once | A move, a price, an approval, an assignment and a hold say what the person saw. When somebody else changed it since, nothing happens and the second person is told; for a move also who it was and when. An approval that is recorded already stays as the first person wrote it | `guard.ts` |
 | Agreed price | Whole rupees for the **whole** order, all pieces together. The price the website showed, for **one** piece, stays beside it as it was | `agreed.ts` |
-| The customer's approval | Design, size, spelling, colours, price and start date: each with the day and the way (WhatsApp, phone, in person). A new agreed price makes the price open again. An approval can be taken back, with a reason | `agreed.ts` |
-| Added by hand (owner) | For an order that came by WhatsApp, by phone, with a visit or from Instagram. Name, phone, how it came, how the customer agreed to their details being kept, and the piece are needed; the rest can wait. The address can be completed later, once. Such an order has no receipt page, and no message is sent | `manual.ts`, `/studio/orders/new` |
-| Order card | One sheet for the workshop, A4 or A5. It names nobody and has no photos until that is ticked, and never shows the price | `/studio/orders/<ID>/card` |
-| Export (owner) | The list as a file for Excel or Google Sheets, the newest 5,000 orders at most. Without a tick it leaves out names, phones, emails, addresses, answers and notes. Every download is written into the activity log first; without that line there is no file | `export.ts` |
+| The customer's approval | Design, size, spelling, colours, price and start date: each with the day and the way (WhatsApp, phone, in person), and the start date with the day on which the work begins, if it is known. A new agreed price makes the price open again. An approval can be taken back, with a reason | `agreed.ts` |
+| Added by hand (owner) | For an order that came by WhatsApp, by phone, with a visit or from Instagram. Name, phone, how it came, how the customer agreed to their details being kept, and the piece are needed; the rest can wait. The address can be completed later, once. Such an order has no receipt page, and no message is sent. The form carries a one-time id that becomes the id of the order: when no answer came back, "Save the order" can be pressed again, and the order that was saved the first time opens instead of a second one | `manual.ts`, `save.ts`, `/studio/orders/new` |
+| Order card | A card for the workshop, A4 or A5, one sheet or more. Name, phone, address, photos and the studio's notes are on it only when ticked; what the customer wrote is printed as it is, also a name in it. The card itself never shows the price | `/studio/orders/<ID>/card` |
+| Export (owner) | The list as a file for Excel or Google Sheets, the newest 5,000 orders at most. Without a tick it leaves out names, phones, emails, addresses, answers and notes. Every download is written into the activity log first; without that line there is no file. The activity screen shows exports and deletions on their own | `export.ts`, `src/features/staff/activity.ts` |
 
 Staff see and change only the orders assigned to them, everywhere: list, board, page, card and photos. Adding an order, assigning, the export, a hold and deleting are the owner's.
 
@@ -63,16 +63,20 @@ Nothing is deleted by itself. **Orders, Customers' data** shows the owner what i
 | What | Kept until |
 |---|---|
 | Reference photos | 90 days after the order was delivered or cancelled. The order stays |
-| An inquiry that never became an order (cancelled, and never confirmed) | 90 days after the last contact: the latest of closing, a note and a line of its history |
+| An inquiry that never became an order (cancelled, and never confirmed) | 90 days after the last contact: the latest of closing, a staff note, and a change of the status, the price, an approval or the address. Setting or lifting a hold, assigning the order and deleting its photos are the studio's own tidying and do not start the time again |
 | Any other order | 12 months after it was delivered or cancelled |
-| When a customer asks | At once, whatever the date. The day of the request is written down |
+| When a customer asks | At once, whatever the date. The day of the request is written down with the deletion; while an open order or a hold stops it, the request belongs in a note with a follow-up date |
 
 - An open order is never deleted. Neither is one **on hold**: the owner sets a hold with a reason on the order's page, for example during a complaint, and lifts it there. Both are looked at once more in the very step that deletes.
-- With an order go its name, phone, email, address, answers, notes, photos, approvals and history. What stays is the activity log, which names an order only by its ID. Its receipt then answers "Page not found", and its page in Studio says on which day the data was deleted.
+- With an order go its name, phone, email, address, answers, notes, photos, approvals and history. What stays is the activity log, which names an order only by its ID. Its receipt then answers "Page not found", and its page in Studio says on which day the data was deleted, why and by whom.
 - Studio cannot reach what left it: WhatsApp chats, printed cards, downloaded files. Neon also keeps a short history of the whole database for its own restore, and a copy (branch) keeps what was in it when it was made.
 - A hidden review is deleted for good on the Reviews screen, with its photo.
 
-The rules are in `src/features/orders/privacy.ts`. The privacy page has to say the same; while it says nothing of orders taken by phone, the page on customers' data offers the missing sentences to copy.
+The rules are in `src/features/orders/privacy.ts`. The privacy page has to say the same; while it does not name orders taken by phone and the delivery address, the page on customers' data offers the missing sentences to copy. One of them promises that downloaded lists, printed cards and the WhatsApp chat are deleted by hand: the owner has to do that, because Studio cannot.
+
+## When a date needed changes
+
+The date the customer gave is part of what they sent, so it stays as it was, and an order counts as late by it until it is delivered. A new date that was agreed on the phone goes into a note, with a follow-up date. A field of its own for it can be added when the owner misses it.
 
 ## Reviews
 

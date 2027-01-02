@@ -12,7 +12,8 @@ Versions installed on 30 December 2026. `package.json` is the source of truth.
 | Styling | Tailwind CSS with its Turbopack loader | 4.3.5 |
 | Database access | Drizzle ORM + drizzle-kit, Neon serverless driver | 0.45.4 / 0.31.11 / 1.2.2 |
 | Form checking | Zod | 4.6.7 |
-| Interface parts | Radix UI (dialog, accordion), class-variance-authority, tw-animate-css, Lucide | 1.10.1 / 0.7.1 / 1.5.0 / 1.97.0 |
+| Interface parts | Radix UI (dialog, accordion, menu, popover), class-variance-authority, tw-animate-css, Lucide | 1.10.1 / 0.7.1 / 1.5.0 / 1.97.0 |
+| Dragging in Studio | dnd-kit (core, sortable, utilities): every list that is put in order by dragging, and the cards of the order board | 6.3.1 / 10.0.0 / 3.2.2 |
 | Studio text editor | Tiptap (core, react, pm, starter-kit, extensions), loaded only in the page and article editors | 3.35.4 |
 | Fonts | Bodoni Moda, Cormorant Garamond, Manrope, Geist: files in `src/fonts`, all open source | |
 | Code checks | ESLint + eslint-config-next | 10.17.0 / 16.5.3 |

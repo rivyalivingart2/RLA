@@ -40,7 +40,11 @@ export function MoveNote({ note, onShow, onClose }: { note: Note | null; onShow:
             Open the order
           </Link>
         ) : null}
-        {note?.offer?.kind === "reload" ? <ReloadButton /> : null}
+        {note?.offer?.kind === "reload" ? (
+          <div className="py-1.5">
+            <ReloadButton />
+          </div>
+        ) : null}
         {note?.offer?.kind === "login" ? <LoginLink /> : null}
       </div>
       {note ? (

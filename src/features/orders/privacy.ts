@@ -6,6 +6,7 @@ import { privacyLacks, type PrivacySentence } from "@/features/content/privacy";
 import type { Staff } from "@/features/staff/store";
 import { logFailure } from "@/lib/log";
 import { deleteFolder } from "@/lib/storage";
+import { storableText } from "@/lib/text";
 import { isOrderCode } from "./code";
 import { stopUnless, whileStill } from "./guard";
 import { normalizePhone, todayInIndia } from "./schema";
@@ -26,11 +27,19 @@ export const keptFor = { photosDays: 90, inquiryDays: 90, orderMonths: 12 } as c
 
 /** What the privacy page has to say of orders that are added by hand and of what stays after a deletion, ready to be copied. The same words stand in the text that a new database starts with, db/seed/content/pages.json. */
 export const orderPrivacy: readonly PrivacySentence[] = [
+  {
+    heading: "What we collect and why",
+    instead: true,
+    text: "We collect your name, phone number, delivery address, optional email, the date you need the piece, customization choices, notes and reference images to respond to your order request and manage the agreed work. We add our own notes, the agreed price and what you approved. Do not include information that the design discussion does not need.",
+  },
   { heading: "What we collect and why", text: "When you order by WhatsApp, by phone or in the studio, we write the same details into the same records ourselves, with a note of how you agreed to it." },
-  { heading: "Access, correction and deletion", text: "After a deletion only our activity log still names the order: its ID, what was done with it, when and by which of us, and nothing about you." },
+  {
+    heading: "Access, correction and deletion",
+    text: "After a deletion our records on this website keep only a line in our activity log: the order’s ID, what was done with it, when and by which of us, and nothing about you. Order lists we downloaded, order cards we printed and our WhatsApp chat with you are outside these records, and we delete them by hand.",
+  },
 ];
-/** The privacy page while it says nothing of orders taken by phone, to remind the owner of `orderPrivacy`; null once it does. It stops nothing. */
-export const ordersMissingInPrivacy = (db: Db, staff: Staff) => privacyLacks(db, staff, "by phone");
+/** The privacy page while it says nothing of orders taken by phone or of the delivery address, to remind the owner of `orderPrivacy`; null once it names both. It stops nothing. */
+export const ordersMissingInPrivacy = async (db: Db, staff: Staff) => (await privacyLacks(db, staff, "by phone")) ?? privacyLacks(db, staff, "delivery address");
 
 /** What is deleted: the whole order with everything that belongs to it, or only the customer's reference photos. */
 export type Deleted = "order" | "photos";
@@ -87,10 +96,10 @@ const inIndia = (moment: SQL) => sql`(${moment} at time zone 'Asia/Kolkata')::da
 /** One of these in the history shows that the inquiry became an order. */
 const agreedStatuses = sql.raw(["confirmed", "making", "shipped", "delivered"].map((status) => `'${status}'`).join(", "));
 const neverConfirmed = sql`(${orders.status} = 'cancelled' and not exists (select 1 from ${orderEvents} where ${orderEvents.orderId} = ${orders.id} and (${orderEvents.toStatus} in (${agreedStatuses}) or ${orderEvents.fromStatus} in (${agreedStatuses}))))`;
-/** The latest of closing, a note and a line of the history. That the photos were deleted is the studio's own tidying, and no contact. */
+/** The latest of closing, a note and a change of the status, the price, an approval or the address. Assigning the order, a hold and deleting the photos are the studio's own tidying, and no contact with the customer. */
 const lastContact = sql`greatest(${orders.closedAt},
   (select max(${orderNotes.createdAt}) from ${orderNotes} where ${orderNotes.orderId} = ${orders.id}),
-  (select max(${orderEvents.createdAt}) from ${orderEvents} where ${orderEvents.orderId} = ${orders.id} and coalesce(${orderEvents.details}->>'kind', '') <> 'photos'))`;
+  (select max(${orderEvents.createdAt}) from ${orderEvents} where ${orderEvents.orderId} = ${orders.id} and ${orderEvents.type} <> 'assignment' and coalesce(${orderEvents.details}->>'kind', '') not in ('hold', 'photos')))`;
 const photosKeptUntil = sql`(${inIndia(sql`${orders.closedAt}`)} + ${sql.raw(String(keptFor.photosDays))})`;
 const orderKeptUntil = sql`(case when ${neverConfirmed} then ${inIndia(lastContact)} + ${sql.raw(String(keptFor.inquiryDays))} else (${inIndia(sql`${orders.closedAt}`)} + interval '${sql.raw(String(keptFor.orderMonths))} months')::date end)`;
 // Wrapped once more on purpose: of a column named directly in the list of a select, Drizzle leaves the table's name out, and "id" would then be the photo's.
@@ -146,6 +155,13 @@ export async function listDue(db: Db, staff: Staff, now = new Date()): Promise<{
   return { due: lines.filter((line) => line.holdReason === null), held: lines.filter((line) => line.holdReason !== null), more: rows.length > dueShown };
 }
 
+/** The last day one order is kept (YYYY-MM-DD), for its own page. Null while it is open, and for anybody but the owner. It is looked for by its ID alone: what fails on a page is written into the host's log with every value in it. */
+export async function orderKept(db: Db, staff: Staff, orderCode: string): Promise<string | null> {
+  if (staff.role !== "owner") return null;
+  const [order] = await db.select({ keptUntil: sql<string | null>`${orderKeptUntil}::text` }).from(orders).where(and(eq(orders.orderCode, orderCode), isFinished)).limit(1);
+  return order?.keptUntil ?? null;
+}
+
 /* -------------------------------------------------------------------------- */
 /* A customer asked                                                            */
 /* -------------------------------------------------------------------------- */
@@ -160,7 +176,7 @@ const plainDigits = (text: string) => text.replace(/[\u0966-\u096f\u0ae6-\u0aef]
  * and "98765 43210" are the same phone.
  */
 export function readCustomerSearch(typed: string): { by: "code"; code: string } | { by: "email"; email: string } | { by: "phone"; end: string } | undefined {
-  const text = plainDigits(typed).trim();
+  const text = plainDigits(storableText(typed)).trim();
   const code = text.toUpperCase().replace(/\s+/g, "");
   if (isOrderCode(code)) return { by: "code", code };
   if (/^[^\s@]+@[^\s@]+$/.test(text)) return { by: "email", email: text.toLowerCase() };
@@ -318,11 +334,11 @@ export async function deleteTicked(db: Db, staff: Staff, ticked: { id: string; w
   return result;
 }
 
-/** When the data of an order was deleted, for the owner who opens a link to it: "This order's data was deleted on ...". Nothing when there was no such order, or it is still there. */
-export async function deletedOrder(db: Db, staff: Staff, orderCode: string): Promise<{ deletedAt: Date; by: string } | undefined> {
+/** When the data of an order was deleted, by whom, and the line of the activity log that says why ("Deleted all data of order RLA-...: the customer asked for it on 1 January 2027"), for the owner who opens a link to it. Nothing when there was no such order, or it is still there. */
+export async function deletedOrder(db: Db, staff: Staff, orderCode: string): Promise<{ deletedAt: Date; by: string; summary: string } | undefined> {
   if (staff.role !== "owner" || !isOrderCode(orderCode)) return undefined;
   const [line] = await db
-    .select({ deletedAt: activityLog.createdAt, by: activityLog.staffName })
+    .select({ deletedAt: activityLog.createdAt, by: activityLog.staffName, summary: activityLog.summary })
     .from(activityLog)
     .where(and(eq(activityLog.action, "order.delete"), eq(activityLog.entityType, "order"), eq(activityLog.entityId, orderCode)))
     .orderBy(desc(activityLog.createdAt))

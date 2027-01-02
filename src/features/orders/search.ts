@@ -1,4 +1,5 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
+import { storableText } from "@/lib/text";
 
 /*
  * What somebody types to find an order is often a customer's name or phone
@@ -14,7 +15,7 @@ const key = () => createHash("sha256").update(`order search:${process.env.SESSIO
 
 /** The search as it stands in the address (`q`). Empty when nothing was typed. */
 export function sealSearch(typed: string, staffId: string): string {
-  const text = typed.trim().slice(0, 100);
+  const text = storableText(typed).trim().slice(0, 100);
   if (!text) return "";
   const start = randomBytes(12);
   const cipher = createCipheriv(sealedWith, key(), start).setAAD(Buffer.from(staffId));

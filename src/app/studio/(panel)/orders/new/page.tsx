@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Breadcrumbs } from "@/components/studio/breadcrumbs";
@@ -32,7 +33,7 @@ async function Content() {
       <Breadcrumbs items={[{ label: "Orders", href: "/studio/orders" }, { label: "Add an order" }]} />
       <StudioHeading title="Add an order" note="For an order that came by WhatsApp, by phone or with a visit. Only the first two parts are needed. No message is sent to the customer." />
       {/* One form for each person: what one typed is never shown to another on the same computer. */}
-      <NewOrder key={owner.id} pieces={pieces} customFields={manualQuestions(customOrderFields())} today={todayInIndia()} />
+      <NewOrder key={owner.id} pieces={pieces} customFields={manualQuestions(customOrderFields())} today={todayInIndia()} orderId={randomUUID()} />
     </>
   );
 }

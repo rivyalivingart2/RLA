@@ -7,6 +7,7 @@ import { Notice } from "@/components/ui/notice";
 import { usePageLeft } from "@/components/use-page-left";
 import type { DeletionAnswer } from "@/features/orders/privacy-actions";
 import { loginEnded } from "@/lib/auth/constants";
+import { withWholeIds } from "./privacy-words";
 
 /**
  * Sends a deletion and keeps its answer. What is deleted and what is not may
@@ -39,9 +40,9 @@ export function useDeletion(send: (form: FormData) => Promise<DeletionAnswer>) {
 
   const answer = (
     <div ref={place} tabIndex={-1} className={answered ? "mb-6 flex flex-col gap-2 wrap-anywhere" : undefined}>
-      {said.done ? <Notice tone="success" title={said.done} /> : null}
+      {said.done ? <Notice tone="success" title={withWholeIds(said.done)} /> : null}
       {said.error ? (
-        <Notice tone="error" title={said.error}>
+        <Notice tone="error" title={withWholeIds(said.error)}>
           {said.error === loginEnded ? <LoginLink /> : null}
         </Notice>
       ) : null}

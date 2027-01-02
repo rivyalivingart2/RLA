@@ -1,13 +1,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { neonConfig } from "@neondatabase/serverless";
 import { eq, sql } from "drizzle-orm";
+import type { ReactElement } from "react";
 import { activityLog, media, orderEvents, orders, productImages, products, staff as staffTable } from "../../src/db/schema";
-import { allApprovals, approvalStanding, historyLine, listItems, priceWords, readRupees, type OrderEvent } from "../../src/features/orders/agreed";
+import { agreedStart, allApprovals, approvalStanding, historyLine, listItems, priceWords, readRupees, type OrderEvent } from "../../src/features/orders/agreed";
 import { getOrderReceipt, saveManualOrder } from "../../src/features/orders/save";
+import { sealSearch } from "../../src/features/orders/search";
 import { neededMark, orderSteps, reasonNeeded } from "../../src/features/orders/status";
 import {
   addOrderNote,
   assignOrder,
+  cardsPerColumn,
   changeOrderStatus,
   completeAddress,
   finishFollowUp,
@@ -27,6 +31,7 @@ import {
 import { seedProductsIfEmpty } from "../../src/db/seed";
 import { neonExecutor } from "../../src/db/neon-executor";
 import snapshot from "../../db/seed/catalogue.json" with { type: "json" };
+import type { FieldState } from "../../src/features/orders/studio-actions";
 import { loginEnded } from "../../src/lib/auth/constants";
 import { url } from "../helpers/neon-database";
 import { request, run } from "../helpers/next-server";
@@ -61,6 +66,67 @@ test("the order list comes in pages of 100 with the total, and staff see only th
   assert.deepEqual(await listOrderPage(db, helper, { search: "00205" }), { orders: [], total: 0, page: 1, pages: 1 });
   assert.equal((await listOrders(db, owner)).length, 200, "the short list stays as it was");
   for (const search of ["090000 00001", "+91 90000-00001", "0919000000001"]) assert.equal((await listOrderPage(db, owner, { search })).total, 205, search);
+});
+
+test("a phone number is found by its last digits, also when they begin with 0", async () => {
+  const { db, owner } = await orderStudio();
+  await placeOrder(db, { phone: "919800000123" });
+  await placeOrder(db, { phone: "919800004567" });
+  const found = async (search: string) => (await listOrderPage(db, owner, { search })).orders.map((order) => order.phone);
+  for (const search of ["0123", "00123", "000123", "98000 00123", "0 98000 00123", "+91 98000-00123"]) assert.deepEqual(await found(search), ["919800000123"], search);
+  assert.deepEqual(await found("4567"), ["919800004567"]);
+  assert.deepEqual(await found("012"), [], "three digits would find too many");
+  assert.equal((await getBoard(db, owner, { search: "0123" }, "2027-01-02"))[0].total, 1, "the board looks in the same way");
+});
+
+/** What a page throws when the database does not answer, and what the server's log holds of it. */
+async function failing(part: string, page: () => Promise<unknown>) {
+  let thrown = "";
+  loseConnection(part, { arrives: false });
+  const log = await serverLog(() => page().then(
+    () => assert.fail("the page should not have come"),
+    (error: Error) => void (thrown = `${error.stack} ${JSON.stringify(error)} ${String(error.cause)}`),
+  ));
+  return { thrown, log };
+}
+
+test("when the database fails, neither the page's error nor the log holds the words searched for or the customer's details", async () => {
+  const { db, owner } = await orderStudio();
+  Object.assign(request, { db, staff: owner });
+  const { code } = await placeOrder(db, { name: "Secret Name", email: "secret@example.com", phone: "919876543210" });
+  await changeOrderStatus(db, owner, code, "cancelled", "A test reason");
+  const { default: OrdersPage } = await import("../../src/app/studio/(panel)/orders/page");
+  const { default: OrderPage } = await import("../../src/app/studio/(panel)/orders/[orderCode]/page");
+  const list = async (query: Record<string, string>) => {
+    const view = (await OrdersPage({ params: Promise.resolve({}), searchParams: Promise.resolve(query) })) as ReactElement<object>;
+    // The page hands the view to a part of its own, which React would run.
+    return (view.type as (props: object) => Promise<unknown>)(view.props);
+  };
+  for (const typed of ["Secret Name", "98765 43210"]) {
+    for (const view of ["list", "board"]) {
+      const query = { view, q: sealSearch(typed, owner.id) };
+      await list(query);
+      const { thrown, log } = await failing("ilike", () => list(query));
+      assert.match(thrown, /^Error: The orders could not be read/);
+      assert.match(log, /^The orders could not be read/);
+      assert.ok(!/Secret|98765|params/.test(thrown + log), thrown + log);
+    }
+  }
+
+  // The page of a closed order: whichever of its questions fails, no value of it is about the customer.
+  const page = () => OrderPage({ params: Promise.resolve({ orderCode: code }), searchParams: Promise.resolve({}) });
+  const asked: string[] = [];
+  const send = neonConfig.fetchFunction as (address: unknown, init?: { body?: unknown }) => Promise<Response>;
+  neonConfig.fetchFunction = (address: unknown, init?: { body?: unknown }) => {
+    asked.push(String(init?.body));
+    return send(address, init);
+  };
+  await page();
+  neonConfig.fetchFunction = send;
+  assert.ok(asked.length > 4);
+  assert.ok(!/secret|98765/i.test(asked.join("\n")), asked.join("\n"));
+  // A search that holds what Postgres refuses is a search like any other.
+  await list({ q: sealSearch("Secret\0 \uD83D Name", owner.id) });
 });
 
 /* -------------------------------------------------------------------------- */
@@ -101,6 +167,17 @@ test("the board has a column for each step, what is needed first on top, and onl
   const [card] = (await getBoard(db, owner, {}, today, now))[0].cards;
   assert.deepEqual(card.open, ["design", "spelling", "price", "startDate"]);
   assert.deepEqual(card.open, (await getOrder(db, owner, late.code))?.approvals.filter((line) => !line.approved).map((line) => line.item));
+});
+
+test("a column of the board shows the 100 orders that are needed first, and counts all of them", async () => {
+  const { db, owner } = await orderStudio();
+  await db.execute(sql`
+    insert into ${orders} (order_code, product_name, customer_name, phone, address_line1, city, state, pincode, needed_by, created_at)
+    select 'RLA-AAAAA-' || lpad(n::text, 5, '0'), 'Test piece', 'Test Customer ' || n, '919000000001', '1 Test Road', 'Surat', 'Gujarat', '395007', '2027-12-31'::date - n, '2027-01-01T00:00:00Z'::timestamptz + n * interval '1 minute'
+    from generate_series(1, 250) as n`);
+  const [fresh, confirmed] = await getBoard(db, owner, {}, "2027-01-02");
+  assert.deepEqual([fresh.total, fresh.cards.length, fresh.cards[0].orderCode, fresh.cards[99].orderCode], [250, cardsPerColumn, "RLA-AAAAA-00250", "RLA-AAAAA-00151"]);
+  assert.deepEqual([confirmed.total, confirmed.cards.length], [0, 0]);
 });
 
 test("a date needed is marked from seven days before, in the calendar of India", () => {
@@ -232,7 +309,7 @@ test("the order says what is approved, and a later change of the price makes the
   meanwhile("for update", () => setAgreedPrice(db, owner, code, 5500, 5000, at(2)));
   assert.equal(await recordApproval(db, owner, code, { items: ["size", "price"], how: "phone", on: "2027-01-01", seenPrice: 5000 }, at(3)), "changed");
   assert.deepEqual(await standing(), open, "nothing is recorded for a price the customer was not asked about");
-  assert.equal(await recordApproval(db, owner, code, { items: ["size", "price"], how: "phone", on: "2027-01-01", seenPrice: 5500 }, at(4)), "done");
+  assert.deepEqual(await recordApproval(db, owner, code, { items: ["size", "price"], how: "phone", on: "2027-01-01", seenPrice: 5500 }, at(4)), ["size", "price"]);
   assert.deepEqual(await standing(), { ...open, size: "phone 2027-01-01 Owner", price: "phone 2027-01-01 Owner" });
 
   await setAgreedPrice(db, owner, code, 6000, 5500, at(5));
@@ -251,7 +328,64 @@ test("the order says what is approved, and a later change of the price makes the
     { text: "Not approved any more: size", reason: "Test: the wrong box" },
     { text: "The customer approved the design and price, in person on 2 Jan 2027 (₹5,500)", reason: null },
   ]);
+  // Without an agreed price it is the price of the website, and the history says so: an agreed one may come later.
+  const websitePrice = { type: "approval", fromStatus: null, toStatus: null, reason: null, details: { kind: "approved" as const, items: ["price" as const], how: "phone" as const, on: "2027-01-01", priceInr: null } };
+  assert.equal(historyLine(websitePrice, order).text, "The customer approved the price, by phone on 1 Jan 2027 (the price on the website)");
   assert.equal(listItems(["startDate", "design", "size"]), "design, size and start date");
+});
+
+test("an approval that is recorded already stays as the first person wrote it, and is not written twice", async () => {
+  const { db, owner, helper } = await orderStudio();
+  const { code } = await placeOrder(db);
+  await assignOrder(db, owner, code, helper.id);
+  const lines = async () => (await getOrder(db, owner, code))!.events.filter((event) => event.type === "approval").length;
+  const design = async () => (await getOrder(db, owner, code))!.approvals[0].approved;
+  const first = { items: ["design" as const], how: "inPerson" as const, on: "2027-01-02", seenPrice: null };
+  const second = { items: ["design" as const], how: "phone" as const, on: "2026-12-30", seenPrice: null };
+  assert.deepEqual(await recordApproval(db, owner, code, first), ["design"]);
+  // The second person's page still showed it as open, or the first one sends it again because no answer came.
+  assert.equal(await recordApproval(db, helper, code, second), "same");
+  assert.equal(await recordApproval(db, owner, code, first), "same");
+  assert.deepEqual([await lines(), await design()], [1, { on: "2027-01-02", how: "inPerson", by: "Owner" }]);
+  assert.deepEqual(await recordApproval(db, helper, code, { ...second, items: ["design", "size"] }), ["size"], "what is new is written down, and nothing else");
+  assert.deepEqual((await design())?.on, "2027-01-02");
+  // Both press in the same moment.
+  meanwhile("for update", () => recordApproval(db, owner, code, { ...first, items: ["colours"] }));
+  assert.equal(await recordApproval(db, helper, code, { ...second, items: ["colours"] }), "changed");
+  assert.equal(await lines(), 3);
+  // Taken back, it can be recorded again.
+  await reopenApproval(db, owner, code, ["design"], "A test reason");
+  assert.deepEqual(await recordApproval(db, helper, code, second), ["design"]);
+
+  Object.assign(request, { db, staff: helper });
+  const { recordApprovalAction } = await buttons();
+  const press = (item: string[]) => recordApprovalAction(form({ orderCode: code, item, how: "phone", on: "2027-01-01", seen: "" }));
+  assert.deepEqual(await press(["design", "colours"]), { error: "This is recorded already. Reload the page to see it." });
+  assert.deepEqual(await press(["design", "spelling"]), { done: "Recorded: spelling. Approved already, and left as it was: design." });
+  const [line] = await db.select({ summary: activityLog.summary }).from(activityLog);
+  assert.equal(line.summary, `Recorded the customer's approval for order ${code}: spelling`);
+});
+
+test("the start date is approved with the day on which the work begins, when it is known", async () => {
+  const { db, owner } = await orderStudio();
+  const { code } = await placeOrder(db);
+  Object.assign(request, { db, staff: owner });
+  const { recordApprovalAction } = await buttons();
+  const press = (fields: Record<string, string | string[]>) => recordApprovalAction(form({ orderCode: code, how: "whatsapp", on: "2027-01-01", seen: "", ...fields }));
+  const wrong = "Choose the day on which the work is to begin, or leave it empty.";
+  for (const startOn of ["soon", "2207-01-10", "1927-01-10"]) assert.deepEqual(await press({ item: "startDate", startOn }), { error: wrong, problems: { startOn: wrong } }, startOn);
+  assert.equal((await press({ item: ["design", "startDate"], startOn: "2027-01-10" })).error, undefined);
+  const order = (await getOrder(db, owner, code))!;
+  assert.equal(agreedStart(order.approvals), "2027-01-10");
+  assert.equal(order.approvals.find((line) => line.item === "design")?.approved?.startOn, undefined, "the day belongs to the start date alone");
+  assert.equal(historyLine(order.events[0], order).text, "The customer approved the design and start date, on WhatsApp on 1 Jan 2027 (start on 10 Jan 2027)");
+  // Without the start date the day counts for nothing, and the start date needs no day.
+  assert.equal((await press({ item: "size", startOn: "2027-01-11" })).error, undefined);
+  assert.ok(!JSON.stringify((await getOrder(db, owner, code))!.events[0].details).includes("startOn"));
+  await reopenApproval(db, owner, code, ["startDate"], "A test reason");
+  assert.equal(agreedStart((await getOrder(db, owner, code))!.approvals), null);
+  assert.deepEqual(await press({ item: "startDate", startOn: "" }), { done: "Recorded: start date." });
+  assert.equal(agreedStart((await getOrder(db, owner, code))!.approvals), null);
 });
 
 test("the price the website showed can be approved as it is, and two lines of one moment never pass for an approval", () => {
@@ -292,7 +426,6 @@ test("only the owner sets and lifts a hold, with a reason, and nobody lifts a ho
     { text: "Hold lifted", reason: "Test: settled" },
     { text: "Put on hold: nothing of it is deleted", reason: "A test hold" },
   ]);
-  assert.equal((await listOrderPage(db, owner)).orders[0].held, true);
 });
 
 test("an order is assigned by the owner only, to an account in use, and not over somebody else's choice", async () => {
@@ -365,6 +498,22 @@ test("a note, or its tick, to an order that is deleted in the same moment is ref
   assert.equal(await finishFollowUp(db, owner, note.id), false);
 });
 
+test("a follow-up is ticked off once, and not by somebody whose order is taken away in the same moment", async () => {
+  const { db, owner, helper } = await orderStudio();
+  const { code } = await placeOrder(db);
+  await assignOrder(db, owner, code, helper.id);
+  await addOrderNote(db, helper, code, "A test note", "2027-01-05");
+  const note = async () => (await getOrder(db, owner, code))!.staffNotes[0];
+  const { id } = await note();
+  meanwhile("for update", () => assignOrder(db, owner, code, null));
+  assert.equal(await finishFollowUp(db, helper, id), false);
+  assert.equal((await note()).followUpDoneAt, null, "it stays among the owner's follow-ups");
+  const first = new Date("2027-01-05T06:00:00Z");
+  assert.equal(await finishFollowUp(db, owner, id, first), true);
+  assert.equal(await finishFollowUp(db, owner, id, new Date("2027-01-06T06:00:00Z")), true);
+  assert.deepEqual((await note()).followUpDoneAt, first, "a second press does not change when it was done");
+});
+
 test("the picture of the piece is there for who may see the order, also when the piece has left the shop", async () => {
   const { db, owner, helper } = await orderStudio();
   await seedProductsIfEmpty(neonExecutor(url), snapshot);
@@ -415,6 +564,44 @@ test("a move from the board is refused in words, with the place the card belongs
   assert.equal((await move({ orderCode: "RLA-1", from: "new", to: "making" })).ok, false);
 });
 
+test("a wrong entry in a window is answered with the field it is about", async () => {
+  const { db, owner } = await orderStudio();
+  const { addNoteAction, changeStatusAction, liftHoldAction, recordApprovalAction, reopenApprovalAction, setAgreedPriceAction, setHoldAction } = await buttons();
+  const { code } = await placeOrder(db);
+  Object.assign(request, { db, staff: owner });
+  const steps: [(data: FormData) => Promise<FieldState>, Record<string, string>, string[]][] = [
+    [setAgreedPriceAction, { price: "8500.50", seen: "" }, ["price"]],
+    [changeStatusAction, { status: "cancelled", from: "new", reason: " a " }, ["reason"]],
+    [changeStatusAction, { status: "making", from: "new", reason: "" }, ["reason"]],
+    [setHoldAction, { reason: "a" }, ["reason"]],
+    [liftHoldAction, { reason: "", seen: "A hold" }, ["reason"]],
+    [reopenApprovalAction, { item: "size", reason: "" }, ["reason"]],
+    [recordApprovalAction, { on: "2999-01-01", seen: "" }, ["item", "how", "on"]],
+    [addNoteAction, { body: " ", followUpOn: "2020-01-01" }, ["body", "followUpOn"]],
+  ];
+  for (const [action, fields, names] of steps) {
+    const { error, problems = {}, done } = await action(form({ orderCode: code, ...fields }));
+    assert.deepEqual([Object.keys(problems), done], [names, undefined], action.name);
+    assert.ok(error === problems[names[0]] && Object.values(problems).every((sentence) => /^[A-Z].+\.$/.test(sentence)), JSON.stringify(problems));
+  }
+  // What no field can help is about the window as a whole.
+  assert.deepEqual(await setHoldAction(form({ orderCode: "RLA-1", reason: "A test hold" })), { error: "That could not be sent. Reload the page and try again." });
+});
+
+test("a text near its limit is not refused for its line breaks, which a form sends as two characters each", async () => {
+  const { db, owner } = await orderStudio();
+  const { addNoteAction, setHoldAction } = await buttons();
+  const { code } = await placeOrder(db);
+  Object.assign(request, { db, staff: owner });
+  const lines = (length: number) => "Test line\r\n".repeat(length / 10).slice(0, -2).padEnd(length + length / 10 - 1, "x");
+  const typed = lines(2000).replaceAll("\r\n", "\n");
+  assert.ok(typed.length === 2000 && lines(2000).length > 2100);
+  assert.deepEqual(await addNoteAction(form({ orderCode: code, body: lines(2000) })), { done: "Note added." });
+  assert.equal((await getOrder(db, owner, code))!.staffNotes[0].body, typed);
+  assert.equal((await setHoldAction(form({ orderCode: code, reason: lines(500) }))).error, undefined);
+  assert.equal((await addNoteAction(form({ orderCode: code, body: `${lines(2000)}x` }))).error, "A note may be up to 2,000 characters.");
+});
+
 test("a note needs no date: the form leaves the field out until a date is asked for", async () => {
   const { db, owner } = await orderStudio();
   const { addNoteAction } = await buttons();
@@ -426,6 +613,7 @@ test("a note needs no date: the form leaves the field out until a date is asked 
   // The field was opened and left empty.
   assert.deepEqual(await add({ body: "Opened", followUpOn: "" }), { done: "Note added." });
   assert.equal((await add({ body: "Too late", followUpOn: "2020-01-01" }))?.error, "Choose today or a later date to follow up on.");
+  assert.equal((await add({ body: "No day", followUpOn: "soon" }))?.error, "Choose the day to follow up on from the calendar.");
   assert.equal((await add({ body: " " }))?.error, "Write the note first.");
   assert.deepEqual((await getOrder(db, owner, code))!.staffNotes.map((note) => note.followUpOn).sort(), ["2999-01-01", null, null].sort());
 });

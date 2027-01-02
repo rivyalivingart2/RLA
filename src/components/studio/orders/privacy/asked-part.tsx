@@ -1,7 +1,6 @@
 "use client";
 
 import { LoaderCircle } from "lucide-react";
-import Link from "next/link";
 import { useEffect, useEffectEvent, useId, useRef, useState, useTransition, type FormEvent } from "react";
 import { useQuestion } from "@/components/studio/confirm-dialog";
 import { counted } from "@/components/studio/format";
@@ -17,7 +16,7 @@ import type { CustomerLine } from "@/features/orders/privacy";
 import { deleteOnRequestAction, findCustomerAction, type CustomerAnswer } from "@/features/orders/privacy-actions";
 import { loginEnded } from "@/lib/auth/constants";
 import { phoneWords } from "../list/words";
-import { canGo, deleteLabel, deletionQuestion, finishBy, goesWith, standsNow, standsUntil, tickedAtOnce } from "./privacy-words";
+import { askedOnProblem, canGo, deleteLabel, deletionQuestion, directFirst, finishBy, goesWith, lookAtTheName, noteTheRequest, standsNow, standsUntil, tickedAtOnce, yearBefore } from "./privacy-words";
 import { DeleteButton, LineText, TickLine } from "./tick-line";
 import { useDeletion } from "./use-deletion";
 
@@ -28,8 +27,8 @@ type AskedPartProps = {
   today: string;
 };
 
-const noDate = "Choose the day on which the customer asked.";
 const nowhere = "No order has this phone, email or order ID. Nothing is kept under it here.";
+const pieceOf = (line: CustomerLine) => [line.productName, line.variantName].filter(Boolean).join(", ");
 
 /** A customer asked for deletion: finds every order of that person and deletes the ticked ones, due or not. What is searched for never stands in the address. */
 export function AskedPart({ order, today }: AskedPartProps) {
@@ -72,10 +71,14 @@ export function AskedPart({ order, today }: AskedPartProps) {
     if (looking || !typed.trim()) return;
     setTicked(new Set());
     setFound(null);
+    // The next customer asked on another day, and for something else.
+    setWhat("order");
+    setAskedOn("");
+    setDateError(undefined);
     look(typed);
   };
 
-  const lines = found?.ok ? found.lines : [];
+  const lines = found?.ok ? directFirst(found.lines) : [];
   const choices = lines.filter((line) => canGo(line, "order"));
   const withPhotos = choices.some((line) => line.photos > 0);
   const goes = withPhotos ? what : "order";
@@ -83,12 +86,10 @@ export function AskedPart({ order, today }: AskedPartProps) {
   const full = chosen.length >= tickedAtOnce;
 
   const press = () => {
-    if (!askedOn) {
-      setDateError(noDate);
-      dateField.current?.focus();
-      return;
-    }
-    ask(deletionQuestion(goes, chosen, askedOn), () => {
+    const problem = askedOnProblem(askedOn, today);
+    setDateError(problem);
+    if (problem) return dateField.current?.focus();
+    ask(deletionQuestion(goes, chosen.map((line) => ({ orderCode: line.orderCode, customer: line.customerName, piece: pieceOf(line), photos: line.photos })), askedOn), () => {
       const form = new FormData();
       for (const line of chosen) form.append(goes, line.id);
       form.set("askedOn", askedOn);
@@ -137,7 +138,7 @@ export function AskedPart({ order, today }: AskedPartProps) {
                 key={line.id}
                 orderCode={line.orderCode}
                 customer={line.customerName}
-                piece={[line.productName, line.variantName].filter(Boolean).join(", ")}
+                piece={pieceOf(line)}
                 tick={
                   canGo(line, goes)
                     ? { checked: ticked.has(line.id), disabled: deleting || (full && !ticked.has(line.id)), onChange: (on) => setTicked(new Set(on ? [...ticked, line.id] : [...ticked].filter((other) => other !== line.id))) }
@@ -145,7 +146,7 @@ export function AskedPart({ order, today }: AskedPartProps) {
                 }
               >
                 <LineText tone="quiet">{[phoneWords(line.phone), line.email].filter(Boolean).join(", ")}</LineText>
-                <Standing line={line} goes={goes} today={today} />
+                <Standing line={line} doubt={lookAtTheName(line, lines)} goes={goes} today={today} />
               </TickLine>
             ))}
           </ul>
@@ -165,11 +166,12 @@ export function AskedPart({ order, today }: AskedPartProps) {
                   </div>
                 </fieldset>
               ) : null}
-              <Field label="When did the customer ask?" hint={`Answer within 2 business days, and finish ${askedOn ? `by ${finishBy(askedOn)}` : "within 30 days"}.`} error={dateError} required>
+              <Field label="When did the customer ask?" hint={`Answer within 2 business days, and finish ${askedOnProblem(askedOn, today) ? "within 30 days" : `by ${finishBy(askedOn)}`}.`} error={dateError} required>
                 <Input
                   ref={dateField}
                   type="date"
                   value={askedOn}
+                  min={yearBefore(today)}
                   max={today}
                   onChange={(event) => {
                     setAskedOn(event.target.value);
@@ -186,42 +188,24 @@ export function AskedPart({ order, today }: AskedPartProps) {
           ) : null}
         </section>
       ) : null}
-
-      <section aria-labelledby={`${id}-elsewhere`} className="mt-10">
-        <h2 id={`${id}-elsewhere`} className="type-studio-heading">
-          What is not deleted here
-        </h2>
-        <div className="type-caption mt-2 flex flex-col gap-1">
-          <p>
-            Reviews, creations and testimonials of this person are deleted on their own screens:{" "}
-            {[
-              ["Reviews", "/studio/reviews"],
-              ["Creations", "/studio/creations"],
-              ["Testimonials", "/studio/testimonials"],
-            ].map(([label, href], index) => (
-              <span key={href}>
-                {index > 0 ? ", " : null}
-                <Link href={href} className="py-3.5 text-accent-strong underline decoration-line-strong underline-offset-4 hover:decoration-current">
-                  {label}
-                </Link>
-              </span>
-            ))}
-            .
-          </p>
-          <p>Studio cannot reach your WhatsApp chats, printed order cards and order lists you downloaded. Delete those yourself.</p>
-        </div>
-      </section>
       {questionWindow}
     </>
   );
 }
 
 /** How an order stands: why it cannot go, or what goes of it. */
-function Standing({ line, goes, today }: { line: CustomerLine; goes: "order" | "photos"; today: string }) {
-  if (line.stopped) return <LineText tone="warning">{standsNow(line)}</LineText>;
+function Standing({ line, doubt, goes, today }: { line: CustomerLine; doubt: string | null; goes: "order" | "photos"; today: string }) {
+  if (line.stopped) {
+    return (
+      <>
+        <LineText tone="warning">{standsNow(line)}</LineText>
+        <LineText tone="quiet">{noteTheRequest}</LineText>
+      </>
+    );
+  }
   return (
     <>
-      {line.direct ? null : <LineText tone="warning">Found by the same phone or email. Look at the name before you tick it.</LineText>}
+      {doubt ? <LineText tone="warning">{doubt}</LineText> : null}
       <LineText>{standsNow(line)}</LineText>
       <LineText tone="quiet">{goes === "photos" && line.photos === 0 ? "It has no photos." : goesWith(goes, line)}</LineText>
       {goes === "order" && line.keptUntil !== null && line.keptUntil >= today ? <LineText tone="quiet">{standsUntil(line.keptUntil)}</LineText> : null}

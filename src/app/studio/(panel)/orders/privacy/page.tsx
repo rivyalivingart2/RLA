@@ -4,6 +4,7 @@ import { PrivacyNote } from "@/components/studio/instagram/privacy-note";
 import { AskedPart } from "@/components/studio/orders/privacy/asked-part";
 import { DuePart } from "@/components/studio/orders/privacy/due-part";
 import { dueRow, keptLong } from "@/components/studio/orders/privacy/due-rows";
+import { NotDeletedHere } from "@/components/studio/orders/privacy/not-here";
 import { StudioHeading } from "@/components/studio/studio-shell";
 import { ViewSwitch } from "@/components/studio/view-switch";
 import { getDb } from "@/db/client";
@@ -46,9 +47,10 @@ export default async function StudioPrivacyPage({ searchParams }: PageProps<"/st
         ) : (
           <DuePart due={due.map((line) => dueRow(line, today))} held={held.map((line) => dueRow(line, today))} more={more} keptLong={keptLong} />
         )}
+        <NotDeletedHere />
         {missing ? (
           <div className="mt-10">
-            <PrivacyNote pageId={missing.pageId} sentences={orderPrivacy} missing="The privacy page does not say yet that you also write down orders yourself, and what stays after a deletion." />
+            <PrivacyNote pageId={missing.pageId} sentences={orderPrivacy} missing="The privacy page does not say yet all that you keep about an order, and what stays after a deletion." />
           </div>
         ) : null}
       </div>

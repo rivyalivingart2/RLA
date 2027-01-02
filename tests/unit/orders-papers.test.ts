@@ -5,11 +5,13 @@ import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { designsFound } from "../../src/components/studio/creations/creation-doc";
 import { customOrderFields } from "../../src/features/orders/custom";
+import { exportHeaders } from "../../src/features/orders/export-headers";
 import { checkManualOrder, manualQuestions } from "../../src/features/orders/manual";
-import { findCustomer, listDue, type CustomerLine } from "../../src/features/orders/privacy";
+import { deleteOrderData, findCustomer, listDue, type CustomerLine } from "../../src/features/orders/privacy";
+import { saveManualOrder } from "../../src/features/orders/save";
 import { addOrderNote, changeOrderStatus, getOrder, recordApproval, setAgreedPrice, setHold } from "../../src/features/orders/studio";
-import "../helpers/next-server";
-import { orderStudio, placeOrder, testPhoto } from "../helpers/orders";
+import { request } from "../helpers/next-server";
+import { orderStudio, placeOrder, testOrder, testPhoto } from "../helpers/orders";
 
 /* What Studio prints, hands out and says about an order: the card, the export window, the page on customers' data and the form for an order by hand. Every customer is made up. */
 
@@ -51,6 +53,13 @@ test("the card names nobody and no price until the customer's details are ticked
   assert.match(screen, /With the reference photos \(2\)/);
   assert.ok(!/size:/.test(screen), "the choice of A4 or A5 is left to the print window");
 
+  // On the first day the order ID alone leads to the customer's details, so the screen says it while they are not ticked.
+  const made = (source: "website" | "manual", now: string) => orderCardOf({ ...order, source, createdAt: new Date("2027-01-01T06:00:00Z") }, undefined, new Date(now));
+  const fresh = made("website", "2027-01-02T06:00:00Z");
+  assert.match(fresh.receipt.replaceAll("\u00a0", " "), /^Until 2 Jan 2027, 11:30 am the order ID on this card opens the customer's receipt/);
+  assert.ok(draw(createElement(CardScreen, { card: fresh })).includes("Keep the card in the studio until then."));
+  assert.deepEqual([made("website", "2027-01-02T06:00:01Z").receipt, made("manual", "2027-01-01T07:00:00Z").receipt], ["", ""]);
+
   const bare = orderCardOf({ ...order, neededBy: null, photos: [], answers: [], notes: "", addressLines: [] }, undefined, new Date());
   const empty = draw(createElement(CardSheet, { card: bare, personal: true, photos: [] }));
   assert.ok(empty.includes("No date given") && empty.includes("No address yet") && !empty.includes("What the customer asked for") && !empty.includes("Design visualization"));
@@ -59,11 +68,33 @@ test("the card names nobody and no price until the customer's details are ticked
 });
 
 /* -------------------------------------------------------------------------- */
+/* The page of an order                                                        */
+/* -------------------------------------------------------------------------- */
+
+test("the page of an order says when it was saved at the first try, and after a deletion why and by whom", async () => {
+  const { db, owner } = await orderStudio();
+  Object.assign(request, { db, staff: owner });
+  const { default: OrderPage } = await import("../../src/app/studio/(panel)/orders/[orderCode]/page");
+  const page = async (orderCode: string, query: Record<string, string> = {}) => draw((await OrderPage({ params: Promise.resolve({ orderCode }), searchParams: Promise.resolve(query) })) as ReactNode);
+  const added = (await saveManualOrder(db, testOrder(), { by: owner, channel: "phone", consentNote: "Agreed in the test", agreedPriceInr: null }))!;
+  const said = "This order was saved at the first try, so nothing was added twice.";
+  assert.ok((await page(added, { saved: "before" })).includes(said));
+  assert.ok(!(await page(added)).includes(said));
+
+  const { code: gone, id } = await placeOrder(db);
+  await changeOrderStatus(db, owner, gone, "cancelled", "A test reason");
+  assert.ok((await page(gone)).includes("Nothing is ever deleted by itself."), "a closed order says how long it is kept");
+  assert.ok((await deleteOrderData(db, owner, id, "order", { by: "request", askedOn: "2027-01-01" })).ok);
+  const left = await page(gone);
+  assert.ok(left.includes(`Deleted all data of order ${gone}: the customer asked for it on 1 January 2027. By Owner.`) && left.includes(`Nothing of this order is left in Studio. Only the activity log still names ${gone}.`), left);
+});
+
+/* -------------------------------------------------------------------------- */
 /* The export window                                                           */
 /* -------------------------------------------------------------------------- */
 
 test("the file of the order list is fetched, and every way it can fail is said in a sentence", async () => {
-  const { fetchOrderFile } = await import("../../src/components/studio/orders/export/order-file");
+  const { fetchOrderFile, onItsWay } = await import("../../src/components/studio/orders/export/order-file");
   const sent: FormData[] = [];
   const answers = (answer: () => Response) =>
     mock.method(globalThis, "fetch", async (_address: string, init: RequestInit) => {
@@ -81,9 +112,16 @@ test("the file of the order list is fetched, and every way it can fail is said i
   const file = await fetchOrderFile(choice);
   assert.ok(file.ok);
   assert.deepEqual([file.name, await file.file.text()], ["rivya-orders-2027-01-02.csv", "Order ID\r\n"]);
+  // What the window says goes by the file, because its own count may have failed.
+  assert.equal(onItsWay(file), "The file is on its way to your downloads.");
+  answers(() => new Response("Order ID\r\n", { headers: { ...csv, [exportHeaders.rows]: "5000", [exportHeaders.total]: "5200" } }));
+  const cut = await fetchOrderFile(choice);
+  assert.ok(cut.ok);
+  assert.equal(onItsWay(cut), "The file with the newest 5,000 of 5,200 orders is on its way to your downloads. The older ones are not in it: choose a shorter time to get them.");
+  assert.equal(onItsWay({ rows: 1, total: 1 }), "The file with 1 order is on its way to your downloads.");
   assert.deepEqual([...sent[0]], [["from", "2027-01-01"], ["to", ""], ["status", "open"]], "without the tick nothing is said of personal details");
   await fetchOrderFile({ ...choice, personal: true });
-  assert.equal(sent[1].get("personal"), "yes");
+  assert.equal(sent.at(-1)?.get("personal"), "yes");
 
   answers(() => Response.json({ ok: false, error: "No order came in." }, { status: 404 }));
   assert.equal(await failed(), "No order came in.");
@@ -103,8 +141,9 @@ test("the file of the order list is fetched, and every way it can fail is said i
 
 test("every line that is due says why and what goes, and the question names each order", async () => {
   const { dueRow, keptLong } = await import("../../src/components/studio/orders/privacy/due-rows");
-  const { deletionQuestion } = await import("../../src/components/studio/orders/privacy/privacy-words");
+  const { deletionQuestion, withWholeIds } = await import("../../src/components/studio/orders/privacy/privacy-words");
   const { DuePart } = await import("../../src/components/studio/orders/privacy/due-part");
+  const { default: PrivacyPage } = await import("../../src/app/studio/(panel)/orders/privacy/page");
   const { db, owner } = await orderStudio();
   const now = new Date("2027-01-02T05:00:00Z");
   const closed = async (change: Parameters<typeof placeOrder>[1], on: string, steps: ("confirmed" | "delivered" | "cancelled")[]) => {
@@ -132,13 +171,21 @@ test("every line that is due says why and what goes, and the question names each
   assert.equal(page.match(/Tick an order first/g)?.length, 2);
   assert.match(draw(createElement(DuePart, { due: [], held: [], more: false, keptLong })), /Nothing is due\. Studio looks again each time you open this page\./);
 
+  // What a deletion cannot reach stands under both parts of the page.
+  Object.assign(request, { db, staff: owner });
+  for (const query of [{}, { view: "asked" }]) assert.match(draw((await PrivacyPage({ params: Promise.resolve({}), searchParams: Promise.resolve(query) })) as ReactNode), /What is not deleted here.*Studio cannot reach your WhatsApp chats, printed order cards and order lists you downloaded\./);
+
   const one = deletionQuestion("order", [row(whole.id)]);
   assert.equal(one.title, "Delete 1 whole order for good?");
-  assert.equal(wordsOf(one.text), `${whole.code} goes with everything about it: name, phone, email, address, answers, notes, photos and history. Only the activity log keeps the order ID, the reason and your name. This cannot be undone.`);
+  assert.equal(wordsOf(one.text), `${whole.code} (Test Customer Three, Test piece) goes with everything about it: name, phone, email, address, answers, notes, photos and history. Only the activity log keeps the order ID, the reason and your name. This cannot be undone.`);
   assert.deepEqual([one.cancel, one.confirm, one.danger], ["Keep it", "Delete for good", true]);
-  const two = deletionQuestion("photos", [{ orderCode: photos.code, photos: 2 }, { orderCode: inquiry.code, photos: 1 }], "2026-12-30");
+  const answer = `Deleted for good: the data of orders ${code} and RLA-3ZXCV-B7NMK.`;
+  assert.equal(wordsOf(withWholeIds(answer)), answer, "the server's words as they are");
+  assert.equal(draw(withWholeIds(answer)).match(/<span class="whitespace-nowrap">RLA-[^<]{11}<\/span>/g)?.length, 2, "no order ID is broken over two lines");
+
+  const two = deletionQuestion("photos", [row(photos.id), row(inquiry.id)], "2026-12-30");
   assert.equal(two.title, "Delete the photos of 2 orders for good?");
-  assert.match(wordsOf(two.text), new RegExp(`^${photos.code} and ${inquiry.code}: 3 reference photos go\\. The orders stay\\. The customer asked for it on 30 Dec 2026\\..*save it first\\.$`));
+  assert.match(wordsOf(two.text), new RegExp(`^${photos.code} \\(Test Customer One, Test piece, A3\\) and ${inquiry.code} \\(Test Customer Two, Test piece\\): 3 reference photos go\\. The orders stay\\. The customer asked for it on 30 Dec 2026\\..*save it first\\.$`));
 });
 
 test("a customer who asks: what cannot go has no tick and says what to do first, and the search never reaches an address", async () => {
@@ -170,13 +217,16 @@ test("a customer who asks: what cannot go has no tick and says what to do first,
 
 test("the form for an order by hand sends what the server reads, and names what needs another look in its own order", async () => {
   const { NewOrder } = await import("../../src/components/studio/orders/manual/new-order");
-  const { priceRead, problemList } = await import("../../src/components/studio/orders/manual/manual-doc");
+  const { onceFor, priceRead, problemList } = await import("../../src/components/studio/orders/manual/manual-doc");
   const customFields = manualQuestions(customOrderFields());
   const pieces = [
     { id: "DP001", product: "test-piece", name: "Test Piece", price: "Price on request" },
     { id: "DP014", product: "test-cube", name: "Test Ring Cube", price: "₹4,500" },
   ];
-  const page = draw(createElement(NewOrder, { pieces, customFields, today: "2027-01-02" }));
+  const orderId = "00000000-0000-4000-8000-0000000000ff";
+  const page = draw(createElement(NewOrder, { pieces, customFields, today: "2027-01-02", orderId }));
+  assert.ok(page.includes(`name="orderId" value="${orderId}"`), "the one-time id of this visit goes with the form");
+  assert.deepEqual([onceFor(orderId, 1), onceFor(orderId, 0x10000 - 1)].map((id) => id.slice(-5)), ["00100", "000fe"], "the next empty form has another one");
   const names = new Set([...page.matchAll(/ name="([^"]+)"/g)].map(([, name]) => name));
   for (const name of ["name", "phone", "email", "channel", "consentNote", "product", "quantity", "agreedPrice", "neededBy", "notes", "addressLine1", "addressLine2", "city", "state", "pincode"]) assert.ok(names.has(name), name);
   assert.ok([...page.matchAll(/<input[^>]* name="channel"[^>]*>/g)].every(([input]) => !input.includes("checked=")), "how the order came is not chosen beforehand");

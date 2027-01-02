@@ -29,7 +29,9 @@ import { channelNames } from "./status";
  * addressLine1, addressLine2, city, state, pincode, neededBy, notes, `variant`,
  * `answer.<key>`, and files as `photos`. Besides them: `product` (the address
  * part of the piece, or empty for a custom piece), `quantity`, `agreedPrice`
- * (for the whole order), `channel` and `consentNote`.
+ * (for the whole order), `channel`, `consentNote`, and `orderId`: a one-time
+ * UUID, a new one for each empty form. It becomes the id of the order, so the
+ * form can be sent again without adding the order twice.
  */
 
 export const manualLimits = { consentNote: 300, photos: orderLimits.photos, photoBytes: orderLimits.photoBytes } as const;
@@ -42,6 +44,9 @@ export const customPieceInWords = "idea";
 
 /** What to say of a price that cannot be read (`readRupees`). */
 export const priceProblem = `Write the price in whole rupees, from ${rupees(1)} to ${rupees(agreedPriceMost)}, or leave it empty.`;
+
+/** What to say when no answer came back after the order was sent. Sending it again is safe (`orderId`). */
+export const manualNotCertain = "It is not certain that this order was saved. Press \"Save the order\" again: if it was saved already, it opens, and nothing is added twice. What you typed is still here.";
 
 const addressParts = ["addressLine1", "addressLine2", "city", "state", "pincode"] as const;
 type Address = Pick<OrderDetails, (typeof addressParts)[number]>;

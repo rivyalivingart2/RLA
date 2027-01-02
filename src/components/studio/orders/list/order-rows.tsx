@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { dateTime } from "@/components/studio/format";
+import { PageLinks } from "@/components/studio/page-links";
 import { StatusLabel } from "@/components/ui/notice";
-import { buttonVariants } from "@/components/ui/button";
 import { orderStatusDisplay } from "@/features/orders/status";
 import type { OrderListItem, OrderPage } from "@/features/orders/studio";
 import { cn } from "@/lib/utils";
@@ -42,7 +42,8 @@ function OrderRow({ order, today }: { order: OrderListItem; today: string }) {
         href={`/studio/orders/${order.orderCode}`}
         className={cn(
           "grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1 border-b border-line py-3 transition-colors duration-(--duration-micro) hover:bg-surface/60",
-          "md:grid-cols-[9.5rem_minmax(0,1fr)_minmax(0,1.2fr)_7rem]",
+          // What a long name needs goes to the second row, so that the date stays close under the piece.
+          "md:grid-cols-[9.5rem_minmax(0,1fr)_minmax(0,1.2fr)_7rem] md:grid-rows-[auto_1fr] xl:grid-rows-none",
           columns,
         )}
       >
@@ -66,34 +67,13 @@ function OrderRow({ order, today }: { order: OrderListItem; today: string }) {
         </span>
         <span className={cn("md:col-start-3 xl:col-start-4 xl:row-start-1", neededTone[needed.mark ?? "none"])}>{needed.text}</span>
         <span className="min-w-0 text-muted max-md:justify-self-end max-md:text-right md:col-start-4 xl:col-start-5 xl:row-start-1">
-          <span className="sr-only">Assigned to </span>
-          {order.assignedName ?? "No one"}
+          {order.assignedName ? <span className="sr-only">Assigned to </span> : null}
+          {order.assignedName ?? "Not assigned"}
         </span>
       </Link>
     </li>
   );
 }
 
-/** "Page 2 of 3" with the ways to the other pages. Nothing for a list that has one page. */
-export function OrderPages({ at, shown }: { at: OrderView; shown: Pick<OrderPage, "page" | "pages"> }) {
-  const { page, pages } = shown;
-  if (pages < 2) return null;
-  const quiet = cn(buttonVariants({ variant: "ghost", size: "sm" }), "min-h-11");
-  return (
-    <nav aria-label="Pages of the order list" className="mt-4 flex flex-wrap items-center gap-2">
-      <p className="mr-2 text-muted">
-        Page {page} of {pages}
-      </p>
-      {page > 1 ? (
-        <Link href={ordersHref({ ...at, page: page - 1 })} className={quiet}>
-          Newer
-        </Link>
-      ) : null}
-      {page < pages ? (
-        <Link href={ordersHref({ ...at, page: page + 1 })} className={quiet}>
-          Older
-        </Link>
-      ) : null}
-    </nav>
-  );
-}
+/** The ways to the other pages of the list. Nothing for a list that has one page. */
+export const OrderPages = ({ at, shown }: { at: OrderView; shown: Pick<OrderPage, "page" | "pages"> }) => <PageLinks label="Pages of the order list" {...shown} hrefFor={(page) => ordersHref({ ...at, page })} />;

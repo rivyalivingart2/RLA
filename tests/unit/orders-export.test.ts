@@ -5,6 +5,7 @@ import { desc, eq, sql } from "drizzle-orm";
 import type { Db } from "../../src/db/client";
 import { activityLog, orders } from "../../src/db/schema";
 import { answerExport, countForExport, csvCell, exportMost, exportOrders, type ExportFilter } from "../../src/features/orders/export";
+import { exportHeaders } from "../../src/features/orders/export-headers";
 import { saveManualOrder } from "../../src/features/orders/save";
 import { assignOrder, setAgreedPrice } from "../../src/features/orders/studio";
 import type { Staff } from "../../src/features/staff/store";
@@ -97,7 +98,7 @@ test("the file reads back as the orders are, with names and addresses only when 
   );
   assert.deepEqual([whole.rows[0].Phone, whole.rows[0].Address], ["44 2079460958", ""], "a number with a space in it is not made into 4.42E+11");
 
-  const lines = await db.select({ summary: activityLog.summary, by: activityLog.staffName, action: activityLog.action }).from(activityLog).orderBy(activityLog.summary);
+  const lines = await db.select({ summary: activityLog.summary, by: activityLog.staffName, action: activityLog.action }).from(activityLog).where(eq(activityLog.action, "order.export")).orderBy(activityLog.summary);
   assert.deepEqual(lines, [
     { summary: "Exported 2 orders (all dates, every status) with names, phones and addresses", by: "Owner", action: "order.export" },
     { summary: "Exported 2 orders (all dates, every status) without names, phones and addresses", by: "Owner", action: "order.export" },
@@ -127,7 +128,7 @@ test("a file holds the newest 5,000 orders at most, and the log says that it was
     from generate_series(1, ${exportMost + 3}::integer) as n`);
   assert.equal(await countForExport(db, owner, every), exportMost + 3);
   const file = await fileOf(db, owner, { personal: true });
-  assert.deepEqual([file.rows.length, file.cut, file.rows[0]["Order ID"], file.rows.at(-1)?.["Order ID"]], [exportMost, true, "RLA-AAAAA-05003", "RLA-AAAAA-00004"]);
+  assert.deepEqual([file.rows.length, file.total, file.rows[0]["Order ID"], file.rows.at(-1)?.["Order ID"]], [exportMost, exportMost + 3, "RLA-AAAAA-05003", "RLA-AAAAA-00004"]);
   assert.equal(new Set(file.rows.map((row) => row["Order ID"])).size, exportMost);
   assert.ok(file.bytes.length > 6_000_000, "larger than a host lets a function answer in one piece, which is why it is sent in parts");
   const [line] = await db.select({ summary: activityLog.summary }).from(activityLog);
@@ -149,6 +150,25 @@ test("a file holds the newest 5,000 orders at most, and the log says that it was
     left = Buffer.concat([left, part.value]);
   }
   assert.equal(readCsv(left.toString("utf8")).length, 4000 - 3);
+});
+
+test("the answer says how many orders are in the file and how many fit, and exactly 5,000 are a whole file", async () => {
+  const { db, owner } = await orderStudio();
+  await db.execute(sql`
+    insert into ${orders} (order_code, product_name, customer_name, phone, address_line1, city, state, pincode, created_at)
+    select 'RLA-AAAAA-' || lpad(n::text, 5, '0'), 'Test piece', 'Test Customer', '919000000001', '1 Test Road', 'Surat', 'Gujarat', '395007', '2026-01-01T00:00:00Z'::timestamptz + n * interval '1 minute'
+    from generate_series(1, ${exportMost}::integer) as n`);
+  const said = async () => {
+    const answer = await answerExport(db, owner, requestFor({}));
+    await answer.body?.cancel();
+    return [exportHeaders.rows, exportHeaders.total].map((header) => Number(answer.headers.get(header)));
+  };
+  const last = async () => (await db.select({ summary: activityLog.summary }).from(activityLog).orderBy(desc(activityLog.createdAt)).limit(1))[0].summary;
+  assert.deepEqual(await said(), [exportMost, exportMost]);
+  assert.match(await last(), /^Exported 5,000 orders \(/);
+  await placeOrder(db);
+  assert.deepEqual(await said(), [exportMost, exportMost + 1]);
+  assert.match(await last(), /^Exported the newest 5,000 of 5,001 orders \(/);
 });
 
 test("without its line in the activity log there is no file", async () => {

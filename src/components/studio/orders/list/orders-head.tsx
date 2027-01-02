@@ -6,6 +6,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import { orderStatuses } from "@/db/schema";
 import { orderStatusDisplay } from "@/features/orders/status";
+import { deliveredShownDays } from "@/features/orders/studio";
 import { searchOrdersAction } from "@/features/orders/studio-actions";
 import { cn } from "@/lib/utils";
 import { ordersHref, type OrderView } from "./address";
@@ -48,7 +49,7 @@ export function OrdersHead({ at, note, owner }: { at: OrderView; note?: string; 
             <div className="sm:w-56 sm:shrink-0">
               <Select name="status" defaultValue={at.status} aria-label="Status">
                 <option value="">Every status</option>
-                <option value="open">Open (not delivered or cancelled)</option>
+                <option value="open">All open orders</option>
                 {orderStatuses.map((value) => (
                   <option key={value} value={value}>
                     {orderStatusDisplay[value].label}
@@ -64,13 +65,28 @@ export function OrdersHead({ at, note, owner }: { at: OrderView; note?: string; 
   );
 }
 
+const quietLink = "inline-flex min-h-11 items-center text-accent-strong underline underline-offset-4";
+
 /** What stands in the place of the orders when there are none to show. */
 export function NoOrders({ at, owner }: { at: OrderView; owner: boolean }) {
+  // The board leaves out cancelled orders and those delivered a while ago, so "there is no such order" would be wrong here.
+  if (at.view === "board" && (at.search || !owner)) {
+    return (
+      <div className="mt-8 flex flex-wrap items-center gap-x-4">
+        <p>
+          {at.search ? "No order on the board matches." : "None of your orders is on the board just now."} Cancelled orders, and those delivered more than {deliveredShownDays} days ago, are only in the list.
+        </p>
+        <Link href={ordersHref({ view: "list", sealed: at.sealed })} className={quietLink}>
+          {at.search ? "Search in the list" : "Open the list"}
+        </Link>
+      </div>
+    );
+  }
   if (at.search || (at.status && at.view === "list")) {
     return (
       <div className="mt-8 flex flex-wrap items-center gap-x-4">
         <p>{at.search ? "No order matches. Try fewer words." : "No order has this status now."}</p>
-        <Link href={ordersHref({ view: at.view })} className="inline-flex min-h-11 items-center text-accent-strong underline underline-offset-4">
+        <Link href={ordersHref({ view: at.view })} className={quietLink}>
           Show all orders
         </Link>
       </div>
@@ -80,7 +96,7 @@ export function NoOrders({ at, owner }: { at: OrderView; owner: boolean }) {
   return (
     <div className="mt-8 flex flex-wrap items-center gap-x-4">
       <p>{at.view === "board" ? "No open orders." : "No orders yet."} An order placed on the website appears here at once.</p>
-      <Link href="/studio/orders/new" className="inline-flex min-h-11 items-center text-accent-strong underline underline-offset-4">
+      <Link href="/studio/orders/new" className={quietLink}>
         Add one by hand
       </Link>
     </div>

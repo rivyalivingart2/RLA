@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { logOutAction } from "@/features/staff/actions";
 import type { Staff } from "@/lib/auth/session";
 import { studioNav } from "@/lib/site-config";
+import { cn } from "@/lib/utils";
 
 /** Frame around every Studio page: the menu at the side (across the top on a phone), the page beside it. */
 export function StudioShell({ staff, children }: { staff: Staff; children: React.ReactNode }) {
@@ -33,7 +34,7 @@ export function StudioShell({ staff, children }: { staff: Staff; children: React
 /** The heading block of a Studio page. */
 export function StudioHeading({ title, note, children }: { title: string; note?: string; children?: React.ReactNode }) {
   return (
-    <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
+    <header className={cn("mb-6 flex flex-wrap justify-between gap-4", note ? "items-end" : "items-center")}>
       <div>
         <h1 className="type-h3">{title}</h1>
         {note ? <p className="mt-1 max-w-(--container-text) text-(length:--text-small) text-muted">{note}</p> : null}

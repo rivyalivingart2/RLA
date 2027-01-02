@@ -38,7 +38,7 @@ async function Card({ params }: Props) {
     if (!gone) notFound();
     return (
       <main className="wrap py-8">
-        <DeletedOrder orderCode={orderCode} deletedAt={gone.deletedAt} />
+        <DeletedOrder orderCode={orderCode} {...gone} />
       </main>
     );
   }
