@@ -38,9 +38,9 @@ The journal (120 articles), the questions (120), the policies and the three info
 
 Deployed to the private Netlify site twice on 31 December 2026 (`08ab960`, then `493f11d`), and a third time on 2 January 2027 (`9c2c81b`, phase 4, batches A to E), each time with the owner's permission. `main` moves only when the owner says "deploy", and each deploy needs a new yes. The deployed pages can be looked at only by the owner (they are behind the Netlify login), including the contact map and a first test order.
 
-**Paused by the owner on 2 January 2027:** batches F, G and H of phase 4, and phases 5 and 6. Nothing of them is begun. Start them only when the owner says so.
+**Asked for by the owner on 2 January 2027, after the deploy:** a live view of every page with editing inside Studio (batch W below), then batches F, G and H. **Phases 5 and 6 stay paused** until the owner says so. Nothing of this is deployed without a new yes.
 
-First steps in a new chat: attach the repo, check out `phase-1-foundation`, read `AGENTS.md` and this plan, run `npm install`, `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`, then ask the owner what comes next: the rest of phase 4 and phases 5 and 6 are paused (section 14). To try anything in a browser, use the throwaway local database and the scripts in `tests/e2e/manual`; never the live database.
+First steps in a new chat: attach the repo, check out `phase-1-foundation`, read `AGENTS.md` and this plan, run `npm install`, `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`, then continue with the first open batch of section 14. Phases 5 and 6 are paused. To try anything in a browser, use the throwaway local database and the scripts in `tests/e2e/manual`; never the live database.
 
 ## 1. Standing rules from the owner
 
@@ -387,7 +387,7 @@ At the start of each page's design: reference research, recorded in the matrix. 
 | 1. Foundation and design system | Tokens, fonts, icons, UI parts, full schema and migrations, language routes, style-guide page | Done; deployed to the private site |
 | 2. Public pages | Reference research, then home (redesigned), shop with search and quick view, product, creations, journal, testimonials, FAQ, information and policy pages, saved pieces | Home, shop, collections, product, saved pieces, journal, questions, policies, contact, Our story, Process and Materials and care done. Creations and testimonials are built and appear when the first real entry is published |
 | 3. Order flow and reviews | Order and custom forms, photo upload and storage, receipt, WhatsApp, review form, rate limits | Done and deployed to the private site; before that it was tried on a local stand-in database only, so the owner's first order on the private site is the first real one. Reviews appear once the owner approves them in Studio. Automated browser tests are not written yet; the browser checks used so far are hand-run scripts in `tests/e2e/manual` (see its README) |
-| 4. Studio | Login and roles, orders, products, import, content screens, media, staff, settings, history, activity log | First part done and deployed to the private site: login and roles, first-owner setup, dashboard, orders (list, page, status, notes, follow-ups, assigning, photos), reviews, publish and hide for content, question editing, contact settings, staff accounts, activity log. Second part (products, batch A; photo and video library, batch B; the editor, questions, home sections and announcement, batch C; creations, testimonials and Instagram posts, batch D) done, and so are the order board, order card, orders added by hand, export and deleting a customer's data (batch E). Paused by the owner, still to build: Excel import, redirects, SEO check, language review, quick search, "needs attention" |
+| 4. Studio | Login and roles, orders, products, import, content screens, media, staff, settings, history, activity log | First part done and deployed to the private site: login and roles, first-owner setup, dashboard, orders (list, page, status, notes, follow-ups, assigning, photos), reviews, publish and hide for content, question editing, contact settings, staff accounts, activity log. Second part (products, batch A; photo and video library, batch B; the editor, questions, home sections and announcement, batch C; creations, testimonials and Instagram posts, batch D) done, and so are the order board, order card, orders added by hand, export and deleting a customer's data (batch E). Still to build: the website in Studio (batch W), Excel import, redirects, SEO check, language review, quick search, "needs attention" |
 | 5. Languages and SEO | Hindi and Gujarati, sitemap, structured data, hreflang, redirects | Language addresses and switcher done; menus translated, page text still English |
 | 6. Polish and performance | Full motion set, pause control, Lighthouse and accessibility pass, final visual QA and scorecard | First CSS animations done, and the hero heading rises line by line |
 
@@ -403,20 +403,19 @@ Phase 4, the rest of Studio:
 - [x] **D. Creations, testimonials and Instagram posts.** Studio screens and the public pages. They start empty and stay hidden until a real entry exists. No sample entries. (Finished 2 January 2027. Migration `0009`.)
 - [x] **E. Orders.** Board view, printable order card, manual orders, CSV export (5,000 rows at most, logged), deleting a customer's data under the rules of section 7 (owner only; an open order or a hold stops it). (Finished 2 January 2027. Migration `0010`.)
 
-F, G, H and phases 5 and 6 are **paused by the owner since 2 January 2027**:
-
+- [ ] **W. The website in Studio** (asked for by the owner on 2 January 2027: "all content and page live view and edit option in Studio"). One screen shows the real website, every page of it, with the saved drafts in place. Press a text or a picture and its editor opens beside the page; the page follows. Every fixed text of the site (headings, buttons, labels, sentences of the forms) can be changed too, with draft, publish and history like everything else. Visitors' pages stay exactly as they are.
 - [ ] **F. Excel import** of Rivya's own products, with a preview and an error report. Never `Resin_Products_Database.xlsx` or the resin guide.
 - [ ] **G. Redirects, SEO check, language review screen, Ctrl K search**, and the dashboard's "needs attention" list.
 - [ ] **H. Playwright tests** in `tests/e2e` for the order flow and Studio login.
 
-Phase 5, languages and SEO:
+Phase 5, languages and SEO (**paused by the owner since 2 January 2027**):
 
 - [ ] Hindi and Gujarati for all fixed text, with matching Noto fonts.
 - [ ] Hindi and Gujarati for all database text, each translation marked "needs review" in Studio until the owner has checked it.
 - [ ] Sitemap, per-page metadata, Open Graph images, hreflang.
 - [ ] Product and Organization structured data. Star ratings only from real approved reviews. Nothing is listed until `SITE_INDEXABLE=true`.
 
-Phase 6, polish:
+Phase 6, polish (**paused by the owner since 2 January 2027**):
 
 - [ ] The full motion set of section 10.
 - [ ] The "Pause effects" control, reduced motion, and heavy effects off on phones and slow connections.
