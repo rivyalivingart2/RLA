@@ -11,6 +11,7 @@ import { consentPrivacy } from "../../src/features/creations/consent";
 import { consentMissingInPrivacy } from "../../src/features/creations/studio";
 import { privacySentences } from "../../src/features/instagram/rules";
 import { missingInPrivacy } from "../../src/features/instagram/studio";
+import { orderPrivacy, ordersMissingInPrivacy } from "../../src/features/orders/privacy";
 import type { Staff } from "../../src/features/staff/store";
 import { translationFiles } from "../../src/i18n/dictionaries";
 import { createNeonTestDatabase, url } from "../helpers/neon-database";
@@ -22,7 +23,7 @@ const seed = (name: string) => JSON.parse(readFileSync(`db/seed/content/${name}.
 
 test("the sentences to copy are those a new database starts with, under the headings they name", () => {
   const privacy = (seed("pages") as SeedPage[]).find((page) => page.slug === "privacy");
-  for (const { heading, text } of [...privacySentences, ...consentPrivacy]) {
+  for (const { heading, text } of [...privacySentences, ...consentPrivacy, ...orderPrivacy]) {
     assert.ok(privacy?.sections.find((section) => section.heading === heading)?.paragraphs.includes(text), `"${heading}" holds: ${text}`);
   }
   // They name the two buttons as the website does.
@@ -37,15 +38,18 @@ test("the note goes by what visitors read on the privacy page, or by what is bei
   const person = (name: string, role: "owner" | "staff") => ({ login: `${name}@example.com`.toLowerCase(), name, passwordHash: "x", role });
   const [owner] = (await db.insert(staffTable).values(person("Owner", "owner")).returning({ id: staffTable.id, login: staffTable.login, name: staffTable.name, role: staffTable.role })) as Staff[];
   const missing = async () => [await missingInPrivacy(db, owner), await consentMissingInPrivacy(db, owner)];
+  const ordersMissing = () => ordersMissingInPrivacy(db, owner);
   const [lacks, fine] = [{ pageId: "privacy" }, null];
   assert.deepEqual(await missing(), [fine, fine], "without the page there is nothing to remind of");
 
   await seedContentIfMissing(neonExecutor(url), { faqs: seed("faqs"), journal: seed("journal"), pages: seed("pages"), settings: seed("settings") });
   assert.deepEqual(await missing(), [fine, fine], "a new database starts with the sentences");
+  assert.equal(await ordersMissing(), fine);
 
   // The text of a database from before this, never published.
   await db.update(pages).set({ body: { en: text("We keep your order for 12 months."), hi: text("Instagram, permission") } }).where(eq(pages.slug, "privacy"));
   assert.deepEqual(await missing(), [lacks, lacks], "a translation does not count, because everybody can read the English one");
+  assert.deepEqual(await ordersMissing(), lacks);
   const open = async () => (await getStudioRecord(db, owner, "page", "privacy"))!;
   const write = async (words: string) => {
     const page = await open();

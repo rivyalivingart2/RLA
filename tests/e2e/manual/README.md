@@ -20,6 +20,7 @@ Settings, all optional: `QA_CHROME` (path of Chrome), `QA_OUT` (folder for scree
 | Script | What it does | Needs |
 |---|---|---|
 | `flow_studio.py` | Creates the owner account, then goes through Studio: orders, notes, assigning, a staff account, reviews, publishing, settings, log out | A freshly started local database |
+| `flow_orders.py` | Studio's work with orders: a move on the board, price and approval, starting to make, the order card, an order added by hand, the export opened as a file, and deleting a customer's data, after which nothing of it may be in any table | To run after `flow_studio.py`, whose first order it uses |
 | `flow_creations.py` | Creations, testimonials and Instagram posts: their pages, links and sections are not there while they are empty, come at the first visit after publishing, and go after hiding and deleting; nothing of a deleted one is left in the database. With the word `keep` it stops before deleting, so that the two `widths_*.py` scripts find a page of each | To run after `flow_studio.py`, with no creation and no testimonial yet |
 | `widths_studio.py` | Every Studio screen at 360, 390, 768, 1024, 1440 and 1920 px: no sideways scroll, labels, one h1, no console errors | To run after `flow_studio.py` (it logs in as that owner), and after `flow_creations.py keep` for the editors of a creation and a testimonial |
 | `fresh_after_change.py` | Edits a question and publishes a policy, and checks the public page shows it at the first visit | To run after `flow_studio.py` |

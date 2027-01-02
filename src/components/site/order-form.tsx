@@ -3,6 +3,7 @@
 import { ImagePlus, X } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState, useTransition, type FormEvent } from "react";
+import { photosTogether, photoTypes, shrinkPhoto } from "@/components/shrink-photo";
 import { Button } from "@/components/ui/button";
 import { Checkbox, Radio } from "@/components/ui/choice";
 import { Field } from "@/components/ui/field";
@@ -13,6 +14,7 @@ import { askedQuestions } from "@/features/orders/asked";
 import type { ProductField } from "@/features/products/types";
 import type { Locale } from "@/i18n/config";
 import type { Dictionary } from "@/i18n/dictionaries";
+import { todayInIndia } from "@/lib/today";
 
 type Problem = keyof Dictionary["order"]["problems"];
 type Labels = Dictionary["order"];
@@ -35,29 +37,9 @@ type OrderFormProps = {
 };
 
 const steps = ["piece", "delivery", "you"] as const;
-const photoTypes = ["image/jpeg", "image/png", "image/webp"];
 const maxPhotos = 3;
 const maxPhotoBytes = 3 * 1024 * 1024;
-/** Hosts refuse a request much larger than this, so the photos together must stay under it. */
-const maxUploadBytes = 4 * 1024 * 1024;
 const answerName = (key: string) => `answer.${key}`;
-
-/** Makes a photo smaller in the browser before it is sent: at most 1,800 px a side, as a JPG. */
-async function shrink(file: File): Promise<Blob> {
-  try {
-    const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
-    const scale = Math.min(1, 1800 / Math.max(bitmap.width, bitmap.height));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(bitmap.width * scale);
-    canvas.height = Math.round(bitmap.height * scale);
-    canvas.getContext("2d")?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    bitmap.close();
-    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.85));
-    return blob && blob.size < file.size ? blob : file;
-  } catch {
-    return file; // The server checks and shrinks every photo again.
-  }
-}
 
 /** What is wrong with one control, read from the browser's own checks. */
 function problemOf(control: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement): Problem | undefined {
@@ -70,10 +52,7 @@ function problemOf(control: HTMLInputElement | HTMLTextAreaElement | HTMLSelectE
     return digits.length < 10 || digits.length > 15 ? "phone" : undefined;
   }
   if (control.name === "pincode") return /^\d{6}$/.test(value) ? undefined : "pincode";
-  if (control.name === "neededBy") {
-    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
-    return value < today ? "datePast" : undefined;
-  }
+  if (control.name === "neededBy") return value < todayInIndia() ? "datePast" : undefined;
   const { validity } = control;
   if (validity.typeMismatch) return "email";
   if (validity.tooShort) return "tooShort";
@@ -178,8 +157,8 @@ export function OrderForm({ locale, product, fields, variants, labels, privacyHr
     const data = new FormData(event.currentTarget);
     startSending(async () => {
       setFormProblem(undefined);
-      const smaller = await Promise.all(photos.map(shrink));
-      if (smaller.reduce((sum, blob) => sum + blob.size, 0) > maxUploadBytes) {
+      const smaller = await Promise.all(photos.map(shrinkPhoto));
+      if (smaller.reduce((sum, blob) => sum + blob.size, 0) > photosTogether) {
         setFormProblem({ kind: "photosTooLarge" });
         setStep(0);
         return;

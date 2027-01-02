@@ -72,6 +72,10 @@
   --status-info-tint: rgb(156 195 232 / 0.12);
   --danger: var(--status-error); /* earlier name, still used by forms */
 
+  /* Paper: what Studio prints, such as an order card, is black on white. */
+  --print-ink: #000000;
+  --print-paper: #ffffff;
+
   /* Signature gradients */
   --gradient-hero: linear-gradient(135deg, #071c17 0%, #080f24 100%); /* Emerald Midnight */
   --gradient-botanical: linear-gradient(160deg, #050908 0%, #123d32 100%); /* Botanical Luxury */

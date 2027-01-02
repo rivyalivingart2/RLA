@@ -3,6 +3,9 @@ import type { OrderAnswer } from "../../db/schema";
 import type { CatalogueField } from "../products/types";
 import { askedQuestions } from "./asked";
 
+/** "Not in the past" is judged where the studio is. */
+export { todayInIndia } from "../../lib/today";
+
 /** The limits of section 6 of docs/PLAN.md. Change a limit here and nowhere else. */
 export const orderLimits = {
   notes: 1200,
@@ -24,20 +27,32 @@ export function normalizePhone(value: string): string {
   return digits.length === 10 ? `91${digits}` : digits;
 }
 
-const baseSchema = (today: string) =>
-  z.object({
-    name: line(2, 100),
-    phone: z.string().trim().min(1, "required").transform(normalizePhone).pipe(z.string().regex(/^\d{10,15}$/, "phone")),
-    email: z.union([z.literal(""), z.email("email").max(180, "tooLong")]),
-    addressLine1: line(3, 200),
-    addressLine2: z.string().trim().max(200, "tooLong"),
-    city: line(2, 80),
-    state: line(2, 80),
-    pincode: z.string().trim().min(1, "required").regex(/^\d{6}$/, "pincode"),
-    notes: z.string().trim().max(orderLimits.notes, "tooLong"),
-    neededBy: z.union([z.literal(""), z.iso.date("datePast").refine((date) => date >= today, "datePast")]),
-    consent: z.literal("yes", "consent"),
-  });
+/** The fixed rules, field by field: everything that is not a question of the product. An order added by hand goes by the same ones (manual.ts). */
+export const detailRules = (today: string) => ({
+  name: line(2, 100),
+  phone: z.string().trim().min(1, "required").transform(normalizePhone).pipe(z.string().regex(/^\d{10,15}$/, "phone")),
+  email: z.union([z.literal(""), z.email("email").max(180, "tooLong")]),
+  addressLine1: line(3, 200),
+  addressLine2: z.string().trim().max(200, "tooLong"),
+  city: line(2, 80),
+  state: line(2, 80),
+  pincode: z.string().trim().min(1, "required").regex(/^\d{6}$/, "pincode"),
+  notes: z.string().trim().max(orderLimits.notes, "tooLong"),
+  neededBy: z.union([z.literal(""), z.iso.date("datePast").refine((date) => date >= today, "datePast")]),
+});
+
+const baseSchema = (today: string) => z.object({ ...detailRules(today), consent: z.literal("yes", "consent") });
+
+/** The parts of a form that a set of rules is about, as they were typed. What the form did not send is empty. */
+export const typedFor = <Rules extends Record<string, unknown>>(raw: Record<string, string>, rules: Rules) =>
+  Object.fromEntries(Object.keys(rules).map((name) => [name, name === "email" ? (raw[name] ?? "").trim() : (raw[name] ?? "")]));
+
+/** What is wrong, by the form's field name: the first problem of each. */
+export function problemsOf(error: z.ZodError): Record<string, OrderProblem> {
+  const problems: Record<string, OrderProblem> = {};
+  for (const issue of error.issues) problems[String(issue.path[0])] ??= issue.message as OrderProblem;
+  return problems;
+}
 
 export type OrderDetails = {
   name: string;
@@ -97,49 +112,19 @@ export function numberRange(field: { key: string; min?: number; max?: number }):
 }
 
 /**
- * Checks everything a customer typed, against the fixed rules, the product's
- * own questions and, for a product that has them, its sizes and options
- * (`variants`). `today` is the current date in India (YYYY-MM-DD).
- * Runs on the server for every order; nothing is saved unless it passes.
+ * Checks the answers to a product's own questions. Only the questions that
+ * apply are looked at (`askedQuestions`). `needed` says which of them must be
+ * answered; what is answered goes by the question's own rules in any case.
  */
-export function checkOrder(raw: Record<string, string>, fields: CatalogueField[], today: string, variants: { id: string }[] = []): OrderCheck {
+export function checkAnswers(raw: Record<string, string>, fields: CatalogueField[], needed: (field: CatalogueField) => boolean = (field) => field.required) {
   const problems: Record<string, OrderProblem> = {};
-  const base = baseSchema(today).safeParse({
-    name: raw.name ?? "",
-    phone: raw.phone ?? "",
-    email: (raw.email ?? "").trim(),
-    addressLine1: raw.addressLine1 ?? "",
-    addressLine2: raw.addressLine2 ?? "",
-    city: raw.city ?? "",
-    state: raw.state ?? "",
-    pincode: raw.pincode ?? "",
-    notes: raw.notes ?? "",
-    neededBy: raw.neededBy ?? "",
-    consent: raw.consent ?? "",
-  });
-  if (!base.success) {
-    for (const issue of base.error.issues) {
-      const name = String(issue.path[0]);
-      problems[name] ??= issue.message as OrderProblem;
-    }
-  }
-
-  // A product with sizes or options is ordered as one of them.
-  let variantId: string | undefined;
-  if (variants.length > 0) {
-    const chosen = (raw[variantField] ?? "").trim();
-    if (!chosen) problems[variantField] = "required";
-    else if (!variants.some((variant) => variant.id === chosen)) problems[variantField] = "choice";
-    else variantId = chosen;
-  }
-
   const answers: OrderAnswer[] = [];
   let quantity = 1;
   for (const field of askedQuestions(orderQuestions(fields), (key) => raw[answerName(key)])) {
     const name = answerName(field.key);
     const value = (raw[name] ?? "").trim();
     if (!value) {
-      if (field.required) problems[name] = "required";
+      if (needed(field)) problems[name] = "required";
       continue;
     }
     if (field.type === "number") {
@@ -158,6 +143,29 @@ export function checkOrder(raw: Record<string, string>, fields: CatalogueField[]
       answers.push({ question: field.label.en, answer: value });
     }
   }
+  return { problems, answers, quantity };
+}
+
+/** The size or option that was chosen. A product that has any is ordered as one of them, unless it may be left open (`needed` false). */
+export function checkVariant(raw: Record<string, string>, variants: { id: string }[], needed = true): { variantId?: string; problem?: OrderProblem } {
+  const chosen = (raw[variantField] ?? "").trim();
+  if (variants.length === 0 || (!chosen && !needed)) return {};
+  if (!chosen) return { problem: "required" };
+  return variants.some((variant) => variant.id === chosen) ? { variantId: chosen } : { problem: "choice" };
+}
+
+/**
+ * Checks everything a customer typed, against the fixed rules, the product's
+ * own questions and, for a product that has them, its sizes and options
+ * (`variants`). `today` is the current date in India (YYYY-MM-DD).
+ * Runs on the server for every order; nothing is saved unless it passes.
+ */
+export function checkOrder(raw: Record<string, string>, fields: CatalogueField[], today: string, variants: { id: string }[] = []): OrderCheck {
+  const schema = baseSchema(today);
+  const base = schema.safeParse(typedFor(raw, schema.shape));
+  const { variantId, problem } = checkVariant(raw, variants);
+  const { problems: wrongAnswers, answers, quantity } = checkAnswers(raw, fields);
+  const problems = { ...(base.success ? {} : problemsOf(base.error)), ...(problem ? { [variantField]: problem } : {}), ...wrongAnswers };
 
   if (!base.success || Object.keys(problems).length > 0) return { ok: false, problems };
   const { consent: _consent, email, neededBy, ...rest } = base.data;
@@ -175,9 +183,4 @@ export function asksSomethingNew(raw: Record<string, string>, problems: Record<s
   if (raw[shownField] === undefined) return false;
   const shown = new Set(raw[shownField].split(" ").map(answerName));
   return Object.keys(problems).some((name) => name.startsWith(answerName("")) && !shown.has(name));
-}
-
-/** Today's date in India, as YYYY-MM-DD: "not in the past" is judged where the studio is. */
-export function todayInIndia(now = new Date()): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(now);
 }

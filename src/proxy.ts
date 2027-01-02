@@ -46,7 +46,8 @@ export const config = {
   // Every address except the site's own files (_next), API routes, and the files in public/:
   // the folders brand, media, videos and images, and the few files served from the top level.
   // Add a new top-level folder of public/ here, or its files will be treated as pages.
-  // Also left out: uploads/, the pictures and videos added in Studio, and studio/files/upload/, which takes in
-  // their parts. That one checks the login itself, so that the open page is told when it has ended.
-  matcher: ["/((?!api/|_next/|brand/|media/|videos/|images/|uploads/|studio/files/upload/|robots\\.txt$|sitemap\\.xml$|favicon\\.ico$).*)"],
+  // Also left out: uploads/, the pictures and videos added in Studio, studio/files/upload/, which takes in their
+  // parts, and studio/files/orders-export, which hands out the order list. Those two check the login themselves, so
+  // that the open page is told when it has ended.
+  matcher: ["/((?!api/|_next/|brand/|media/|videos/|images/|uploads/|studio/files/upload/|studio/files/orders-export$|robots\\.txt$|sitemap\\.xml$|favicon\\.ico$).*)"],
 };

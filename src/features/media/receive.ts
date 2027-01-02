@@ -1,26 +1,12 @@
 import { z } from "zod";
 import type { Db } from "@/db/client";
 import type { Staff } from "@/features/staff/store";
+import { fromThisSite } from "@/lib/same-site";
 import { uploadLimits, uploadProblems } from "./rules";
 import { addPart } from "./upload";
 
 const answer = (status: number, body: { ok: true } | { ok: false; error: string }) => Response.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
 const refused = (status: number, error: string) => answer(status, { ok: false, error });
-
-/**
- * True when the request was sent by a page of this site. Next.js checks this
- * for server actions but not for a route handler. Every browser names the
- * page's site in `Origin` when it sends something; a request without it, or
- * from elsewhere, is refused.
- */
-function fromThisSite(request: Request): boolean {
-  const fetchSite = request.headers.get("sec-fetch-site");
-  if (fetchSite && fetchSite !== "same-origin") return false;
-  const origin = request.headers.get("origin");
-  // Behind a host's own front server the address the visitor used is in X-Forwarded-Host.
-  const host = (request.headers.get("x-forwarded-host") ?? request.headers.get("host"))?.split(",")[0].trim().toLowerCase();
-  return Boolean(host) && URL.canParse(origin ?? "") && new URL(origin!).host === host;
-}
 
 /** Reads a request's body, but never more than `most` bytes of it, whatever its Content-Length says. Nothing when it is longer. */
 async function readBody(request: Request, most: number): Promise<Buffer | undefined> {

@@ -71,6 +71,13 @@
       "when": 1798831507422,
       "tag": "0009_creations_and_testimonials_with_drafts",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798852291360,
+      "tag": "0010_orders_by_hand_and_agreed_price",
+      "breakpoints": true
     }
   ]
 }

@@ -1,0 +1,246 @@
+/*
+ * The printed card of an order: black on white, lines and weight only. The
+ * lengths are those of paper (mm, pt). What belongs to the paper as a whole
+ * (its margins, the page numbers) is in card-screen.tsx, where it can be
+ * switched off when the page is left.
+ */
+.order-card {
+  color-scheme: light;
+  max-width: 210mm;
+  margin-inline: auto;
+  padding: 12mm;
+  background: var(--print-paper);
+  color: var(--print-ink);
+  font-size: 11pt;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.order-card :is(h1, h2) {
+  font-family: inherit;
+  letter-spacing: 0;
+  text-wrap: wrap;
+  break-after: avoid;
+}
+.order-card h1 {
+  font-size: 22pt;
+  font-weight: 600;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.order-card h2 {
+  margin-bottom: 1.5mm;
+  font-size: 11pt;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.order-card p {
+  orphans: 3;
+  widows: 3;
+}
+.order-card > section {
+  margin-top: 6mm;
+}
+.order-card-small {
+  font-size: 8.5pt;
+}
+
+.order-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1mm 8mm;
+  padding-bottom: 3mm;
+  border-bottom: 1.5pt solid var(--print-ink);
+}
+.order-card-needed {
+  font-size: 13pt;
+  font-weight: 600;
+}
+
+.order-card-piece {
+  margin-top: 5mm;
+  break-inside: avoid;
+}
+.order-card-piece[data-picture] {
+  display: grid;
+  grid-template-columns: 38mm minmax(0, 1fr);
+  gap: 6mm;
+}
+.order-card-frame {
+  position: relative;
+  aspect-ratio: 4 / 5;
+  overflow: hidden;
+}
+.order-card .order-card-name {
+  margin: 0;
+  font-size: 15pt;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.order-card-size {
+  margin-block: 2mm;
+  font-size: 13pt;
+}
+.order-card-approval {
+  margin-top: 3mm;
+}
+
+.order-card dl > div {
+  display: grid;
+  grid-template-columns: 42mm minmax(0, 1fr);
+  gap: 0 5mm;
+  align-items: baseline;
+  padding-block: 1.5mm;
+  border-bottom: 0.5pt solid var(--print-ink);
+  break-inside: avoid;
+}
+.order-card dt {
+  font-size: 9.5pt;
+}
+.order-card dd {
+  font-weight: 600;
+  white-space: pre-line;
+}
+.order-card-notes {
+  white-space: pre-line;
+}
+
+.order-card-lines {
+  break-inside: avoid;
+}
+.order-card-lines > div {
+  height: 9mm;
+  border-bottom: 0.5pt solid var(--print-ink);
+}
+.order-card-signs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10mm 5mm;
+  margin-top: 12mm;
+  break-inside: avoid;
+  font-size: 9.5pt;
+}
+.order-card-signs > li {
+  padding-top: 1mm;
+  border-top: 0.5pt solid var(--print-ink);
+}
+.order-card-stood {
+  margin-top: 6mm;
+}
+
+/* To be cut off along the dashed line and put on the parcel. */
+.order-card > .order-card-parcel {
+  margin-top: 8mm;
+  padding-top: 5mm;
+  border-top: 1pt dashed var(--print-ink);
+  font-size: 14pt;
+  line-height: 1.35;
+  break-inside: avoid;
+}
+.order-card > .order-card-parcel h2 {
+  font-size: 9.5pt;
+  font-weight: 400;
+}
+
+.order-card-photos ul {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5mm;
+  align-items: start;
+}
+.order-card-photos li {
+  break-inside: avoid;
+}
+/* The whole photo, whatever its shape, and never so tall that it leaves its page. */
+.order-card-photos img {
+  max-width: 100%;
+  max-height: 115mm;
+}
+
+@media screen and (width < 40rem) {
+  .order-card {
+    padding: 1.25rem 1rem;
+    font-size: 0.9375rem;
+  }
+  .order-card h1 {
+    font-size: 1.5rem;
+  }
+  .order-card-piece[data-picture] {
+    grid-template-columns: 6rem minmax(0, 1fr);
+    gap: 1rem;
+  }
+  .order-card dl > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .order-card-signs {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media print {
+  .order-card {
+    max-width: none;
+    margin: 0;
+    padding: 0;
+  }
+  .order-card > .order-card-photos {
+    margin-top: 0;
+    break-before: page;
+  }
+}
+
+/* A5, which leaves 124 mm between the margins, and the browser's own choice of anything as narrow. */
+@media print and (width <= 150mm) {
+  .order-card {
+    font-size: 9.5pt;
+  }
+  .order-card h1 {
+    font-size: 17pt;
+  }
+  .order-card h2 {
+    font-size: 9.5pt;
+  }
+  .order-card > section {
+    margin-top: 4.5mm;
+  }
+  .order-card-needed,
+  .order-card-size {
+    font-size: 11pt;
+  }
+  .order-card-piece[data-picture] {
+    grid-template-columns: 28mm minmax(0, 1fr);
+    gap: 5mm;
+  }
+  .order-card .order-card-name {
+    font-size: 12.5pt;
+  }
+  .order-card dl > div {
+    grid-template-columns: 30mm minmax(0, 1fr);
+  }
+  .order-card dt,
+  .order-card-signs {
+    font-size: 8.5pt;
+  }
+  .order-card-lines > div {
+    height: 8mm;
+  }
+  .order-card-lines > div:nth-of-type(n + 4) {
+    display: none;
+  }
+  .order-card-signs {
+    margin-top: 9mm;
+  }
+  .order-card-stood {
+    margin-top: 3mm;
+  }
+  .order-card > .order-card-parcel {
+    margin-top: 5mm;
+    padding-top: 4mm;
+    font-size: 12pt;
+  }
+  .order-card-photos img {
+    max-height: 78mm;
+  }
+}

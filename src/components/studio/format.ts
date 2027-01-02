@@ -1,6 +1,7 @@
 /** Dates in Studio are shown in Indian time, the same for everyone. */
 const dateTimeFormat = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" });
 const dateFormat = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeZone: "UTC" });
+const longFormat = new Intl.DateTimeFormat("en-IN", { dateStyle: "long", timeZone: "UTC" });
 
 /** A date with its time, such as "1 Jan 2027, 10:55 am". Only the comma may end a line, so neither the date nor the time is split on a phone. */
 export const dateTime = (value: Date) => {
@@ -9,6 +10,8 @@ export const dateTime = (value: Date) => {
 };
 /** A calendar date stored as YYYY-MM-DD. */
 export const calendarDate = (value: string) => dateFormat.format(new Date(`${value}T00:00:00Z`));
+/** The same with the month written out: "9 January 2027". */
+export const longDate = (value: string) => longFormat.format(new Date(`${value}T00:00:00Z`));
 
 /** A number with its noun: counted(1, "product", "products") is "1 product", counted(40, "product", "products") is "40 products". */
 export const counted = (count: number, one: string, many: string) => `${count.toLocaleString("en-IN")} ${count === 1 ? one : many}`;

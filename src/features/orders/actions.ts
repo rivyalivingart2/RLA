@@ -3,7 +3,6 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getDb } from "@/db/client";
-import { preparePhoto, type PreparedImage } from "@/features/media/images";
 import { getCatalogueProduct } from "@/features/products/queries";
 import { defaultLocale, isLocale, localePath } from "@/i18n/config";
 import { translationFiles } from "@/i18n/dictionaries";
@@ -12,6 +11,7 @@ import { addressFrom, countAttempt, visitorKey } from "@/lib/rate-limit";
 import { customerPhotosFit } from "@/lib/storage";
 import { storableText } from "@/lib/text";
 import { customOrderFields } from "./custom";
+import { photoBytes, readPhotos } from "./photos";
 import { saveOrder } from "./save";
 import { asksSomethingNew, checkOrder, orderLimits, todayInIndia, type OrderProblem } from "./schema";
 
@@ -44,15 +44,9 @@ export async function submitOrder(formData: FormData): Promise<OrderFormResult> 
   if (!checked.ok) return asksSomethingNew(raw, checked.problems) ? { formProblem: { kind: "productChanged" } } : { problems: checked.problems, formProblem: { kind: "check" } };
   const variant = variants.find((item) => item.id === checked.order.variantId);
 
-  const files = formData.getAll("photos").filter((value): value is File => value instanceof File && value.size > 0);
-  if (files.length > orderLimits.photos) return { formProblem: { kind: "tooManyPhotos" } };
-  const photos: PreparedImage[] = [];
-  for (const file of files) {
-    if (file.size > orderLimits.photoBytes) return { formProblem: { kind: "photoSize", name: file.name } };
-    const photo = await preparePhoto(new Uint8Array(await file.arrayBuffer()));
-    if (!photo) return { formProblem: { kind: "photoType", name: file.name } };
-    photos.push(photo);
-  }
+  const read = await readPhotos(formData);
+  if (!read.ok) return { formProblem: read.problem };
+  const { photos } = read;
 
   if (!process.env.DATABASE_URL) return { formProblem: { kind: "unavailable" } };
   let orderCode: string;
@@ -62,8 +56,7 @@ export async function submitOrder(formData: FormData): Promise<OrderFormResult> 
     const visitor = visitorKey(addressFrom(await headers()), secret);
     if ((await countAttempt(db, "order", visitor)) > orderLimits.attemptsPerHour) return { formProblem: { kind: "rateLimited" } };
 
-    const photoBytes = photos.reduce((sum, photo) => sum + photo.data.length, 0);
-    if (photoBytes > 0 && !(await customerPhotosFit(db, photoBytes))) return { formProblem: { kind: "storageFull" } };
+    if (photos.length > 0 && !(await customerPhotosFit(db, photoBytes(photos)))) return { formProblem: { kind: "storageFull" } };
 
     orderCode = await saveOrder(db, {
       ...checked.order,

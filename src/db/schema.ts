@@ -50,6 +50,12 @@ export const orderStatuses = ["new", "confirmed", "making", "shipped", "delivere
 export const reviewStatuses = ["pending", "approved", "hidden"] as const;
 export const staffRoles = ["owner", "staff"] as const;
 export const fieldTypes = ["text", "select", "number"] as const;
+/** How an order that was added by hand came to the studio. */
+export const orderChannels = ["whatsapp", "phone", "visit", "instagram", "other"] as const;
+/** What needs the customer's recorded approval before work begins (section 6 of the plan). */
+export const approvalItems = ["design", "size", "spelling", "colours", "price", "startDate"] as const;
+/** How the customer gave an approval. */
+export const approvalWays = ["whatsapp", "phone", "inPerson"] as const;
 
 export type ProductStatus = (typeof productStatuses)[number];
 export type ContentStatus = (typeof contentStatuses)[number];
@@ -57,6 +63,24 @@ export type OrderStatus = (typeof orderStatuses)[number];
 export type ReviewStatus = (typeof reviewStatuses)[number];
 export type StaffRole = (typeof staffRoles)[number];
 export type FieldType = (typeof fieldTypes)[number];
+export type OrderChannel = (typeof orderChannels)[number];
+export type ApprovalItem = (typeof approvalItems)[number];
+export type ApprovalWay = (typeof approvalWays)[number];
+
+/**
+ * What a line of an order's history is about, where its type alone does not
+ * say it. Nothing here names the customer. Prices are whole rupees for the
+ * whole order; `on` is YYYY-MM-DD.
+ */
+export type OrderEventDetails =
+  /** `priceInr` is the agreed price the customer said yes to, or null for the price the website showed. Only when the price is among the items. */
+  | { kind: "approved"; items: ApprovalItem[]; how: ApprovalWay; on: string; priceInr?: number | null }
+  /** An approval that no longer holds. */
+  | { kind: "reopened"; items: ApprovalItem[] }
+  | { kind: "price"; from: number | null; to: number | null }
+  | { kind: "hold"; set: boolean }
+  | { kind: "address" }
+  | { kind: "photos"; deleted: number };
 
 /** `'a', 'b', 'c'` for a CHECK constraint. Values come from the lists above, never from a visitor. */
 const oneOf = (values: readonly string[]) => sql.raw(values.map((value) => `'${value}'`).join(", "));
@@ -402,8 +426,10 @@ export const orders = pgTable(
     productName: text("product_name").notNull(),
     variantId: uuid("variant_id").references(() => productVariants.id, { onDelete: "set null" }),
     variantName: text("variant_name"),
-    /** Whole rupees at the time of ordering. Empty means the price is still to be confirmed. */
+    /** Whole rupees for one piece, as the website showed it when the order came in. Never changed afterwards. Empty means the price was still to be confirmed. */
     priceInr: integer("price_inr"),
+    /** Whole rupees for the whole order, all pieces together, as agreed with the customer and written down in Studio. Empty until then. */
+    agreedPriceInr: integer("agreed_price_inr"),
     quantity: integer("quantity").notNull().default(1),
     /** Answers to the product's own questions, in the order they were asked. */
     answers: jsonb("answers").$type<OrderAnswer[]>().notNull().default([]),
@@ -418,8 +444,11 @@ export const orders = pgTable(
     city: text("city").notNull(),
     state: text("state").notNull(),
     pincode: text("pincode").notNull(),
-    /** When the customer ticked the consent box. Website orders are not saved without it. */
+    /** When the customer ticked the consent box. Website orders are not saved without it. Empty for an order added by hand. */
     consentAt: timestamp("consent_at", { withTimezone: true }),
+    /** Only for an order added by hand: how it came, and how the customer agreed to their details being kept. */
+    channel: text("channel").$type<OrderChannel>(),
+    consentNote: text("consent_note"),
     /** Language the customer ordered in. */
     locale: text("locale").notNull().default("en"),
     assignedTo: uuid("assigned_to").references(() => staff.id, { onDelete: "set null" }),
@@ -434,6 +463,8 @@ export const orders = pgTable(
     check("orders_status_check", sql`${table.status} in (${oneOf(orderStatuses)})`),
     check("orders_source_check", sql`${table.source} in ('website', 'manual')`),
     check("orders_quantity_check", sql`${table.quantity} between 1 and 500`),
+    check("orders_channel_check", sql`${table.channel} is null or ${table.channel} in (${oneOf(orderChannels)})`),
+    check("orders_agreed_price_check", sql`${table.agreedPriceInr} is null or ${table.agreedPriceInr} > 0`),
     index("orders_status_idx").on(table.status, table.createdAt),
     index("orders_assigned_idx").on(table.assignedTo),
   ],
@@ -478,8 +509,10 @@ export const orderNotes = pgTable(
 
 /**
  * History of an order: status changes, assignment, and the customer's recorded
- * approval of design, size, spelling, colours, price and start date.
- * Closing an order or moving it back needs a written reason.
+ * approval of design, size, spelling, colours, price and start date. A line of
+ * the type `data` is about the order's own data: the agreed price, a hold, a
+ * completed address, deleted photos. Cancelling an order or moving it back
+ * needs a written reason.
  */
 export const orderEvents = pgTable(
   "order_events",
@@ -492,6 +525,7 @@ export const orderEvents = pgTable(
     fromStatus: text("from_status").$type<OrderStatus>(),
     toStatus: text("to_status").$type<OrderStatus>(),
     reason: text("reason"),
+    details: jsonb("details").$type<OrderEventDetails>(),
     staffId: uuid("staff_id").references(() => staff.id, { onDelete: "set null" }),
     createdAt: createdAt(),
   },

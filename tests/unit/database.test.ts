@@ -11,6 +11,8 @@ import { catalogueFromSeed, parseSeedProducts } from "../../src/features/product
 import type { Staff } from "../../src/features/staff/store";
 import { loadTestimonials } from "../../src/features/testimonials/load";
 import { readFile, readFileRange, storedBytes } from "../../src/lib/storage";
+import { getOrderReceipt } from "../../src/features/orders/save";
+import { getOrder } from "../../src/features/orders/studio";
 import { createTestDatabase } from "../helpers/database";
 import { createNeonTestDatabase, url } from "../helpers/neon-database";
 
@@ -51,7 +53,7 @@ async function insertProductsInTheOldShape(executor: ReturnType<typeof createTes
 
 test("a new database: migrations apply, the catalogue loads once, and reads back unchanged", async () => {
   const { executor, db } = createTestDatabase();
-  assert.equal(await applyMigrations(executor, { migrationsFolder }), 10);
+  assert.equal(await applyMigrations(executor, { migrationsFolder }), 11);
   assert.equal(await applyMigrations(executor, { migrationsFolder }), 0, "a second run applies nothing");
 
   assert.equal(await seedProductsIfEmpty(executor, snapshot), snapshot.length);
@@ -69,7 +71,7 @@ test("the live database: migrations 0001 and 0002 keep every product, picture an
   const total = await insertProductsInTheOldShape(executor);
   assert.equal(total, 120);
 
-  assert.equal(await applyMigrations(executor, { migrationsFolder }), 9);
+  assert.equal(await applyMigrations(executor, { migrationsFolder }), 10);
   assert.equal(await seedProductsIfEmpty(executor, snapshot), 0, "existing products are never reloaded");
 
   const read = await loadCatalogue(db);
@@ -291,4 +293,48 @@ test("creations and testimonials from before they had drafts keep every word, an
   }
   assert.deepEqual((await loadCreationList(db)).map((creation) => [creation.slug, creation.cover.picture.src]), [["test-entry-one", "/media/test.webp"]]);
   assert.deepEqual((await loadTestimonials(db)).map((row) => [row.authorName, row.rating]), [["Test person one", 4]]);
+});
+
+test("orders from before they could be added by hand keep every word, their price and their history", async () => {
+  const { db } = await createNeonTestDatabase({ limit: 10 });
+  const executor = neonExecutor(url);
+  const id = "00000000-0000-4000-8000-000000000011";
+  await executor.query(`INSERT INTO "staff" ("login", "name", "password_hash", "role") VALUES ('owner@example.com', 'Owner', 'x', 'owner')`);
+  await executor.query(`
+    INSERT INTO "orders" ("id", "order_code", "status", "product_name", "variant_name", "price_inr", "quantity", "answers", "customization", "needed_by", "customer_name", "phone", "email", "address_line1", "city", "state", "pincode", "consent_at", "closed_at", "hold_reason", "created_at", "updated_at") VALUES
+      ('${id}', 'RLA-AAAAA-AAAAA', 'cancelled', 'Test piece', 'Large', 4500, 3, '[{"question": "Colour", "answer": "Green"}]', 'Test notes', '2027-02-01', 'Test Customer One', '919000000001', 'one@example.com', '1 Test Road', 'Surat', 'Gujarat', '395007', '2026-12-31T10:00:00Z', '2027-01-01T10:00:00Z', 'A test hold', now(), now())`);
+  await executor.query(`
+    INSERT INTO "order_events" ("order_id", "type", "from_status", "to_status", "reason", "created_at") VALUES
+      ('${id}', 'status', NULL, 'new', NULL, '2026-12-31T10:00:00Z'),
+      ('${id}', 'assignment', NULL, NULL, 'Assigned to Owner', '2026-12-31T11:00:00Z'),
+      ('${id}', 'status', 'new', 'cancelled', 'A test reason', '2027-01-01T10:00:00Z')`);
+  await executor.query(`INSERT INTO "order_notes" ("order_id", "body") VALUES ('${id}', 'A test note')`);
+  const old = {
+    orders: `"id", "order_code", "status", "source", "product_id", "product_name", "variant_id", "variant_name", "price_inr", "quantity", "answers", "customization", "needed_by", "customer_name", "phone", "email", "address_line1", "address_line2", "city", "state", "pincode", "consent_at", "locale", "assigned_to", "closed_at", "hold_reason", "created_at", "updated_at"`,
+    order_events: `"id", "order_id", "type", "from_status", "to_status", "reason", "staff_id", "created_at"`,
+    order_notes: "*",
+  };
+  const rows = async () => Promise.all(Object.entries(old).map(([table, names]) => executor.query(`SELECT ${names} FROM "${table}" ORDER BY "created_at", "id"`)));
+  const before = await rows();
+  assert.deepEqual(before.map((table) => table.length), [1, 3, 1]);
+
+  assert.equal(await applyMigrations(executor, { migrationsFolder, limit: 11 }), 1);
+
+  assert.deepEqual(await rows(), before, "no row is lost and no word of it has changed");
+  assert.deepEqual(await executor.query(`SELECT "agreed_price_inr", "channel", "consent_note" FROM "orders"`), [{ agreed_price_inr: null, channel: null, consent_note: null }]);
+  assert.deepEqual(await executor.query(`SELECT count(*)::int AS filled FROM "order_events" WHERE "details" IS NOT NULL`), [{ filled: 0 }]);
+  // The order reads in Studio and on its receipt as before.
+  const [owner] = (await executor.query(`SELECT "id", "login", "name", "role" FROM "staff"`)) as Staff[];
+  const order = await getOrder(db, owner, "RLA-AAAAA-AAAAA");
+  assert.ok(order);
+  assert.deepEqual(
+    [order.priceInr, order.agreedPriceInr, order.source, order.channel, order.addressMissing, order.holdReason, order.events.map((event) => [event.type, event.details])],
+    [4500, null, "website", null, false, "A test hold", [["status", null], ["assignment", null], ["status", null]]],
+  );
+  assert.ok(order.approvals.every((line) => line.approved === null && line.lapsed === null), "nothing was recorded as approved");
+  assert.equal((await getOrderReceipt(db, "RLA-AAAAA-AAAAA"))?.priceInr, 4500);
+  // What the new columns take, and what they refuse.
+  await executor.query(`UPDATE "orders" SET "channel" = 'phone', "agreed_price_inr" = 1`);
+  await assert.rejects(executor.query(`UPDATE "orders" SET "channel" = 'post'`));
+  await assert.rejects(executor.query(`UPDATE "orders" SET "agreed_price_inr" = 0`));
 });

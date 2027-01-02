@@ -11,7 +11,8 @@ What happens when a customer orders, and where the code for each step lives.
 | 5 | The order, its photos and its first history line are saved together, with a random order ID and the product's name and price at that moment | `src/features/orders/save.ts` | Done, tested |
 | 6 | The customer lands on the receipt page | `src/app/[locale]/(site)/order/[orderId]/` | Done |
 | 7 | A button opens WhatsApp with the full order typed in, addressed to the shop's number; another copies the same text | `src/features/orders/whatsapp.ts` | Done, tested |
-| 8 | The order appears in Studio with its photos, a status, notes and a history. The owner sees every order; staff see the ones assigned to them | `src/app/studio/(panel)/orders/`, `src/features/orders/studio.ts`; photos are served only to logged-in staff by `src/app/studio/files/` | Done, tested on the local database; deployed to the private site |
+| 8 | The order appears in Studio with its photos, a status, notes and a history. The owner sees every order; staff see the ones assigned to them | `src/app/studio/(panel)/orders/`, `src/features/orders/studio.ts`; photos are served only to logged-in staff by `src/app/studio/files/` | Done, tested on the local database; the first version is deployed to the private site |
+| 9 | Studio takes it from there: the board, the agreed price, the customer's approval, the order card, and at the end deleting the customer's data | See "What Studio does with an order" below | Done on the branch, not deployed |
 
 The rules for each field are in section 6 of `docs/PLAN.md` and live in one place in the code: `orderLimits` and `checkOrder` in `src/features/orders/schema.ts`.
 
@@ -37,6 +38,41 @@ The site uses a normal `wa.me` chat link, which costs nothing.
 - A chat link cannot attach photos. The message carries a link to the order in Studio, where the photos are.
 
 So Studio is the complete record, and WhatsApp is the alert. Sending the message with no action from the customer needs the WhatsApp Business API, which is a separate setup from Meta.
+
+## What Studio does with an order
+
+Everything here is on the order's own page or on **Orders**, and nothing of it ever changes what the customer sent.
+
+| What | How it works | Code |
+|---|---|---|
+| List and board | The same orders, 100 on a page or as a board with a column for each step (New, Confirmed, Making, Shipped, and Delivered for 30 days). A card is moved with the mouse, with a finger by its handle, with the keyboard, or with its button "Move to". What was searched for stands in the address only in a form that nobody else can read, because it is often a name or a phone number | `src/components/studio/orders/list`, `board`; `search.ts` |
+| A written reason | Needed to cancel an order, to take a cancelled one up again, to move one back, and to start (or pass over) Making while the customer has not approved everything | `reasonNeeded` in `status.ts` |
+| Two people at once | Every change says what the person saw. When somebody else changed it since, nothing happens, and the second person is told who it was | `guard.ts` |
+| Agreed price | Whole rupees for the **whole** order, all pieces together. The price the website showed, for **one** piece, stays beside it as it was | `agreed.ts` |
+| The customer's approval | Design, size, spelling, colours, price and start date: each with the day and the way (WhatsApp, phone, in person). A new agreed price makes the price open again. An approval can be taken back, with a reason | `agreed.ts` |
+| Added by hand (owner) | For an order that came by WhatsApp, by phone, with a visit or from Instagram. Name, phone, how it came, how the customer agreed to their details being kept, and the piece are needed; the rest can wait. The address can be completed later, once. Such an order has no receipt page, and no message is sent | `manual.ts`, `/studio/orders/new` |
+| Order card | One sheet for the workshop, A4 or A5. It names nobody and has no photos until that is ticked, and never shows the price | `/studio/orders/<ID>/card` |
+| Export (owner) | The list as a file for Excel or Google Sheets, the newest 5,000 orders at most. Without a tick it leaves out names, phones, emails, addresses, answers and notes. Every download is written into the activity log first; without that line there is no file | `export.ts` |
+
+Staff see and change only the orders assigned to them, everywhere: list, board, page, card and photos. Adding an order, assigning, the export, a hold and deleting are the owner's.
+
+## How long a customer's data is kept
+
+Nothing is deleted by itself. **Orders, Customers' data** shows the owner what is due, and the owner ticks what goes.
+
+| What | Kept until |
+|---|---|
+| Reference photos | 90 days after the order was delivered or cancelled. The order stays |
+| An inquiry that never became an order (cancelled, and never confirmed) | 90 days after the last contact: the latest of closing, a note and a line of its history |
+| Any other order | 12 months after it was delivered or cancelled |
+| When a customer asks | At once, whatever the date. The day of the request is written down |
+
+- An open order is never deleted. Neither is one **on hold**: the owner sets a hold with a reason on the order's page, for example during a complaint, and lifts it there. Both are looked at once more in the very step that deletes.
+- With an order go its name, phone, email, address, answers, notes, photos, approvals and history. What stays is the activity log, which names an order only by its ID. Its receipt then answers "Page not found", and its page in Studio says on which day the data was deleted.
+- Studio cannot reach what left it: WhatsApp chats, printed cards, downloaded files. Neon also keeps a short history of the whole database for its own restore, and a copy (branch) keeps what was in it when it was made.
+- A hidden review is deleted for good on the Reviews screen, with its photo.
+
+The rules are in `src/features/orders/privacy.ts`. The privacy page has to say the same; while it says nothing of orders taken by phone, the page on customers' data offers the missing sentences to copy.
 
 ## Reviews
 

@@ -78,8 +78,8 @@ export const asThumb = ({ picture, alt, visualization }: CreationPicture): Edito
 /** How many designs a search shows at most. */
 export const designsShown = 6;
 
-/** The designs whose name or reference holds every word that was typed. */
-export function designsFound(designs: Design[], typed: string): Design[] {
+/** The designs whose name or reference holds every word that was typed. The form for an order added by hand finds its piece the same way. */
+export function designsFound<Found extends Pick<Design, "id" | "name">>(designs: Found[], typed: string): Found[] {
   const words = plainWords(typed).split(" ").filter(Boolean);
   if (words.length === 0) return [];
   return designs.filter((design) => {

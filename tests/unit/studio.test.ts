@@ -6,7 +6,8 @@ import { neonExecutor } from "../../src/db/neon-executor";
 import { seedContentIfMissing, seedProductsIfEmpty } from "../../src/db/seed";
 import { preparePhoto } from "../../src/features/media/images";
 import { saveOrder, type NewOrder } from "../../src/features/orders/save";
-import { addOrderNote, assignOrder, changeOrderStatus, dueFollowUps, finishFollowUp, getOrder, listOrders, needsReason, orderPhotoFile, studioCounts } from "../../src/features/orders/studio";
+import { reasonNeeded } from "../../src/features/orders/status";
+import { addOrderNote, assignOrder, changeOrderStatus, dueFollowUps, finishFollowUp, getOrder, listOrders, orderPhotoFile, studioCounts } from "../../src/features/orders/studio";
 import { checkReview } from "../../src/features/reviews/schema";
 import { loadApprovedReviews, savePendingReview } from "../../src/features/reviews/store";
 import { listReviews, reviewPhotoFile, setReviewStatus } from "../../src/features/reviews/studio";
@@ -57,7 +58,7 @@ test("staff see only the orders assigned to them; the owner sees all", async () 
   assert.equal(await addOrderNote(db, helper, first, "Not mine"), false);
   assert.equal(await changeOrderStatus(db, helper, first, "confirmed", ""), "unknown");
 
-  assert.equal(await assignOrder(db, owner, first, helper.id), true);
+  assert.equal(await assignOrder(db, owner, first, helper.id), "done");
   assert.deepEqual((await listOrders(db, helper)).map((order) => order.orderCode), [first]);
   const seen = await getOrder(db, helper, first);
   assert.ok(seen && seen.assignedName === "Helper" && seen.photos.length === 1);
@@ -76,14 +77,14 @@ test("staff see only the orders assigned to them; the owner sees all", async () 
 
 test("status changes are written to the history, and going back or cancelling needs a reason", async () => {
   const { db, owner, first } = await studio();
-  assert.equal(needsReason("new", "confirmed"), false);
-  assert.equal(needsReason("making", "confirmed"), true);
-  assert.equal(needsReason("new", "cancelled"), true);
-  assert.equal(needsReason("cancelled", "new"), true);
+  assert.equal(reasonNeeded("new", "confirmed"), null);
+  assert.equal(reasonNeeded("making", "confirmed"), "back");
+  assert.equal(reasonNeeded("new", "cancelled"), "cancel");
+  assert.equal(reasonNeeded("cancelled", "new"), "reopen");
 
   assert.equal(await changeOrderStatus(db, owner, first, "new", ""), "same");
   assert.equal(await changeOrderStatus(db, owner, first, "confirmed", ""), "done");
-  assert.equal(await changeOrderStatus(db, owner, first, "making", ""), "done");
+  assert.equal(await changeOrderStatus(db, owner, first, "making", "The customer approved everything in the shop"), "done");
   assert.equal(await changeOrderStatus(db, owner, first, "confirmed", ""), "reasonNeeded");
   assert.equal(await changeOrderStatus(db, owner, first, "confirmed", "Customer changed the size"), "done");
   assert.equal(await changeOrderStatus(db, owner, first, "cancelled", " "), "reasonNeeded");

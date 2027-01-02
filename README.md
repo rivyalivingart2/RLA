@@ -2,7 +2,7 @@
 
 The public website and the private admin area ("Studio") in one Next.js project. They share the same code, database and hosting; Studio is everything under `/studio`.
 
-Built so far (phase 1, complete): the design system (colours, type, parts, motion), the full database, addresses in three languages, and the first public pages (home, shop, all 120 product pages, contact). `docs/PLAN.md` has the plan and what comes next. Studio (phase 4, first part) has login, orders, reviews, content publishing, settings and staff accounts; product editing (phase 4, batch A), the photo and video library (batch B), the editors for pages, the journal, questions, the home page and the announcement (batch C), and creations, testimonials and Instagram posts (batch D) are built too. `docs/PLAN.md`, section 14, lists what is left.
+Built so far (phase 1, complete): the design system (colours, type, parts, motion), the full database, addresses in three languages, and the first public pages (home, shop, all 120 product pages, contact). `docs/PLAN.md` has the plan and what comes next. Studio (phase 4, first part) has login, orders, reviews, content publishing, settings and staff accounts; product editing (phase 4, batch A), the photo and video library (batch B), the editors for pages, the journal, questions, the home page and the announcement (batch C), creations, testimonials and Instagram posts (batch D), and the work with orders (batch E: the board, price and approval, orders added by hand, the order card, the export, deleting customers' data) are built too. `docs/PLAN.md`, section 14, lists what is left.
 
 While the site is private, `/en/style-guide` shows every colour, letter size and part working.
 
@@ -60,13 +60,15 @@ npm run dev                  # http://localhost:3000
 │   │   │   ├── setup/              /studio/setup        Makes the first owner account, once
 │   │   │   ├── set-password/       One-time links for a new account or a new password
 │   │   │   ├── files/              Customers' photos, served only to logged-in staff; files/upload/ takes in
-│   │   │   │                       the parts of a picture or video being added to the library
+│   │   │   │                       the parts of a picture or video being added to the library;
+│   │   │   │                       files/orders-export/ hands the owner the order list as a file
 │   │   │   ├── (panel)/            Screens that need a login: dashboard, orders, reviews, settings, staff,
 │   │   │   │                       activity, products, creations, testimonials, instagram, media (photos
 │   │   │   │                       and videos), and pages (Content): pages/page/, pages/journal/,
-│   │   │   │                       pages/questions/ and pages/home/
+│   │   │   │                       pages/questions/ and pages/home/. orders/ is the list and the board,
+│   │   │   │                       orders/new/ adds one by hand, orders/privacy/ deletes customers' data
 │   │   │   └── (preview)/          A product, creation, page, article, question or the home page before it is published,
-│   │   │                           at full width without the Studio menu (login too)
+│   │   │                           at full width without the Studio menu (login too), and the printable order card
 │   │   ├── uploads/                /uploads/<id>/<file>  Pictures and videos added in Studio, for visitors
 │   │   ├── globals.css             Global styles and the type classes
 │   │   ├── fonts.ts                The four typefaces
@@ -88,6 +90,8 @@ npm run dev                  # http://localhost:3000
 │   │       ├── content/, home/     Lists and editors for pages, articles and questions; the home page's sections
 │   │       ├── products/, media/   The product editor and lists; the library, the uploader and the picture window
 │   │       ├── creations/, testimonials/, instagram/  Their editors and lists, and the order page of the first two
+│   │       ├── orders/             list/ and board/ (all orders), order/ (the page of one), manual/ (adding one by hand),
+│   │       │                       card/ (the sheet for the workshop), export/, privacy/ (deleting)
 │   │       └── preview-frame.tsx   The bar above every preview
 │   ├── features/                   Business logic, one folder per topic
 │   │   ├── editing/                Drafts, the two-editors guard and the history, shared by everything that is edited
@@ -102,7 +106,9 @@ npm run dev                  # http://localhost:3000
 │   │   │                           how pictures of any shape hang in rows (wall.ts)
 │   │   ├── testimonials/           What customers said: limits and checks, and what the website is given of them
 │   │   ├── instagram/              Which addresses may be added, and the visitor's choice to load posts
-│   │   ├── orders/                 Order rules, statuses, WhatsApp message
+│   │   ├── orders/                 The order form's rules (schema.ts), saving (save.ts), the WhatsApp message; for Studio the
+│   │   │                           statuses (status.ts), price and approval (agreed.ts), orders by hand (manual.ts), the
+│   │   │                           export, deleting (privacy.ts), and what keeps two people apart (guard.ts)
 │   │   ├── reviews/                Product reviews: sending, approving, showing
 │   │   ├── staff/                  Studio accounts, login, sessions, password links, activity log
 │   │   └── settings/               Contact details and the announcement
@@ -110,7 +116,7 @@ npm run dev                  # http://localhost:3000
 │   │                               of creations and testimonials are in content/studio-actions.ts, with all that has a draft)
 │   ├── db/                         schema.ts (all tables), migrate.ts, seed.ts, client.ts
 │   ├── i18n/                       config.ts (languages), dictionaries/{en,hi,gu}.json (fixed text)
-│   ├── lib/                        Small shared helpers (login session, site settings, contrast, log.ts for what fails);
+│   ├── lib/                        Small shared helpers (login session, site settings, contrast, the date in India, log.ts for what fails);
 │   │                               storage/ is the only place that knows where files are kept
 │   └── proxy.ts                    Guards /studio and sends "/" to the visitor's language
 ├── public/
